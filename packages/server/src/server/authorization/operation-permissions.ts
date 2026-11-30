@@ -7,6 +7,7 @@ export type PermissionRequirement = DaemonPermission | readonly DaemonPermission
 
 const INBOUND_PERMISSION = {
   "hosts.list.request": "daemon.read",
+  "hosts.devices.list.request": "tunnel.manage",
   "hosts.add.request": "tunnel.manage",
   "hosts.update.request": "tunnel.manage",
   "hosts.remove.request": "tunnel.manage",
@@ -85,6 +86,7 @@ const INBOUND_PERMISSION = {
   create_paseo_worktree_request: "workspace.manage",
   create_terminal_request: "workspace.write",
   "daemon.config.reload.request": "daemon.manage",
+  "daemon.device_activity.get.request": "daemon.read",
   "daemon.get_pairing_offer.request": "access.manage",
   "daemon.get_status.request": "daemon.read",
   "daemon.team.get.request": "workspace.read",
@@ -251,6 +253,7 @@ const INBOUND_PERMISSION = {
 
 const OUTBOUND_PERMISSION = {
   "hosts.list.response": "daemon.read",
+  "hosts.devices.list.response": "tunnel.manage",
   "hosts.changed": "daemon.read",
   "hosts.add.response": "tunnel.manage",
   "hosts.update.response": "tunnel.manage",
@@ -344,6 +347,7 @@ const OUTBOUND_PERMISSION = {
   create_paseo_worktree_response: "workspace.manage",
   create_terminal_response: "workspace.write",
   "daemon.config.reload.response": "daemon.manage",
+  "daemon.device_activity.get.response": "daemon.read",
   "daemon.get_pairing_offer.response": "access.manage",
   "daemon.get_status.response": "daemon.read",
   "daemon.team.get.response": "workspace.read",

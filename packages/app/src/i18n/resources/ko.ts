@@ -2559,6 +2559,7 @@ export const ko: TranslationResources = {
     hostSections: {
       projects: "프로젝트",
       connections: "연결",
+      devices: "기기",
       agents: "에이전트",
       metadata: "메타데이터",
       workspaces: "워크스페이스",
@@ -2918,6 +2919,21 @@ export const ko: TranslationResources = {
       },
       password: {
         guidance: "이 호스트를 제거한 뒤 이 데몬이 요구하는 비밀번호로 다시 추가하세요.",
+      },
+      devices: {
+        ...en.settings.host.devices,
+        title: "기기",
+        hint: "이 원격 Host가 사용하도록 허용한 기기가 여기에 표시됩니다.",
+        empty: "아직 이 Host의 사용을 허용한 기기가 없습니다.",
+        columns: { online: "온라인", background: "백그라운드 프로그램" },
+        connectivity: { online: "온라인", connecting: "연결 중", offline: "오프라인" },
+        background: {
+          running: "실행 중",
+          checking: "확인 중",
+          stopped: "중지됨",
+          idle: "유휴",
+          unknown: "알 수 없음",
+        },
       },
       localRole: en.settings.host.localRole,
       appearance: {

@@ -2587,6 +2587,7 @@ export const ptBR: TranslationResources = {
     hostSections: {
       projects: "Projetos",
       connections: "Conexões",
+      devices: "Dispositivos",
       agents: "Agentes",
       metadata: "Metadados",
       workspaces: "Workspaces",
@@ -2950,6 +2951,21 @@ export const ptBR: TranslationResources = {
       },
       password: {
         guidance: "Remova este host e adicione-o novamente com a senha que este daemon pede.",
+      },
+      devices: {
+        ...en.settings.host.devices,
+        title: "Dispositivos",
+        hint: "Aqui aparecem os dispositivos que permitiram que este Host remoto os use.",
+        empty: "Nenhum dispositivo permitiu que este Host o use ainda.",
+        columns: { online: "Online", background: "Programa em segundo plano" },
+        connectivity: { online: "Online", connecting: "Conectando", offline: "Offline" },
+        background: {
+          running: "Em execução",
+          checking: "Verificando",
+          stopped: "Parado",
+          idle: "Ocioso",
+          unknown: "Desconhecido",
+        },
       },
       localRole: en.settings.host.localRole,
       appearance: {

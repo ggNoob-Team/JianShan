@@ -16,6 +16,7 @@ import {
   HostAddSchema,
   HostUpdateSchema,
   type HostDirectory,
+  type HostDeviceSummary,
   type HostSummary,
   type HostAdd,
   type HostUpdate,
@@ -109,6 +110,63 @@ export class ConnectedHosts {
           }
         : {}),
     };
+  }
+  async listDevices(): Promise<HostDeviceSummary[]> {
+    await this.ready;
+    const statusOrder: Record<HostSummary["status"], number> = {
+      online: 0,
+      connecting: 1,
+      error: 2,
+      offline: 3,
+      disabled: 4,
+    };
+    const deviceRows = this.rows.filter((row) => row.metadata.autoRegistered === "local");
+    const activity = await Promise.all(
+      deviceRows.map(async (row) => {
+        const live = this.live.get(row.registrationId);
+        if (row.status !== "online" || !live?.accepted || !live.client.isConnected) {
+          return {
+            activityKnown: false,
+            activeAgentCount: 0,
+            activeControlSessionCount: 0,
+          };
+        }
+        try {
+          return {
+            activityKnown: true,
+            ...(await live.client.getDeviceActivity({ timeout: 1_500 })),
+          };
+        } catch {
+          return {
+            activityKnown: false,
+            activeAgentCount: 0,
+            activeControlSessionCount: 0,
+          };
+        }
+      }),
+    );
+    return deviceRows
+      .map((row, index) => {
+        const currentActivity = activity[index]!;
+        return {
+          registrationId: row.registrationId,
+          serverId: row.serverId,
+          sourceKey: row.source.key,
+          name: row.label?.trim() || row.serverId || row.targetDescription,
+          status: row.status,
+          activityKnown: currentActivity.activityKnown,
+          activeAgentCount: currentActivity.activeAgentCount,
+          activeControlSessionCount: currentActivity.activeControlSessionCount,
+          lastOnlineAt: row.lastOnlineAt,
+          error: row.error ? { ...row.error } : null,
+        };
+      })
+      .sort(
+        (left, right) =>
+          Number(right.status === "online") - Number(left.status === "online") ||
+          statusOrder[left.status] - statusOrder[right.status] ||
+          left.name.localeCompare(right.name),
+      );
   }
   observe(actor: HostActor, changed: () => void): () => void {
     this.listeners.set(changed, actor);

@@ -541,6 +541,7 @@ export const HOST_SECTION_SLUGS = [
   "projects",
   "connections",
   "pair-device",
+  "devices",
   "agents",
   "metadata",
   "workspaces",

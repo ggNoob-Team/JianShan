@@ -483,6 +483,7 @@ export interface SessionOptions {
   onBinaryMessageToSource?: (source: object, frame: Uint8Array) => Promise<void>;
   getTransportBufferedAmount?: (source?: object) => number | null;
   getConnectedHostBufferedAmount?: () => number | null;
+  getActiveControlSessionCount?: () => number;
   onLifecycleIntent?: (intent: SessionLifecycleIntent) => void;
   onWorkspaceRecovered?: (workspace: PersistedWorkspaceRecord) => Promise<void>;
   publishScriptStatusUpdate?: (message: ScriptStatusUpdateMessage) => void;
@@ -1150,6 +1151,7 @@ export class Session {
       }),
       listProviderAvailability: () => this.agentManager.listProviderAvailability(),
       listAgents: () => this.agentManager.listAgents(),
+      getActiveControlSessionCount: () => options.getActiveControlSessionCount?.() ?? 0,
       listProjects: () => this.projectRegistry.list(),
       listWorkspaces: () => this.workspaceRegistry.list(),
       logger: this.sessionLogger,
@@ -1351,6 +1353,10 @@ export class Session {
 
   getOriginServerId(): string | null {
     return this.originServerId;
+  }
+
+  getClientType(): WSHelloMessage["clientType"] {
+    return this.clientType;
   }
 
   private assertCanCreateSession(): void {
@@ -2629,6 +2635,10 @@ export class Session {
 
   // eslint-disable-next-line complexity
   private async dispatchInboundMessage(msg: SessionInboundMessage, source?: object): Promise<void> {
+    if (msg.type === "daemon.device_activity.get.request") {
+      this.daemonSession.handleDeviceActivityGetRequest(msg);
+      return;
+    }
     const promise =
       this.connectedHostSession?.dispatch(msg) ??
       this.dispatchSubscriptionMessage(msg, source) ??

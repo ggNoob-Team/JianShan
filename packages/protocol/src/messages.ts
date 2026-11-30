@@ -19,6 +19,8 @@ import {
   HostsRouteFrameRequestSchema,
   HostsRouteCloseRequestSchema,
   HostsListResponseSchema,
+  HostsDevicesListRequestSchema,
+  HostsDevicesListResponseSchema,
   HostsChangedSchema,
   HostsAddResponseSchema,
   HostsUpdateResponseSchema,
@@ -1420,6 +1422,20 @@ export const WaitForFinishRequestSchema = z.object({
 export const DaemonGetStatusRequestSchema = z.object({
   type: z.literal("daemon.get_status.request"),
   requestId: z.string(),
+});
+
+export const DaemonDeviceActivityGetRequestSchema = z.object({
+  type: z.literal("daemon.device_activity.get.request"),
+  requestId: z.string(),
+});
+
+export const DaemonDeviceActivityGetResponseSchema = z.object({
+  type: z.literal("daemon.device_activity.get.response"),
+  payload: z.object({
+    requestId: z.string(),
+    activeAgentCount: z.number().int().nonnegative(),
+    activeControlSessionCount: z.number().int().nonnegative(),
+  }),
 });
 
 export const DaemonGetPairingOfferRequestSchema = z.object({
@@ -3809,6 +3825,7 @@ export type NoteRecordPayload = z.infer<typeof NoteRecordPayloadSchema>;
 
 export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   HostsListRequestSchema,
+  HostsDevicesListRequestSchema,
   HostsAddRequestSchema,
   HostsUpdateRequestSchema,
   HostsRemoveRequestSchema,
@@ -3862,6 +3879,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   SendAgentMessageRequestSchema,
   WaitForFinishRequestSchema,
   DaemonGetStatusRequestSchema,
+  DaemonDeviceActivityGetRequestSchema,
   DaemonGetPairingOfferRequestSchema,
   DaemonTeamGetRequestSchema,
   DaemonConfigReloadRequestSchema,
@@ -4237,6 +4255,10 @@ export const ServerInfoStatusPayloadSchema = z
         providersSnapshot: z.boolean().optional(),
         connectedHosts: z.boolean().optional(),
         hostMultiplexing: z.boolean().optional(),
+        // COMPAT(hostDeviceList): added in v0.14.4, remove after 2027-11-30.
+        hostDeviceList: z.boolean().optional(),
+        // COMPAT(deviceActivity): added in v0.14.4, remove after 2027-11-30.
+        deviceActivity: z.boolean().optional(),
         // COMPAT(teamInsights): added in v0.13.10, remove after 2027-11-19 once daemon floor >= v0.13.10.
         teamInsights: z.boolean().optional(),
         localJobs: z.boolean().optional(),
@@ -7712,6 +7734,7 @@ export const ArchifyArtifactDeleteResponseSchema = z.object({
 
 export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   HostsListResponseSchema,
+  HostsDevicesListResponseSchema,
   HostsChangedSchema,
   HostsAddResponseSchema,
   HostsUpdateResponseSchema,
@@ -7843,6 +7866,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   SendAgentMessageResponseMessageSchema,
   SetVoiceModeResponseMessageSchema,
   DaemonGetStatusResponseSchema,
+  DaemonDeviceActivityGetResponseSchema,
   DaemonGetPairingOfferResponseSchema,
   DaemonTeamGetResponseSchema,
   DaemonConfigReloadResponseSchema,

@@ -2570,6 +2570,7 @@ export const ja: TranslationResources = {
     hostSections: {
       projects: "プロジェクト",
       connections: "接続",
+      devices: "デバイス",
       agents: "エージェント",
       metadata: "メタデータ",
       workspaces: "ワークスペース",
@@ -2931,6 +2932,21 @@ export const ja: TranslationResources = {
       password: {
         guidance:
           "このホストを削除し、このデーモンが求めるパスワードを入力して追加し直してください。",
+      },
+      devices: {
+        ...en.settings.host.devices,
+        title: "デバイス",
+        hint: "このリモート Host に使用を許可したデバイスが表示されます。",
+        empty: "この Host の使用を許可したデバイスはまだありません。",
+        columns: { online: "オンライン", background: "バックグラウンドプログラム" },
+        connectivity: { online: "オンライン", connecting: "接続中", offline: "オフライン" },
+        background: {
+          running: "実行中",
+          checking: "確認中",
+          stopped: "停止",
+          idle: "アイドル",
+          unknown: "不明",
+        },
       },
       localRole: en.settings.host.localRole,
       appearance: {

@@ -1616,6 +1616,7 @@ export class VoiceAssistantWebSocketServer {
         }
         return total;
       },
+      getActiveControlSessionCount: () => this.countActiveControlSessions(),
       sourceId: options.sourceId,
       browserToolsBroker: this.browserToolsBroker,
       clientId: options.clientId,
@@ -1714,6 +1715,17 @@ export class VoiceAssistantWebSocketServer {
       daemonRuntimeConfig: this.daemonRuntimeConfig,
       getWebSocketRuntimeMetrics: () => this.lastRuntimeMetricsSnapshot,
     });
+  }
+
+  private countActiveControlSessions(): number {
+    let count = 0;
+    for (const connection of new Set(this.sessions.values())) {
+      if (connection.sockets.size === 0) continue;
+      const clientType = connection.session.getClientType();
+      if (clientType !== "mobile" && clientType !== "browser") continue;
+      if (connection.session.getOriginServerId()) count += 1;
+    }
+    return count;
   }
 
   private clearPendingConnection(ws: WebSocketLike): PendingConnection | null {
@@ -2007,6 +2019,8 @@ export class VoiceAssistantWebSocketServer {
       features: {
         connectedHosts: true,
         hostMultiplexing: true,
+        hostDeviceList: true,
+        deviceActivity: true,
         ...(this.advertiseTeamInsights ? { teamInsights: true } : {}),
         localJobs: this.localJobService !== null,
         usageSources: true,

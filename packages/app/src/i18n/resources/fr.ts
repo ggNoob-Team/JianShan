@@ -2604,6 +2604,7 @@ export const fr: TranslationResources = {
     hostSections: {
       projects: "Projets",
       connections: "Connexions",
+      devices: "Appareils",
       agents: "Agents",
       metadata: "Métadonnées",
       workspaces: "Espaces de travail",
@@ -2973,6 +2974,21 @@ export const fr: TranslationResources = {
       password: {
         guidance:
           "Supprimez cet hôte puis ajoutez-le à nouveau avec le mot de passe demandé par ce daemon.",
+      },
+      devices: {
+        ...en.settings.host.devices,
+        title: "Appareils",
+        hint: "Les appareils qui ont autorisé cet hôte distant à les utiliser apparaissent ici.",
+        empty: "Aucun appareil n’a encore autorisé cet hôte à l’utiliser.",
+        columns: { online: "En ligne", background: "Programme en arrière-plan" },
+        connectivity: { online: "En ligne", connecting: "Connexion", offline: "Hors ligne" },
+        background: {
+          running: "En cours",
+          checking: "Vérification",
+          stopped: "Arrêté",
+          idle: "Inactif",
+          unknown: "Inconnu",
+        },
       },
       localRole: en.settings.host.localRole,
       appearance: {

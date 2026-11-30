@@ -48,6 +48,7 @@ export interface DaemonSessionOptions {
   daemonVersion: string | undefined;
   daemonRuntimeConfig: DaemonRuntimeConfig | undefined;
   listAgents: () => ManagedAgent[];
+  getActiveControlSessionCount?: () => number;
   listProjects: () => Promise<PersistedProjectRecord[]>;
   listWorkspaces: () => Promise<PersistedWorkspaceRecord[]>;
   listProviderAvailability: () => Promise<ProviderAvailability[]>;
@@ -74,6 +75,7 @@ export class DaemonSession {
   private readonly daemonVersion: string | undefined;
   private readonly daemonRuntimeConfig: DaemonRuntimeConfig | undefined;
   private readonly listAgents: () => ManagedAgent[];
+  private readonly getActiveControlSessionCount: () => number;
   private readonly listProjects: () => Promise<PersistedProjectRecord[]>;
   private readonly listWorkspaces: () => Promise<PersistedWorkspaceRecord[]>;
   private readonly listProviderAvailability: () => Promise<ProviderAvailability[]>;
@@ -93,6 +95,7 @@ export class DaemonSession {
     this.daemonVersion = options.daemonVersion;
     this.daemonRuntimeConfig = options.daemonRuntimeConfig;
     this.listAgents = options.listAgents;
+    this.getActiveControlSessionCount = options.getActiveControlSessionCount ?? (() => 0);
     this.listProjects = options.listProjects;
     this.listWorkspaces = options.listWorkspaces;
     this.listProviderAvailability = options.listProviderAvailability;
@@ -231,6 +234,22 @@ export class DaemonSession {
     const roles = await loadRoles(this.paseoHome).catch(() => []);
     const clientRole = roles.find((role) => role.name === clientName)?.role ?? DEFAULT_PAIRING_ROLE;
     return { clientName, clientRole };
+  }
+
+  handleDeviceActivityGetRequest(
+    msg: Extract<SessionInboundMessage, { type: "daemon.device_activity.get.request" }>,
+  ): void {
+    const activeAgentCount = this.listAgents().filter(
+      (agent) => agent.lifecycle === "running" || agent.lifecycle === "initializing",
+    ).length;
+    this.host.emit({
+      type: "daemon.device_activity.get.response",
+      payload: {
+        requestId: msg.requestId,
+        activeAgentCount,
+        activeControlSessionCount: this.getActiveControlSessionCount(),
+      },
+    });
   }
 
   async handleTeamGetRequest(

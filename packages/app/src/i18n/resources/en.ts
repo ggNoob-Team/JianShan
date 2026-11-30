@@ -2618,6 +2618,7 @@ export const en = {
     hostSections: {
       projects: "Projects",
       connections: "Connections",
+      devices: "Devices",
       agents: "Agents",
       metadata: "Metadata",
       workspaces: "Workspaces",
@@ -3038,6 +3039,34 @@ export const en = {
       },
       password: {
         guidance: "Remove this host and add it again with the password this daemon asks for.",
+      },
+      devices: {
+        title: "Devices",
+        hint: "Devices that enabled “Allow this remote Host to use this device” appear here. Online means the daemon can be controlled; Background program means an Agent or control session is active.",
+        hostMissing: "This Host is no longer available.",
+        offline: "Connect to this Host to view its devices.",
+        loading: "Loading devices…",
+        updateRequired: "Update this Host to view devices.",
+        loadFailed: "Unable to load devices",
+        empty: "No device has allowed this Host to use it yet.",
+        lastOnline: "Last online: {{time}}",
+        activity: "Agents: {{agents}} · Control sessions: {{controls}}",
+        columns: {
+          online: "Online",
+          background: "Background program",
+        },
+        connectivity: {
+          online: "Online",
+          connecting: "Connecting",
+          offline: "Offline",
+        },
+        background: {
+          running: "Running",
+          checking: "Checking",
+          stopped: "Not running",
+          idle: "Idle",
+          unknown: "Unknown",
+        },
       },
       localRole: {
         title: "Local client role",

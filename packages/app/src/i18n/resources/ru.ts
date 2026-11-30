@@ -2582,6 +2582,7 @@ export const ru: TranslationResources = {
     hostSections: {
       projects: "Проекты",
       connections: "Подключения",
+      devices: "Устройства",
       agents: "Агенты",
       metadata: "Метаданные",
       workspaces: "Рабочие пространства",
@@ -2950,6 +2951,21 @@ export const ru: TranslationResources = {
       password: {
         guidance:
           "Удалите этот хост и добавьте его снова с паролем, который запрашивает этот демон.",
+      },
+      devices: {
+        ...en.settings.host.devices,
+        title: "Устройства",
+        hint: "Здесь показаны устройства, разрешившие этому удалённому Host использовать их.",
+        empty: "Ни одно устройство ещё не разрешило этому Host использовать себя.",
+        columns: { online: "Онлайн", background: "Фоновая программа" },
+        connectivity: { online: "Онлайн", connecting: "Подключение", offline: "Не в сети" },
+        background: {
+          running: "Работает",
+          checking: "Проверка",
+          stopped: "Остановлена",
+          idle: "Простой",
+          unknown: "Неизвестно",
+        },
       },
       localRole: en.settings.host.localRole,
       appearance: {

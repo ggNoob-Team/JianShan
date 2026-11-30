@@ -44,6 +44,13 @@ opt-in. If local relay is disabled, enabling sharing first presents the same rel
 device pairing; only after confirmation does the client enable relay and grant the remote host
 access.
 
+The remote host's **Settings → Devices** page lists the inbound registrations created by that
+switch. It filters for `metadata.autoRegistered = "local"` and reports the reverse link status, so
+an offline device remains visible after its daemon stops. **Online** means the reverse daemon link
+is reachable and controllable. **Background program** reports the target daemon's active Agent and
+control-session counts: active work shows running, a reachable idle daemon shows idle, an offline
+daemon shows stopped, and an older or temporarily unavailable activity response shows unknown.
+
 Multiple local daemons remain distinct registrations. `current` identifies the daemon associated
 with the active client origin; `registrationId` identifies its reverse execution link. An agent
 must select a concrete host when the current origin has no enabled registration.

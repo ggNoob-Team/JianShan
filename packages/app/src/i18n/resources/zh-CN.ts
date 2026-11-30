@@ -2522,6 +2522,7 @@ export const zhCN: TranslationResources = {
     hostSections: {
       projects: "项目",
       connections: "连接",
+      devices: "设备列表",
       agents: "Agents",
       metadata: "元数据",
       workspaces: "Workspaces",
@@ -2874,6 +2875,34 @@ export const zhCN: TranslationResources = {
       },
       password: {
         guidance: "移除此主机，然后使用此守护进程要求的密码重新添加。",
+      },
+      devices: {
+        title: "设备列表",
+        hint: "这里显示已打开“允许此远程 Host 使用这台设备”的设备。在线表示设备 daemon 可被当前 Host 控制；后台程序表示该设备有 Agent 或控制会话正在活动。",
+        hostMissing: "该 Host 已不可用。",
+        offline: "连接到此 Host 后才能查看设备列表。",
+        loading: "正在加载设备…",
+        updateRequired: "请更新此 Host 后查看设备列表。",
+        loadFailed: "无法加载设备列表",
+        empty: "还没有设备允许此 Host 使用它。",
+        lastOnline: "最近在线：{{time}}",
+        activity: "Agent：{{agents}} 个 · 控制会话：{{controls}} 个",
+        columns: {
+          online: "是否在线",
+          background: "后台程序",
+        },
+        connectivity: {
+          online: "在线",
+          connecting: "连接中",
+          offline: "离线",
+        },
+        background: {
+          running: "运行中",
+          checking: "检测中",
+          stopped: "未运行",
+          idle: "空闲",
+          unknown: "未知",
+        },
       },
       localRole: {
         title: "本机客户端角色",

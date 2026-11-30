@@ -104,6 +104,15 @@ export class ConnectedHostSession {
     switch (message.type) {
       case "hosts.list.request":
         return this.list(message, actor);
+      case "hosts.devices.list.request":
+        this.emit({
+          type: "hosts.devices.list.response",
+          payload: {
+            requestId: message.requestId,
+            devices: await this.hosts.listDevices(),
+          },
+        });
+        return;
       case "hosts.add.request":
         this.emit({
           type: "hosts.add.response",

@@ -2605,6 +2605,7 @@ export const es: TranslationResources = {
     hostSections: {
       projects: "Proyectos",
       connections: "Conexiones",
+      devices: "Dispositivos",
       agents: "Agents",
       metadata: "Metadatos",
       workspaces: "Workspaces",
@@ -2971,6 +2972,21 @@ export const es: TranslationResources = {
       },
       password: {
         guidance: "Elimina este host y vuelve a añadirlo con la contraseña que pide este daemon.",
+      },
+      devices: {
+        ...en.settings.host.devices,
+        title: "Dispositivos",
+        hint: "Aquí aparecen los dispositivos que permitieron que este Host remoto los use.",
+        empty: "Ningún dispositivo ha permitido que este Host lo use.",
+        columns: { online: "En línea", background: "Programa en segundo plano" },
+        connectivity: { online: "En línea", connecting: "Conectando", offline: "Desconectado" },
+        background: {
+          running: "En ejecución",
+          checking: "Comprobando",
+          stopped: "Detenido",
+          idle: "Inactivo",
+          unknown: "Desconocido",
+        },
       },
       localRole: en.settings.host.localRole,
       appearance: {

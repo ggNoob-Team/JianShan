@@ -44,6 +44,17 @@ async function api(instance: TestPaseoDaemon, clientId = crypto.randomUUID()) {
   cleanup.push(connected.close);
   return connected;
 }
+async function presence(instance: TestPaseoDaemon, originServerId: string) {
+  const client = createHostClient(`127.0.0.1:${instance.port}`, {
+    clientId: `presence-${originServerId}-${crypto.randomUUID()}`,
+    clientType: "mobile",
+    originServerId,
+    reconnect: { enabled: false },
+  });
+  await client.connect();
+  cleanup.push(() => client.close());
+  return client;
+}
 async function online(paseo: ReturnType<typeof createPaseoApi>): Promise<HostDirectory> {
   let directory!: HostDirectory;
   await expect
@@ -290,6 +301,99 @@ test("clients sharing a daemon cannot see or mutate each other's host registrati
   await expect(second.paseo.hosts.remove(saved.registrationId)).rejects.toMatchObject({
     code: "permission_denied",
   });
+});
+
+test("the host owner can list controllable devices and their background activity", async () => {
+  const host = await daemon();
+  const device = await daemon();
+  const manual = await daemon();
+  const { client, paseo } = await api(host);
+
+  await paseo.hosts.add({
+    connection: `127.0.0.1:${device.port}`,
+    label: "Windows workstation",
+    metadata: { autoRegistered: "local" },
+    sourceKey: device.daemon.getServerId(),
+  });
+  await paseo.hosts.add({
+    connection: `127.0.0.1:${manual.port}`,
+    label: "Manual host",
+  });
+  const offlineDeviceServerId = "srv_offline_device";
+  await paseo.hosts.add({
+    connection: "127.0.0.1:1",
+    label: "Closed daemon device",
+    metadata: { autoRegistered: "local" },
+    sourceKey: offlineDeviceServerId,
+  });
+  await online(paseo);
+
+  expect(await client.listHostDevices()).toEqual([
+    expect.objectContaining({
+      registrationId: expect.stringMatching(/^hst_/),
+      serverId: device.daemon.getServerId(),
+      sourceKey: device.daemon.getServerId(),
+      name: "Windows workstation",
+      status: "online",
+      activityKnown: true,
+      activeAgentCount: 0,
+      activeControlSessionCount: 0,
+    }),
+    expect.objectContaining({
+      registrationId: expect.stringMatching(/^hst_/),
+      serverId: null,
+      sourceKey: offlineDeviceServerId,
+      name: "Closed daemon device",
+      activityKnown: false,
+      activeAgentCount: 0,
+      activeControlSessionCount: 0,
+    }),
+  ]);
+
+  const activeControlSession = await presence(device, device.daemon.getServerId());
+  await expect
+    .poll(async () => {
+      const devices = await client.listHostDevices();
+      return devices[0]?.activeControlSessionCount;
+    })
+    .toBe(1);
+  expect(await client.listHostDevices()).toEqual([
+    expect.objectContaining({
+      name: "Windows workstation",
+      status: "online",
+      activityKnown: true,
+      activeControlSessionCount: 1,
+    }),
+    expect.objectContaining({
+      name: "Closed daemon device",
+      status: expect.not.stringMatching(/^online$/),
+      activityKnown: false,
+    }),
+  ]);
+
+  await activeControlSession.close();
+  await expect
+    .poll(async () => (await client.listHostDevices())[0]?.activeControlSessionCount)
+    .toBe(0);
+
+  expect(await client.listHostDevices()).toEqual([
+    expect.objectContaining({
+      registrationId: expect.stringMatching(/^hst_/),
+      serverId: device.daemon.getServerId(),
+      sourceKey: device.daemon.getServerId(),
+      name: "Windows workstation",
+      status: "online",
+      activityKnown: true,
+      activeAgentCount: 0,
+      activeControlSessionCount: 0,
+      lastOnlineAt: expect.any(String),
+      error: null,
+    }),
+    expect.objectContaining({
+      name: "Closed daemon device",
+      activityKnown: false,
+    }),
+  ]);
 });
 
 test("clients sharing a daemon cannot route another client's host", async () => {

@@ -5,7 +5,12 @@ import {
   type HostRouteFrame,
 } from "@getpaseo/protocol/binary-frames/index";
 import { messageTooLargeError } from "./daemon-client-transport-utils.js";
-import type { HostAdd, HostUpdate, HostDirectory } from "@getpaseo/protocol/hosts";
+import type {
+  HostAdd,
+  HostDeviceSummary,
+  HostUpdate,
+  HostDirectory,
+} from "@getpaseo/protocol/hosts";
 import { legacyUsageIcon } from "./legacy-usage-icons.js";
 import { subscribeTimeline, type TimelineMessage } from "./timeline-subscription/index.js";
 import { ProviderSnapshotUpdates } from "./provider-snapshots/index.js";
@@ -1903,6 +1908,18 @@ export class DaemonClient {
         responseType: "hosts.list.response",
       })
     ).directory;
+  }
+  async listHostDevices(): Promise<HostDeviceSummary[]> {
+    this.requireConnectedHosts();
+    if (this.lastServerInfoMessage?.features?.hostDeviceList !== true) {
+      throw new Error("Update the managing daemon to list hosted devices.");
+    }
+    return (
+      await this.sendCorrelatedSessionRequest({
+        message: { type: "hosts.devices.list.request" },
+        responseType: "hosts.devices.list.response",
+      })
+    ).devices;
   }
   observeHosts(): OwnedSubscription<HostDirectory> {
     this.requireConnectedHosts();
@@ -6136,6 +6153,25 @@ export class DaemonClient {
       responseType: "daemon.get_status.response",
       timeout: options?.timeout,
     });
+  }
+
+  async getDeviceActivity(options?: DaemonStatusOptions): Promise<{
+    activeAgentCount: number;
+    activeControlSessionCount: number;
+  }> {
+    if (!this.lastServerInfoMessage) throw new DaemonConnectionError("Transport not connected");
+    if (this.lastServerInfoMessage.features?.deviceActivity !== true) {
+      throw new Error("Update the host to report device activity.");
+    }
+    return this.sendCorrelatedSessionRequest({
+      requestId: options?.requestId,
+      message: { type: "daemon.device_activity.get.request" },
+      responseType: "daemon.device_activity.get.response",
+      timeout: options?.timeout,
+    }).then(({ activeAgentCount, activeControlSessionCount }) => ({
+      activeAgentCount,
+      activeControlSessionCount,
+    }));
   }
 
   async reloadDaemonConfig(requestId?: string): Promise<DaemonConfigReloadResponse["payload"]> {

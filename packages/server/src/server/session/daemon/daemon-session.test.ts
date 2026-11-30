@@ -9,7 +9,7 @@ import {
   type DaemonSessionHost,
 } from "./daemon-session.js";
 import type { DaemonWebSocketRuntimeDiagnosticSnapshot } from "./diagnostics.js";
-import type { ProviderAvailability } from "../../agent/agent-manager.js";
+import type { ManagedAgent, ProviderAvailability } from "../../agent/agent-manager.js";
 import type { HubRelationshipManagement } from "../../hub/relationship-controller.js";
 import type { SessionOutboundMessage } from "../../messages.js";
 import type { DaemonConfigReloadResult } from "../../daemon-config-store.js";
@@ -42,7 +42,9 @@ function makeSubsystem(overrides: {
   serverId?: string;
   daemonVersion?: string;
   daemonRuntimeConfig?: DaemonRuntimeConfig;
+  listAgents?: () => ManagedAgent[];
   listProviderAvailability?: () => Promise<ProviderAvailability[]>;
+  getActiveControlSessionCount?: () => number;
   getWebSocketRuntimeMetrics?: () => DaemonWebSocketRuntimeDiagnosticSnapshot | null;
   hubRelationships?: HubRelationshipManagement;
   reloadConfig?: () => DaemonConfigReloadResult;
@@ -62,11 +64,12 @@ function makeSubsystem(overrides: {
     serverId: overrides.serverId,
     daemonVersion: overrides.daemonVersion,
     daemonRuntimeConfig: overrides.daemonRuntimeConfig,
-    listAgents: () => [],
+    listAgents: overrides.listAgents ?? (() => []),
     listProjects: async () => [],
     listWorkspaces: async () => [],
     listProviderAvailability: overrides.listProviderAvailability ?? (async () => []),
     getWebSocketRuntimeMetrics: overrides.getWebSocketRuntimeMetrics,
+    getActiveControlSessionCount: overrides.getActiveControlSessionCount,
     hubRelationships: overrides.hubRelationships,
     reloadConfig:
       overrides.reloadConfig ??
@@ -295,6 +298,35 @@ describe("DaemonSession", () => {
         clientRole: "member",
       },
     });
+  });
+
+  test("device activity counts running agents and active control sessions", async () => {
+    const { subsystem, emitted } = makeSubsystem({
+      listAgents: () =>
+        [
+          { lifecycle: "running" },
+          { lifecycle: "initializing" },
+          { lifecycle: "idle" },
+          { lifecycle: "closed" },
+        ] as ManagedAgent[],
+      getActiveControlSessionCount: () => 3,
+    });
+
+    await subsystem.handleDeviceActivityGetRequest({
+      type: "daemon.device_activity.get.request",
+      requestId: "activity-1",
+    });
+
+    expect(emitted).toEqual([
+      {
+        type: "daemon.device_activity.get.response",
+        payload: {
+          requestId: "activity-1",
+          activeAgentCount: 2,
+          activeControlSessionCount: 3,
+        },
+      },
+    ]);
   });
 
   test("team request returns the same computed team insights as the admin page", async () => {

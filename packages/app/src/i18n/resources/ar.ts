@@ -2576,6 +2576,7 @@ export const ar: TranslationResources = {
     hostSections: {
       projects: "المشاريع",
       connections: "اتصالات",
+      devices: "الأجهزة",
       agents: "Agents",
       metadata: "البيانات الوصفية",
       workspaces: "Workspaces",
@@ -2935,6 +2936,21 @@ export const ar: TranslationResources = {
       },
       password: {
         guidance: "أزل هذا المضيف ثم أضفه مرة أخرى بكلمة المرور التي يطلبها هذا الخادم.",
+      },
+      devices: {
+        ...en.settings.host.devices,
+        title: "الأجهزة",
+        hint: "تظهر هنا الأجهزة التي سمحت لهذا المضيف البعيد باستخدامها.",
+        empty: "لم يسمح أي جهاز لهذا المضيف باستخدامه بعد.",
+        columns: { online: "متصل", background: "برنامج الخلفية" },
+        connectivity: { online: "متصل", connecting: "جارٍ الاتصال", offline: "غير متصل" },
+        background: {
+          running: "قيد التشغيل",
+          checking: "جارٍ الفحص",
+          stopped: "متوقف",
+          idle: "خامل",
+          unknown: "غير معروف",
+        },
       },
       localRole: en.settings.host.localRole,
       appearance: {

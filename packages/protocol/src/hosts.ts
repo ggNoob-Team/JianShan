@@ -43,6 +43,20 @@ export type HostUpdate = z.infer<typeof HostUpdateSchema>;
 export type HostSummary = z.infer<typeof HostSummarySchema>;
 export type HostDirectory = z.infer<typeof HostDirectorySchema>;
 
+export const HostDeviceSummarySchema = z.object({
+  registrationId: z.string(),
+  serverId: z.string().nullable(),
+  sourceKey: z.string(),
+  name: z.string(),
+  status: HostSummarySchema.shape.status,
+  activityKnown: z.boolean(),
+  activeAgentCount: z.number().int().nonnegative(),
+  activeControlSessionCount: z.number().int().nonnegative(),
+  lastOnlineAt: z.string().nullable(),
+  error: HostSummarySchema.shape.error,
+});
+export type HostDeviceSummary = z.infer<typeof HostDeviceSummarySchema>;
+
 export const HostsListRequestSchema = z.object({
   type: z.literal("hosts.list.request"),
   requestId: z.string(),
@@ -87,6 +101,17 @@ export const HostsListResponseSchema = z.object({
     requestId: z.string(),
     directory: HostDirectorySchema,
     subscriptionId: z.string().optional(),
+  }),
+});
+export const HostsDevicesListRequestSchema = z.object({
+  type: z.literal("hosts.devices.list.request"),
+  requestId: z.string(),
+});
+export const HostsDevicesListResponseSchema = z.object({
+  type: z.literal("hosts.devices.list.response"),
+  payload: z.object({
+    requestId: z.string(),
+    devices: z.array(HostDeviceSummarySchema),
   }),
 });
 export const HostsChangedSchema = z.object({
