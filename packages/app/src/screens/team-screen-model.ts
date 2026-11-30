@@ -17,6 +17,7 @@ export interface TeamDateRange {
 }
 
 export const TEAM_DATE_PRESETS = [1, 2, 7, 30] as const;
+export const DEFAULT_TEAM_DATE_RANGE_DAYS = 1;
 
 const DAY_MS = 86_400_000;
 

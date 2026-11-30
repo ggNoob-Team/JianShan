@@ -6,6 +6,7 @@ import {
   buildTeamInsightsRequestForRange,
   classifyTeamHosts,
   createTeamDateRange,
+  DEFAULT_TEAM_DATE_RANGE_DAYS,
   describeUnavailableTeamHosts,
   formatTeamHostLoadFailure,
   formatTeamDuration,
@@ -157,6 +158,17 @@ describe("team screen model", () => {
       start: new Date("2026-11-07T00:00:00").toISOString(),
       end: new Date(new Date("2026-11-13T00:00:00").getTime() + 86_400_000 - 1).toISOString(),
       timeZone: "Asia/Shanghai",
+    });
+  });
+
+  it("defaults the team page to the current day", () => {
+    expect(DEFAULT_TEAM_DATE_RANGE_DAYS).toBe(1);
+    expect(
+      createTeamDateRange(DEFAULT_TEAM_DATE_RANGE_DAYS, new Date(2026, 10, 13, 12).getTime()),
+    ).toEqual({
+      startDate: "2026-11-13",
+      endDate: "2026-11-13",
+      days: 1,
     });
   });
 

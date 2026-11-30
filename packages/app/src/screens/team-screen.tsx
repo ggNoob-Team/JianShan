@@ -42,6 +42,7 @@ import {
   buildTeamInsightsRequestForRange,
   classifyTeamHosts,
   createTeamDateRange,
+  DEFAULT_TEAM_DATE_RANGE_DAYS,
   describeUnavailableTeamHosts,
   formatTeamDuration,
   formatTeamDateRange,
@@ -72,7 +73,9 @@ export function TeamScreen({ serverId: _serverId }: { serverId: string }): React
   const teamInsightsAvailability = useHostFeatureAvailabilityMap(hostIds, "teamInsights");
   const { width } = useWindowDimensions();
   const isWide = width >= 1100;
-  const [range, setRange] = useState<TeamDateRange>(() => createTeamDateRange(7));
+  const [range, setRange] = useState<TeamDateRange>(() =>
+    createTeamDateRange(DEFAULT_TEAM_DATE_RANGE_DAYS),
+  );
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [team, setTeam] = useState<TeamInsights | null>(null);
   const [activeMemberId, setActiveMemberId] = useState<string | null>(null);

@@ -31,4 +31,10 @@ describe("team reference heatmap tooltip", () => {
     expect(stylesheet).toContain(".personal-heat-tooltip.align-start");
     expect(stylesheet).toContain(".personal-heat-tooltip.align-end");
   });
+
+  test("defaults the date range to today only", () => {
+    const script = readUiAsset("team-reference.js");
+
+    expect(script).toContain("return { start: today, end: today };");
+  });
 });

@@ -78,7 +78,7 @@
 
   function defaultRange() {
     const today = dateValue(new Date());
-    return { start: addDays(today, -6), end: today };
+    return { start: today, end: today };
   }
 
   function compactDate(value) {
