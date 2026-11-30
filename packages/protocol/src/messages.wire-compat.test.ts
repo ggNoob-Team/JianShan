@@ -10,6 +10,7 @@ import {
   WorkspaceSetupSnapshotSchema,
   WorkspaceSetupProgressMessageSchema,
   AgentTimelineEntryPayloadSchema,
+  DaemonGetStatusResponseSchema,
 } from "./messages.js";
 import { AgentActorSchema } from "./agent-actor.js";
 import { HostDirectorySchema } from "./hosts.js";
@@ -62,6 +63,48 @@ test("agent actor origin identity remains an optional wire field", () => {
     clientName: "Windows workstation",
     originServerId: "srv_windows",
   });
+});
+
+test("daemon status accepts legacy payloads and exposes optional client identity", () => {
+  expect(DaemonGetStatusResponseSchema.shape.payload.shape.clientName).toBeDefined();
+  expect(DaemonGetStatusResponseSchema.shape.payload.shape.clientRole).toBeDefined();
+
+  const legacy = {
+    type: "daemon.get_status.response",
+    payload: {
+      requestId: "status-legacy",
+      serverId: "srv-legacy",
+      pid: 123,
+      nodePath: "/usr/bin/node",
+      listen: "127.0.0.1:6767",
+      providers: [],
+    },
+  } as const;
+  expect(SessionOutboundMessageSchema.parse(legacy)).toEqual(legacy);
+
+  const withIdentity = {
+    ...legacy,
+    payload: {
+      ...legacy.payload,
+      requestId: "status-identity",
+      clientName: "少爷",
+      clientRole: "admin",
+    },
+  };
+  expect(SessionOutboundMessageSchema.parse(withIdentity)).toEqual(withIdentity);
+
+  const authoritativeEmptyIdentity = {
+    ...withIdentity,
+    payload: {
+      ...withIdentity.payload,
+      requestId: "status-empty-identity",
+      clientName: null,
+      clientRole: null,
+    },
+  };
+  expect(SessionOutboundMessageSchema.parse(authoritativeEmptyIdentity)).toEqual(
+    authoritativeEmptyIdentity,
+  );
 });
 
 test("terminal listings accept older rows and retain new per-terminal directories", () => {

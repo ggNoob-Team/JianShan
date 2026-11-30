@@ -1126,6 +1126,7 @@ export class Session {
         emitLifecycleIntent: (intent) => this.emitLifecycleIntent(intent),
       },
       clientId: this.clientId,
+      getClientName: () => this.clientName,
       paseoHome: this.paseoHome,
       serverId,
       daemonVersion,

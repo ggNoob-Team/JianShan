@@ -16,7 +16,8 @@ import { StyleSheet } from "react-native-unistyles";
 import { SidebarHeaderRow } from "@/components/sidebar/sidebar-header-row";
 import { useShortcutKeys } from "@/hooks/use-shortcut-keys";
 import { useHostRouteServerId } from "@/navigation/host-route-context";
-import { useHosts } from "@/runtime/host-runtime";
+import { canShowHostTeam } from "@/runtime/host-client-identity";
+import { useHostClientIdentity } from "@/runtime/use-host-client-identity";
 import { PluginSidebarItem } from "@/plugins/sidebar-items";
 import { canCreateWorktreeForProjectKind } from "@/projects/host-projects";
 import { useHostFeature } from "@/runtime/host-features";
@@ -32,7 +33,6 @@ import {
   useLastWorkspaceSelection,
 } from "@/stores/navigation-active-workspace-store";
 import { useWorkspace } from "@/stores/session-store-hooks";
-import { resolveHostRole } from "@/types/host-connection";
 import {
   buildNewWorkspaceRoute,
   buildNotesRoute,
@@ -259,11 +259,10 @@ export function SidebarTeamRow({ onBeforeNavigate }: SidebarNavRowProps) {
   const routeServerId = useHostRouteServerId();
   const activeWorkspaceSelection = useActiveWorkspaceSelection();
   const lastWorkspaceSelection = useLastWorkspaceSelection();
-  const hosts = useHosts();
   const serverId =
     routeServerId ?? activeWorkspaceSelection?.serverId ?? lastWorkspaceSelection?.serverId ?? null;
-  const host = serverId ? hosts.find((entry) => entry.serverId === serverId) : undefined;
-  const isAdmin = host ? resolveHostRole(host) === "admin" : false;
+  const identity = useHostClientIdentity(serverId);
+  const isAdmin = canShowHostTeam(identity);
 
   const handlePress = useCallback(() => {
     if (!serverId) return;

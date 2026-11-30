@@ -527,7 +527,11 @@
     const className = cell.status === "active" ? `active level-${cell.level}` : cell.status;
     const selected = state.heatmapSelected === `${day.date}-${cell.index}` ? " selected" : "";
     const label = heatCellLabel(day, cell);
-    return `<button type="button" class="personal-heat-cell ${className}${selected}" data-personal-heat-cell data-date="${escapeHtml(day.date)}" data-index="${cell.index}" data-start-minute="${cell.startMinute}" data-end-minute="${cell.endMinute}" data-seconds="${cell.seconds}" data-covered-seconds="${cell.coveredSeconds}" data-status="${cell.status}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"></button>`;
+    const minuteInHalf = cell.startMinute % 720;
+    let tooltipAlign = "";
+    if (minuteInHalf < 120) tooltipAlign = " align-start";
+    else if (minuteInHalf >= 600) tooltipAlign = " align-end";
+    return `<button type="button" class="personal-heat-cell ${className}${selected}" data-personal-heat-cell data-date="${escapeHtml(day.date)}" data-index="${cell.index}" data-start-minute="${cell.startMinute}" data-end-minute="${cell.endMinute}" data-seconds="${cell.seconds}" data-covered-seconds="${cell.coveredSeconds}" data-status="${cell.status}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><span class="personal-heat-tooltip${tooltipAlign}" role="tooltip">${escapeHtml(label)}</span></button>`;
   }
 
   function heatDayMarkup(day) {

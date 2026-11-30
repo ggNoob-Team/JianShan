@@ -25,6 +25,7 @@ import { BackHeader } from "@/components/headers/back-header";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { PressHighlight } from "@/components/ui/press-highlight";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import {
   getHostRuntimeStore,
@@ -45,6 +46,7 @@ import {
   formatTeamDuration,
   formatTeamDateRange,
   formatTeamHostLoadFailure,
+  formatTeamHeatmapCellLabel,
   heatLevel,
   listTeamMembers,
   mergeTeamInsightsForHosts,
@@ -438,16 +440,26 @@ function HeatmapCell({
   seconds: number;
   compact?: boolean;
 }): ReactElement {
-  const time = `${String(Math.floor(slot / 4)).padStart(2, "0")}:${String((slot % 4) * 15).padStart(2, "0")}`;
+  const cellStyle = [
+    styles.heatCell,
+    compact && styles.heatCellCompact,
+    { opacity: 0.16 + heatLevel(seconds) * 0.19 },
+  ];
+  const label = formatTeamHeatmapCellLabel(date, slot, seconds);
+  if (seconds <= 0) {
+    return <View accessibilityLabel={label} style={cellStyle} />;
+  }
   return (
-    <View
-      accessibilityLabel={`${date} ${time} ${formatTeamDuration(seconds)}`}
-      style={[
-        styles.heatCell,
-        compact && styles.heatCellCompact,
-        { opacity: 0.16 + heatLevel(seconds) * 0.19 },
-      ]}
-    />
+    <Tooltip delayDuration={80} enabledOnDesktop enabledOnMobile={false}>
+      <TooltipTrigger
+        accessibilityLabel={label}
+        style={cellStyle}
+        testID={`team-heatmap-cell-${date}-${slot}`}
+      />
+      <TooltipContent side="top" align="center" offset={8}>
+        <Text style={styles.heatTooltipText}>{label}</Text>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -908,6 +920,11 @@ const styles = StyleSheet.create((theme) => {
       height: 10,
       borderRadius: 2,
       backgroundColor: accent,
+    },
+    heatTooltipText: {
+      color: theme.colors.foreground,
+      fontSize: theme.fontSize.sm,
+      fontVariant: ["tabular-nums"],
     },
   };
 });

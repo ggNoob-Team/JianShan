@@ -50,6 +50,8 @@ import {
   useHostRuntimeSnapshot,
   useHosts,
 } from "@/runtime/host-runtime";
+import { formatHostClientIdentityLabel } from "@/runtime/host-client-identity";
+import { useHostClientIdentity } from "@/runtime/use-host-client-identity";
 import { ProvidersSection } from "@/screens/settings/providers-section";
 import { HostUsageSection } from "@/usage";
 import { HostAppearanceSection } from "@/screens/settings/host-appearance-section";
@@ -184,6 +186,7 @@ function HostStatusBadges({ serverId }: { serverId: string }) {
   const daemonVersion = useSessionStore(
     (state) => state.sessions[serverId]?.serverInfo?.version ?? null,
   );
+  const clientIdentity = useHostClientIdentity(serverId);
 
   const connectionStatus = snapshot?.connectionStatus ?? "connecting";
   const activeConnection = snapshot?.activeConnection ?? null;
@@ -208,10 +211,21 @@ function HostStatusBadges({ serverId }: { serverId: string }) {
     [statusDotColor],
   );
   const statusLeading = useMemo(() => <View style={statusDotStyle} />, [statusDotStyle]);
+  const clientRoleLabel = formatHostClientIdentityLabel(
+    clientIdentity,
+    t("settings.host.localRole.type.options.admin"),
+  );
 
   return (
     <View style={styles.identityBadges} testID="host-page-identity">
       <StatusBadge label={statusLabel} variant={statusVariant} leading={statusLeading} />
+      {clientRoleLabel ? (
+        <View style={styles.badgePill} testID="host-page-client-role">
+          <Text style={styles.badgeText} numberOfLines={1}>
+            {clientRoleLabel}
+          </Text>
+        </View>
+      ) : null}
       {connectionBadge ? (
         <View style={styles.badgePill}>
           {connectionBadge.icon}

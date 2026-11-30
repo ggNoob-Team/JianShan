@@ -351,6 +351,19 @@ export function formatTeamDuration(seconds: number): string {
   return rest ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`;
 }
 
+function formatHeatmapClock(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+export function formatTeamHeatmapCellLabel(date: string, slot: number, seconds: number): string {
+  const normalizedSlot = Math.max(0, Math.min(95, Math.floor(slot)));
+  const startMinute = normalizedSlot * 15;
+  const dateLabel = date.length >= 10 ? date.slice(5, 10) : date;
+  return `${dateLabel} ${formatHeatmapClock(startMinute)}–${formatHeatmapClock(startMinute + 15)} · ${formatTeamDuration(seconds)}`;
+}
+
 export function formatTeamNumber(value: number): string {
   return new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 }).format(
     Number(value || 0),

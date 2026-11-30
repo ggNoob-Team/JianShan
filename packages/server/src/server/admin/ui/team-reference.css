@@ -1075,12 +1075,14 @@
 }
 
 .team-reference-page .personal-heat-cell {
+  position: relative;
   min-width: 3px;
   min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 2px;
   cursor: pointer;
+  overflow: visible;
   transition:
     filter 0.12s ease,
     outline-color 0.12s ease;
@@ -1095,6 +1097,50 @@
   z-index: 2;
   outline: 2px solid #f59e0b;
   outline-offset: 1px;
+}
+
+.team-reference-page .personal-heat-tooltip {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  z-index: 30;
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #172033;
+  box-shadow: 0 8px 24px rgba(23, 32, 51, 0.22);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 0.12s ease;
+}
+
+.team-reference-page .personal-heat-tooltip.align-start {
+  left: 0;
+  transform: none;
+}
+
+.team-reference-page .personal-heat-tooltip.align-end {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.team-reference-page .personal-heat-cell:hover,
+.team-reference-page .personal-heat-cell:focus-visible {
+  z-index: 20;
+}
+
+.team-reference-page .personal-heat-cell:hover > .personal-heat-tooltip,
+.team-reference-page .personal-heat-cell:focus-visible > .personal-heat-tooltip {
+  opacity: 1;
+  visibility: visible;
 }
 
 .team-reference-page .personal-heat-cell.outside {

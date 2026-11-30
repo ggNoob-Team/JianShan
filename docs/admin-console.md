@@ -99,6 +99,12 @@ The role name is the `--name` value supplied to `paseo daemon pair`. The optiona
 `--role` is `admin` or `member` and defaults to `member`. The client embeds both
 values in the pairing offer and sends the name with every prompt. Team views
 group questions by that name and use `createdBy` for current session ownership.
+The pairing copy is only a cache. `daemon.get_status` resolves the current
+session's name against `$PASEO_HOME/admin/roles.json` and returns the live role,
+so changing a role in the console does not require re-pairing. The client uses
+that live value for the Team entry and the Host overview badge, then syncs the
+cached HostProfile. The cache remains the fallback only for older daemons that
+do not report client identity.
 An unnamed client cannot create a workspace or agent unless it is a CLI/MCP
 workspace named `dream/...`; the daemon otherwise returns
 **请联系管理员分配角色**. A named caller keeps its role. With no role name, the

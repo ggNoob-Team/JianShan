@@ -5742,6 +5742,9 @@ export const DaemonGetStatusResponseSchema = z.object({
       nodePath: z.string(),
       startedAt: z.string().nullable().optional(),
       listen: z.string().nullable(),
+      // COMPAT(clientRole): optional for daemons that predate live role lookup.
+      clientName: ClientNameSchema.nullable().optional(),
+      clientRole: PairingRoleSchema.nullable().optional(),
       relay: z
         .object({
           enabled: z.boolean(),

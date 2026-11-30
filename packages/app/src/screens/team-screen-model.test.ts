@@ -9,6 +9,7 @@ import {
   describeUnavailableTeamHosts,
   formatTeamHostLoadFailure,
   formatTeamDuration,
+  formatTeamHeatmapCellLabel,
   formatTeamDateRange,
   formatTeamNumber,
   heatLevel,
@@ -271,5 +272,10 @@ describe("team screen model", () => {
     expect(formatTeamDuration(5400)).toBe("1 小时 30 分钟");
     expect(formatTeamNumber(12345)).toContain("1.2");
     expect([0, 120, 300, 600, 900].map(heatLevel)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("labels each heatmap cell with its full time range and duration", () => {
+    expect(formatTeamHeatmapCellLabel("2026-11-28", 36, 720)).toBe("11-28 09:00–09:15 · 12 分钟");
+    expect(formatTeamHeatmapCellLabel("2026-11-28", 95, 900)).toBe("11-28 23:45–24:00 · 15 分钟");
   });
 });

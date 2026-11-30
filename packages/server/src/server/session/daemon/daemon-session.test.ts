@@ -13,6 +13,7 @@ import type { ProviderAvailability } from "../../agent/agent-manager.js";
 import type { HubRelationshipManagement } from "../../hub/relationship-controller.js";
 import type { SessionOutboundMessage } from "../../messages.js";
 import type { DaemonConfigReloadResult } from "../../daemon-config-store.js";
+import { upsertRole } from "../../admin/admin-data.js";
 
 const tempDirs: string[] = [];
 
@@ -37,6 +38,7 @@ function restoreEnv(name: string, value: string | undefined): void {
 }
 
 function makeSubsystem(overrides: {
+  clientName?: string;
   serverId?: string;
   daemonVersion?: string;
   daemonRuntimeConfig?: DaemonRuntimeConfig;
@@ -55,6 +57,7 @@ function makeSubsystem(overrides: {
   const subsystem = new DaemonSession({
     host,
     clientId: "client-1",
+    getClientName: () => overrides.clientName,
     paseoHome,
     serverId: overrides.serverId,
     daemonVersion: overrides.daemonVersion,
@@ -207,6 +210,8 @@ describe("DaemonSession", () => {
           nodePath: process.execPath,
           startedAt: null,
           listen: "127.0.0.1:6767",
+          clientName: null,
+          clientRole: null,
           relay: null,
           providers: [
             { provider: "claude", available: true, error: null },
@@ -240,11 +245,56 @@ describe("DaemonSession", () => {
           nodePath: process.execPath,
           startedAt: null,
           listen: null,
+          clientName: null,
+          clientRole: null,
           relay: null,
           providers: [],
         },
       },
     ]);
+  });
+
+  test.each([
+    ["admin", "admin"],
+    ["member", "member"],
+  ] as const)(
+    "status reports the current client's %s role from admin role records",
+    async (role, expectedRole) => {
+      const { subsystem, emitted, paseoHome } = makeSubsystem({ clientName: "少爷" });
+      await upsertRole(paseoHome, "少爷", role);
+
+      await subsystem.handleGetStatusRequest({
+        type: "daemon.get_status.request",
+        requestId: `s-role-${role}`,
+      });
+
+      expect(emitted.at(-1)).toMatchObject({
+        type: "daemon.get_status.response",
+        payload: {
+          requestId: `s-role-${role}`,
+          clientName: "少爷",
+          clientRole: expectedRole,
+        },
+      });
+    },
+  );
+
+  test("status defaults a named client without an explicit role to member", async () => {
+    const { subsystem, emitted } = makeSubsystem({ clientName: "新成员" });
+
+    await subsystem.handleGetStatusRequest({
+      type: "daemon.get_status.request",
+      requestId: "s-role-default",
+    });
+
+    expect(emitted.at(-1)).toMatchObject({
+      type: "daemon.get_status.response",
+      payload: {
+        requestId: "s-role-default",
+        clientName: "新成员",
+        clientRole: "member",
+      },
+    });
   });
 
   test("team request returns the same computed team insights as the admin page", async () => {

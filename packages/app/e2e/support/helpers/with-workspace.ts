@@ -19,6 +19,7 @@ export interface CreatedWorkspace {
 export interface WithWorkspaceOptions {
   worktree?: boolean;
   prefix?: string;
+  title?: string;
 }
 
 export type WithWorkspace = (options?: WithWorkspaceOptions) => Promise<CreatedWorkspace>;
@@ -70,6 +71,7 @@ export function createWithWorkspace(page: Page): WithWorkspaceHandle {
 
     const created = await client.createWorkspace({
       source: { kind: "directory", path: workspacePath },
+      title: options?.title,
     });
     if (!created.workspace) {
       throw new Error(created.error ?? `Failed to create workspace ${workspacePath}`);

@@ -47,6 +47,7 @@ import { createPersistedProjectRecord } from "./workspace-registry.js";
 import { deriveProjectKey } from "./project-key.js";
 import type { SessionOptions } from "./session.js";
 import type { SessionInboundMessage, SessionOutboundMessage } from "./messages.js";
+import { upsertRole } from "./admin/admin-data.js";
 import {
   asSessionInternals as asSessionInternalsHelper,
   asAgentManager,
@@ -2091,6 +2092,8 @@ describe("daemon status + pairing RPC", () => {
           nodePath: process.execPath,
           startedAt: null,
           listen: "127.0.0.1:6767",
+          clientName: null,
+          clientRole: null,
           relay: null,
           providers: [
             { provider: "claude", available: true, error: null },
@@ -2130,10 +2133,42 @@ describe("daemon status + pairing RPC", () => {
           nodePath: process.execPath,
           startedAt: null,
           listen: null,
+          clientName: null,
+          clientRole: null,
           relay: null,
           providers: [],
         },
       },
+    ]);
+  });
+
+  test("daemon.get_status.request uses the current session client name for role lookup", async () => {
+    const messages: unknown[] = [];
+    const paseoHome = makeHome();
+    await upsertRole(paseoHome, "少爷", "admin");
+    const session = createSessionForTest({
+      messages,
+      paseoHome,
+      clientName: "少爷",
+      serverId: "srv-test",
+      daemonVersion: "9.9.9",
+      daemonRuntimeConfig: { listen: "127.0.0.1:6767", getRelayConfig: () => null },
+    });
+
+    await session.handleMessage({
+      type: "daemon.get_status.request",
+      requestId: "status-role",
+    });
+
+    expect(messages).toEqual([
+      expect.objectContaining({
+        type: "daemon.get_status.response",
+        payload: expect.objectContaining({
+          requestId: "status-role",
+          clientName: "少爷",
+          clientRole: "admin",
+        }),
+      }),
     ]);
   });
 
@@ -2167,6 +2202,7 @@ describe("daemon status + pairing RPC", () => {
           url: "",
           qr: null,
           relayEnabled: false,
+          role: "member",
         },
       },
     ]);

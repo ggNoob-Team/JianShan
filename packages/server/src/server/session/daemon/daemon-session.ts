@@ -1,7 +1,8 @@
 import type pino from "pino";
 import type { ProviderAvailability } from "../../agent/agent-manager.js";
 import type { SessionInboundMessage, SessionOutboundMessage } from "../../messages.js";
-import { buildTeamInsights, loadAdminSnapshot } from "../../admin/admin-data.js";
+import { buildTeamInsights, loadAdminSnapshot, loadRoles } from "../../admin/admin-data.js";
+import { DEFAULT_PAIRING_ROLE, type PairingRole } from "@getpaseo/protocol/agent-actor";
 import { getPidLockInfo } from "../../pid-lock.js";
 import { generateLocalPairingOffer } from "../../pairing-offer.js";
 import {
@@ -41,6 +42,7 @@ export interface DaemonSessionHost {
 export interface DaemonSessionOptions {
   host: DaemonSessionHost;
   clientId: string;
+  getClientName?: () => string | null | undefined;
   paseoHome: string;
   serverId: string | undefined;
   daemonVersion: string | undefined;
@@ -66,6 +68,7 @@ export interface DaemonSessionOptions {
 export class DaemonSession {
   private readonly host: DaemonSessionHost;
   private readonly clientId: string;
+  private readonly getClientName: () => string | null | undefined;
   private readonly paseoHome: string;
   private readonly serverId: string | undefined;
   private readonly daemonVersion: string | undefined;
@@ -84,6 +87,7 @@ export class DaemonSession {
   constructor(options: DaemonSessionOptions) {
     this.host = options.host;
     this.clientId = options.clientId;
+    this.getClientName = options.getClientName ?? (() => null);
     this.paseoHome = options.paseoHome;
     this.serverId = options.serverId;
     this.daemonVersion = options.daemonVersion;
@@ -173,6 +177,7 @@ export class DaemonSession {
   async handleGetStatusRequest(
     msg: Extract<SessionInboundMessage, { type: "daemon.get_status.request" }>,
   ): Promise<void> {
+    const clientIdentity = await this.resolveClientIdentity();
     try {
       const pidInfo = await getPidLockInfo(this.paseoHome);
       const providers = (await this.listProviderAvailability()).map((p) => ({
@@ -190,6 +195,7 @@ export class DaemonSession {
           nodePath: process.execPath,
           startedAt: pidInfo?.startedAt ?? null,
           listen: this.daemonRuntimeConfig?.listen ?? null,
+          ...clientIdentity,
           relay: this.daemonRuntimeConfig?.getRelayConfig() ?? null,
           providers,
         },
@@ -206,11 +212,25 @@ export class DaemonSession {
           nodePath: process.execPath,
           startedAt: null,
           listen: null,
+          ...clientIdentity,
           relay: null,
           providers: [],
         },
       });
     }
+  }
+
+  private async resolveClientIdentity(): Promise<{
+    clientName: string | null;
+    clientRole: PairingRole | null;
+  }> {
+    const clientName = this.getClientName()?.trim() || null;
+    if (!clientName) {
+      return { clientName: null, clientRole: null };
+    }
+    const roles = await loadRoles(this.paseoHome).catch(() => []);
+    const clientRole = roles.find((role) => role.name === clientName)?.role ?? DEFAULT_PAIRING_ROLE;
+    return { clientName, clientRole };
   }
 
   async handleTeamGetRequest(
