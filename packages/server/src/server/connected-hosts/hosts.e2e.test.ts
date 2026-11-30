@@ -350,19 +350,20 @@ test("the host owner can list controllable devices and their background activity
     }),
   ]);
 
-  const activeControlSession = await presence(device, device.daemon.getServerId());
+  const targetControlSession = await presence(device, device.daemon.getServerId());
+  const hostControlSession = await presence(host, device.daemon.getServerId());
   await expect
     .poll(async () => {
       const devices = await client.listHostDevices();
       return devices[0]?.activeControlSessionCount;
     })
-    .toBe(1);
+    .toBe(2);
   expect(await client.listHostDevices()).toEqual([
     expect.objectContaining({
       name: "Windows workstation",
       status: "online",
       activityKnown: true,
-      activeControlSessionCount: 1,
+      activeControlSessionCount: 2,
     }),
     expect.objectContaining({
       name: "Closed daemon device",
@@ -371,7 +372,8 @@ test("the host owner can list controllable devices and their background activity
     }),
   ]);
 
-  await activeControlSession.close();
+  await targetControlSession.close();
+  await hostControlSession.close();
   await expect
     .poll(async () => (await client.listHostDevices())[0]?.activeControlSessionCount)
     .toBe(0);

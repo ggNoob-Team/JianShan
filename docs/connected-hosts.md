@@ -48,8 +48,10 @@ The remote host's **Settings → Devices** page lists the inbound registrations 
 switch. It filters for `metadata.autoRegistered = "local"` and reports the reverse link status, so
 an offline device remains visible after its daemon stops. **Online** means the reverse daemon link
 is reachable and controllable. **Background program** reports the target daemon's active Agent and
-control-session counts: active work shows running, a reachable idle daemon shows idle, an offline
-daemon shows stopped, and an older or temporarily unavailable activity response shows unknown.
+control-session counts plus control sessions that reach this Host from the same device origin.
+Active work shows running, a reachable idle daemon shows idle, an offline daemon shows stopped, and
+an older or temporarily unavailable activity response shows unknown unless a host-side control
+session is active.
 
 Multiple local daemons remain distinct registrations. `current` identifies the daemon associated
 with the active client origin; `registrationId` identifies its reverse execution link. An agent

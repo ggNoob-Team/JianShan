@@ -31,6 +31,7 @@ export class ConnectedHostSession {
     private readonly routed: () => boolean,
     private readonly originSessionId: string,
     private readonly bufferedAmount: (source: object) => number | null,
+    private readonly getActiveControlSessionCountsByOrigin: () => ReadonlyMap<string, number>,
   ) {}
   binary(frame: HostRouteFrame, source: object): void {
     const route = this.routes.get(frame.routeId);
@@ -109,7 +110,7 @@ export class ConnectedHostSession {
           type: "hosts.devices.list.response",
           payload: {
             requestId: message.requestId,
-            devices: await this.hosts.listDevices(),
+            devices: await this.hosts.listDevices(this.getActiveControlSessionCountsByOrigin()),
           },
         });
         return;

@@ -483,7 +483,7 @@ export interface SessionOptions {
   onBinaryMessageToSource?: (source: object, frame: Uint8Array) => Promise<void>;
   getTransportBufferedAmount?: (source?: object) => number | null;
   getConnectedHostBufferedAmount?: () => number | null;
-  getActiveControlSessionCount?: () => number;
+  getActiveControlSessionCountsByOrigin?: () => ReadonlyMap<string, number>;
   onLifecycleIntent?: (intent: SessionLifecycleIntent) => void;
   onWorkspaceRecovered?: (workspace: PersistedWorkspaceRecord) => Promise<void>;
   publishScriptStatusUpdate?: (message: ScriptStatusUpdateMessage) => void;
@@ -1151,7 +1151,11 @@ export class Session {
       }),
       listProviderAvailability: () => this.agentManager.listProviderAvailability(),
       listAgents: () => this.agentManager.listAgents(),
-      getActiveControlSessionCount: () => options.getActiveControlSessionCount?.() ?? 0,
+      getActiveControlSessionCount: () =>
+        [...(options.getActiveControlSessionCountsByOrigin?.().values() ?? [])].reduce(
+          (total, count) => total + count,
+          0,
+        ),
       listProjects: () => this.projectRegistry.list(),
       listWorkspaces: () => this.workspaceRegistry.list(),
       logger: this.sessionLogger,
@@ -9682,6 +9686,7 @@ function createHostSession(options: SessionOptions, session: Session): Connected
     () => session.isRouted(),
     session.getSessionId(),
     () => options.getConnectedHostBufferedAmount?.() ?? 0,
+    () => options.getActiveControlSessionCountsByOrigin?.() ?? new Map(),
   );
 }
 

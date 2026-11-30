@@ -111,7 +111,9 @@ export class ConnectedHosts {
         : {}),
     };
   }
-  async listDevices(): Promise<HostDeviceSummary[]> {
+  async listDevices(
+    activeControlSessionsByOrigin: ReadonlyMap<string, number>,
+  ): Promise<HostDeviceSummary[]> {
     await this.ready;
     const statusOrder: Record<HostSummary["status"], number> = {
       online: 0,
@@ -124,6 +126,7 @@ export class ConnectedHosts {
     const activity = await Promise.all(
       deviceRows.map(async (row) => {
         const live = this.live.get(row.registrationId);
+        const hostControlSessionCount = activeControlSessionsByOrigin.get(row.source.key) ?? 0;
         if (row.status !== "online" || !live?.accepted || !live.client.isConnected) {
           return {
             activityKnown: false,
@@ -132,15 +135,18 @@ export class ConnectedHosts {
           };
         }
         try {
+          const targetActivity = await live.client.getDeviceActivity({ timeout: 1_500 });
           return {
             activityKnown: true,
-            ...(await live.client.getDeviceActivity({ timeout: 1_500 })),
+            activeAgentCount: targetActivity.activeAgentCount,
+            activeControlSessionCount:
+              targetActivity.activeControlSessionCount + hostControlSessionCount,
           };
         } catch {
           return {
-            activityKnown: false,
+            activityKnown: hostControlSessionCount > 0,
             activeAgentCount: 0,
-            activeControlSessionCount: 0,
+            activeControlSessionCount: hostControlSessionCount,
           };
         }
       }),

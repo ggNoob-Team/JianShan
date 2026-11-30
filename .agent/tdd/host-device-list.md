@@ -5,6 +5,8 @@
 主机设置新增“设备列表”，数据来自当前 Host 的入站 host 注册，只显示打开过
 “允许此远程 Host 使用这台设备”的自动本地注册。设备名来自注册 label；在线状态来自反向
 daemon 链接是否可控制；后台程序状态来自目标 daemon 的活动 Agent 数和控制会话数。
+当前 Host 上来自该设备的控制会话也会按 `originServerId` 计入，因此目标 daemon 版本较旧时，
+“当前正在控制此 Host”仍能显示后台活动。
 
 ## 行为矩阵
 
@@ -34,7 +36,7 @@ daemon 链接是否可控制；后台程序状态来自目标 daemon 的活动 A
 - `npx vitest run src/hosts.devices.test.ts --bail=1`：3 passed。
 - `npx vitest run src/screens/settings/host-devices-model.test.ts src/i18n/resources.test.ts --bail=1`：45 passed。
 - `npx vitest run src/server/session/daemon/daemon-session.test.ts --bail=1`：16 passed。
-- `npx vitest run src/server/connected-hosts/hosts.e2e.test.ts --bail=1 -t "list controllable devices"`：1 passed；覆盖 daemon 在线空闲、控制会话活动、daemon 离线三类状态。
+- `npx vitest run src/server/connected-hosts/hosts.e2e.test.ts --bail=1 -t "list controllable devices"`：1 passed；覆盖目标 daemon 活动、当前 Host 侧设备控制会话、daemon 在线空闲与离线状态。
 - `npm run test:e2e -- e2e/browser/host-devices.spec.ts`：1 passed，真实浏览器中只渲染自动注册设备并显示两项状态列。
 - app/server/protocol/client 类型检查通过。
 - 定向 lint 通过。
@@ -45,6 +47,7 @@ daemon 链接是否可控制；后台程序状态来自目标 daemon 的活动 A
 2. 服务端忽略目标 daemon 的活动计数后，控制会话活动用例失败；恢复后通过。
 3. daemon 活动计数忽略运行中的 Agent 后，定向活动测试失败；恢复后通过。
 4. 客户端把活跃 Agent/控制会话仍显示为空闲后，展示模型测试失败；恢复后通过。
+5. 服务端忽略当前 Host 上来自设备源的控制会话后，设备列表活动计数少 1，E2E 失败；恢复后通过。
 
 ## 未验证范围
 
