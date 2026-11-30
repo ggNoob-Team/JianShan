@@ -16,6 +16,14 @@ on:
         options:
           - "true"
           - "false"
+      overwrite:
+        description: "Delete the existing version before publishing. Use only when rebuilding the same version."
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: read
@@ -59,6 +67,27 @@ jobs:
           name: paseo-github-package
           path: ${{ runner.temp }}/paseo-npm/*.tgz
           retention-days: 7
+
+      - name: Delete existing package versions
+        if: inputs.publish == 'true' && inputs.overwrite == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          org="${GITHUB_REPOSITORY_OWNER}"
+          version="${{ inputs.version }}"
+          packages=(paseo paseo-highlight paseo-relay paseo-protocol paseo-client paseo-plugin paseo-server)
+          for package in "${packages[@]}"; do
+            mapfile -t version_ids < <(
+              gh api --paginate "orgs/${org}/packages/npm/${package}/versions?per_page=100" \
+                --jq ".[] | select(.name == \"${version}\") | .id"
+            )
+            for version_id in "${version_ids[@]}"; do
+              echo "Deleting ${package}@${version} version ${version_id}"
+              gh api -X DELETE "orgs/${org}/packages/npm/${package}/versions/${version_id}"
+            done
+          done
 
       - name: Publish to GitHub Packages
         if: inputs.publish == 'true'
