@@ -1,4 +1,28 @@
-const ENGLISH_RELEASE_NOTES = `## 0.14.3 - 2026-11-25
+const ENGLISH_RELEASE_NOTES = `## 0.14.4 - 2026-11-30
+
+Device activity visibility, local-host roles and an embedded admin console, safer relay sharing, and HarmonyOS and Windows polish.
+
+### Added
+
+- Added a device activity list to host settings, with connection and recent activity details.
+- Added local-host role setup when creating a workspace.
+- Embedded the local admin console in the desktop app and opened it in an in-app WebView.
+- Required a role name when pairing a device.
+
+### Improved
+
+- Team analytics now defaults to one day, resolves roles from the daemon, and labels heatmaps more clearly.
+- Sharing a local host over Relay now asks for confirmation.
+- Windows desktop installations now add the Paseo CLI to PATH.
+- HarmonyOS now opens the gallery directly and registers all web bridges through one controller.
+
+### Fixed
+
+- Preserved the original message sender when a remote agent accesses a local host.
+- Detected local hosts added manually to the host list.
+- Refreshed the Android splash branding.
+
+## 0.14.3 - 2026-11-25
 
 Local host auto-registration, a local admin console entry, and safer desktop data migration.
 
@@ -130,7 +154,31 @@ JianShan branding, QR pairing on HarmonyOS, workspace link tabs, faster startup,
 - Fixed the app sometimes remaining on the splash screen when settings or workspace hydration stalled.
 `;
 
-const CHINESE_RELEASE_NOTES = `## 0.14.3 - 2026-11-25
+const CHINESE_RELEASE_NOTES = `## 0.14.4 - 2026-11-30
+
+主机设备活动、本地主机角色与内嵌管理台、更安全的 Relay 共享，以及 HarmonyOS 和 Windows 体验改进。
+
+### 新增
+
+- 主机设置新增设备活动列表，展示连接状态和最近活动。
+- 新建工作区时可配置本地主机角色。
+- 桌面端内嵌本地管理台，并可通过应用内 WebView 打开。
+- 配对设备时必须填写角色名称。
+
+### 改进
+
+- 团队分析默认选中一天，角色信息改为从 daemon 获取，并优化热力图标签。
+- 通过 Relay 共享本地主机前增加确认。
+- Windows 桌面端安装 CLI 时会自动加入 PATH。
+- HarmonyOS 相册入口直接打开系统相册，并统一注册 Web bridge。
+
+### 修复
+
+- 保留远端访问本地主机时的原始消息发送者。
+- 识别手动添加到主机列表的本地主机。
+- 更新 Android 启动页品牌图标。
+
+## 0.14.3 - 2026-11-25
 
 本地主机自动注册、本地管理台入口,以及更安全的桌面端数据迁移。
 

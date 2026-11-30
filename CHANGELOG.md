@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.14.4 - 2026-11-30
+
+Device activity visibility, local-host roles and an embedded admin console, safer relay sharing, and HarmonyOS and Windows polish.
+
+### Added
+
+- Added a device activity list to host settings, with connection and recent activity details.
+- Added local-host role setup when creating a workspace.
+- Embedded the local admin console in the desktop app and opened it in an in-app WebView.
+- Required a role name when pairing a device.
+
+### Improved
+
+- Team analytics now defaults to one day, resolves roles from the daemon, and labels heatmaps more clearly.
+- Sharing a local host over Relay now asks for confirmation.
+- Windows desktop installations now add the Paseo CLI to PATH.
+- HarmonyOS now opens the gallery directly and registers all web bridges through one controller.
+
+### Fixed
+
+- Preserved the original message sender when a remote agent accesses a local host.
+- Detected local hosts added manually to the host list.
+- Refreshed the Android splash branding.
+
 ## 0.14.3 - 2026-11-25
 
 Local host auto-registration, a local admin console entry, and safer desktop data migration.
