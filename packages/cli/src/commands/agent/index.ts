@@ -15,6 +15,7 @@ import { addImportOptions, runImportCommand } from "./import.js";
 import { runUpdateCommand } from "./update.js";
 import { runDetachCommand } from "./detach.js";
 import { addOpenOptions, runOpenCommand } from "./open.js";
+import { addForkOptions, runForkCommand } from "./fork.js";
 import { withOutput } from "../../output/index.js";
 import {
   addDaemonHostOption,
@@ -47,6 +48,10 @@ export function createAgentCommand(): Command {
 
   addJsonAndDaemonHostOptions(addOpenOptions(agent.command("open"))).action(
     withOutput(runOpenCommand),
+  );
+
+  addJsonAndDaemonHostOptions(addForkOptions(agent.command("fork"))).action(
+    withOutput(runForkCommand),
   );
 
   addJsonAndDaemonHostOptions(addStopOptions(agent.command("stop"))).action(
