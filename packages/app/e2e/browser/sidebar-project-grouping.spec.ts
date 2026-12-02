@@ -26,6 +26,7 @@ import { connectSeedClient, type SeedDaemonClient } from "../support/helpers/see
 import { getServerId } from "../support/helpers/server-id";
 import { selectSidebarHostGrouping } from "../support/helpers/sidebar";
 import { createTempGitRepo } from "../support/helpers/workspace";
+import { buildProjectsSettingsRoute } from "@/utils/host-routes";
 
 const PRIMARY_HOST_LABEL = "Primary Host";
 const SECONDARY_HOST_LABEL = "Secondary Host";
@@ -479,6 +480,53 @@ test.describe("Sidebar project grouping", () => {
       { projectName: "First clone", workspaceName: "First clone workspace" },
       { projectName: "Second clone", workspaceName: "Second clone workspace" },
     ]);
+  });
+
+  test("reorders projects in host settings and applies the order to the workspace list", async ({
+    page,
+    sameHostClones,
+  }) => {
+    await openScenario(page, sameHostClones);
+
+    await page.goto(buildProjectsSettingsRoute(getServerId()));
+    const projectList = page.getByTestId("projects-list");
+    const projectRows = projectList.locator('[data-testid^="project-row-"]');
+    await expect(projectRows).toHaveCount(2, { timeout: PROJECT_VISIBILITY_TIMEOUT });
+
+    const firstCloneRow = projectRows.filter({ hasText: "First clone" });
+    await expect(firstCloneRow).toBeVisible({ timeout: PROJECT_VISIBILITY_TIMEOUT });
+    await firstCloneRow.getByRole("button", { name: "Move down", exact: true }).click();
+
+    await expect(projectRows.nth(0)).toContainText("Second clone");
+    await expect(projectRows.nth(1)).toContainText("First clone");
+
+    await page.goto("/");
+    await expect(page.getByRole("group", { name: "Second clone", exact: true })).toBeVisible({
+      timeout: PROJECT_VISIBILITY_TIMEOUT,
+    });
+    const projectOrder = await page.getByRole("group").evaluateAll((groups) => {
+      const labels: string[] = [];
+      for (const group of groups) {
+        const label = group.getAttribute("aria-label");
+        if (label === "First clone" || label === "Second clone") {
+          labels.push(label);
+        }
+      }
+      return labels;
+    });
+    expect(projectOrder).toEqual(["Second clone", "First clone"]);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(buildProjectsSettingsRoute(getServerId()));
+    const compactProjectRows = page
+      .getByTestId("projects-list")
+      .locator('[data-testid^="project-row-"]');
+    await expect(compactProjectRows).toHaveCount(2, { timeout: PROJECT_VISIBILITY_TIMEOUT });
+    await expect(
+      compactProjectRows
+        .filter({ hasText: "First clone" })
+        .getByRole("button", { name: "Move up", exact: true }),
+    ).toBeInViewport({ ratio: 1, timeout: PROJECT_VISIBILITY_TIMEOUT });
   });
 
   /**

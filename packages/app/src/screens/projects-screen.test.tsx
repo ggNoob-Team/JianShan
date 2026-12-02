@@ -93,6 +93,9 @@ vi.mock("lucide-react-native", async (importOriginal) => {
   return {
     ...actual,
     ChevronRight: icon("ChevronRight"),
+    ArrowUp: icon("ArrowUp"),
+    ArrowDown: icon("ArrowDown"),
+    SquareCheck: icon("SquareCheck"),
     MoreVertical: icon("MoreVertical"),
     ExternalLink: icon("ExternalLink"),
     Pencil: icon("Pencil"),
@@ -167,11 +170,20 @@ vi.mock("@/hooks/use-projects", () => ({
   useProjects: () => projectsState.current,
 }));
 
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: {
+    getItem: vi.fn().mockResolvedValue(null),
+    setItem: vi.fn().mockResolvedValue(undefined),
+    removeItem: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
 vi.mock("@/projects/icons", () => ({
   useProjectIcons: () => new Map(),
 }));
 
 import { i18n } from "@/i18n/i18next";
+import { useSidebarOrderStore } from "@/stores/sidebar-order-store";
 import ProjectsScreen from "./projects-screen";
 
 function workspaceSummary(overrides: Partial<WorkspaceSummary> = {}): WorkspaceSummary {
@@ -236,6 +248,12 @@ function findRow(container: HTMLElement, projectKey: string): HTMLElement {
   return row;
 }
 
+function findRowKeys(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="project-row-"]')).map(
+    (row) => row.getAttribute("data-testid")?.slice("project-row-".length) ?? "",
+  );
+}
+
 describe("ProjectsScreen", () => {
   let container: HTMLElement | null = null;
   let root: Root | null = null;
@@ -248,6 +266,7 @@ describe("ProjectsScreen", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     setProjectsState({});
+    useSidebarOrderStore.setState({ projectOrder: [] });
     push.mockReset();
   });
 
@@ -261,6 +280,7 @@ describe("ProjectsScreen", () => {
     container?.remove();
     container = null;
     vi.unstubAllGlobals();
+    useSidebarOrderStore.setState({ projectOrder: [] });
   });
 
   function render(serverId = "host-a") {
@@ -287,6 +307,63 @@ describe("ProjectsScreen", () => {
     expect(container?.textContent).not.toContain("workspace");
     expect(container?.textContent).not.toContain("offline");
     expect(container?.textContent).not.toContain("github.com");
+  });
+
+  it("renders projects in the shared workspaces order", () => {
+    useSidebarOrderStore.setState({ projectOrder: ["host-b-project", "host-a-project"] });
+    setProjectsState({
+      projects: [
+        project({
+          viewKey: "host-a-project",
+          projectName: "Host A",
+          hosts: [hostEntry({ serverId: "host-a", projectId: "host-a-project" })],
+        }),
+        project({
+          viewKey: "host-b-project",
+          projectName: "Host B",
+          hosts: [hostEntry({ serverId: "host-a", projectId: "host-b-project" })],
+        }),
+      ],
+    });
+
+    render();
+
+    expect(findRowKeys(container!)).toEqual(["host-b-project", "host-a-project"]);
+  });
+
+  it("moves a project and persists the shared workspaces order", () => {
+    useSidebarOrderStore.setState({ projectOrder: ["host-a-project", "host-b-project"] });
+    setProjectsState({
+      projects: [
+        project({
+          viewKey: "host-a-project",
+          projectName: "Host A",
+          hosts: [hostEntry({ serverId: "host-a", projectId: "host-a-project" })],
+        }),
+        project({
+          viewKey: "host-b-project",
+          projectName: "Host B",
+          hosts: [hostEntry({ serverId: "host-a", projectId: "host-b-project" })],
+        }),
+      ],
+    });
+
+    render();
+    const moveDown = container?.querySelector<HTMLElement>(
+      '[data-testid="project-move-down-host-a-project"]',
+    );
+    expect(moveDown).not.toBeNull();
+
+    act(() => {
+      moveDown?.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(findRowKeys(container!)).toEqual(["host-b-project", "host-a-project"]);
+    expect(useSidebarOrderStore.getState().projectOrder).toEqual([
+      "host-b-project",
+      "host-a-project",
+    ]);
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("navigates to the project detail route when the row is pressed", () => {

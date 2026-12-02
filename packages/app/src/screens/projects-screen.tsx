@@ -1,16 +1,26 @@
-import { useCallback, useMemo } from "react";
-import { Pressable, Text, View, type PressableStateCallbackType } from "react-native";
+import { useCallback, useEffect, useMemo } from "react";
+import {
+  Pressable,
+  Text,
+  View,
+  type GestureResponderEvent,
+  type PressableStateCallbackType,
+} from "react-native";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
-import { ChevronRight } from "lucide-react-native";
+import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { ProjectIconView } from "@/components/project-icon-view";
+import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useProjects, type ProjectHostError } from "@/hooks/use-projects";
+import { appendMissingOrderKeys, applyStoredOrdering } from "@/hooks/sidebar-workspaces-view-model";
 import { useProjectIcons } from "@/projects/icons";
 import { createProjectIconTarget } from "@/projects/icon-target";
+import { useSidebarOrderStore } from "@/stores/sidebar-order-store";
 import { settingsStyles } from "@/styles/settings";
 import { openProjectSettings } from "@/navigation/settings-navigation";
 import type { ProjectHostEntry, ProjectSummary } from "@/utils/projects";
+import { hasVisibleOrderChanged, mergeWithRemainder } from "@/utils/sidebar-reorder";
 
 interface ProjectsScreenProps {
   serverId: string;
@@ -21,9 +31,14 @@ interface HostProject {
   host: ProjectHostEntry;
 }
 
+const EMPTY_PROJECT_ORDER: string[] = [];
+
 export default function ProjectsScreen({ serverId }: ProjectsScreenProps) {
   const { t } = useTranslation();
   const { projects, hostErrors, isLoading } = useProjects();
+  const projectOrder = useSidebarOrderStore((state) => state.projectOrder ?? EMPTY_PROJECT_ORDER);
+  const getProjectOrder = useSidebarOrderStore((state) => state.getProjectOrder);
+  const setProjectOrder = useSidebarOrderStore((state) => state.setProjectOrder);
   const hostProjects = useMemo<HostProject[]>(
     () =>
       projects.flatMap((project) =>
@@ -32,6 +47,54 @@ export default function ProjectsScreen({ serverId }: ProjectsScreenProps) {
           .map((host) => ({ project, host })),
       ),
     [projects, serverId],
+  );
+  const orderedHostProjects = useMemo(
+    () =>
+      applyStoredOrdering({
+        items: hostProjects,
+        storedOrder: projectOrder,
+        getKey: ({ project }) => project.viewKey,
+      }),
+    [hostProjects, projectOrder],
+  );
+  useEffect(() => {
+    if (hostProjects.length === 0) {
+      return;
+    }
+    const nextOrder = appendMissingOrderKeys({
+      currentOrder: projectOrder,
+      visibleKeys: hostProjects.map(({ project }) => project.viewKey),
+    });
+    if (nextOrder !== projectOrder) {
+      setProjectOrder(nextOrder);
+    }
+  }, [hostProjects, projectOrder, setProjectOrder]);
+  const moveProject = useCallback(
+    (projectViewKey: string, direction: "up" | "down") => {
+      const index = orderedHostProjects.findIndex(
+        ({ project }) => project.viewKey === projectViewKey,
+      );
+      const targetIndex = direction === "up" ? index - 1 : index + 1;
+      if (index < 0 || targetIndex < 0 || targetIndex >= orderedHostProjects.length) {
+        return;
+      }
+
+      const reordered = [...orderedHostProjects];
+      [reordered[index], reordered[targetIndex]] = [reordered[targetIndex]!, reordered[index]!];
+      const reorderedVisibleKeys = reordered.map(({ project }) => project.viewKey);
+      const currentOrder = getProjectOrder();
+      if (!hasVisibleOrderChanged({ currentOrder, reorderedVisibleKeys })) {
+        return;
+      }
+
+      setProjectOrder(
+        mergeWithRemainder({
+          currentOrder,
+          reorderedVisibleKeys,
+        }),
+      );
+    },
+    [getProjectOrder, orderedHostProjects, setProjectOrder],
   );
   const scopedErrors = hostErrors.filter((error) => error.serverId === serverId);
   const iconTargets = useMemo(
@@ -69,13 +132,15 @@ export default function ProjectsScreen({ serverId }: ProjectsScreenProps) {
     <View testID="projects-list">
       {scopedErrors.length > 0 ? <HostErrorsBanner errors={scopedErrors} /> : null}
       <View style={settingsStyles.card}>
-        {hostProjects.map(({ project, host }, index) => (
+        {orderedHostProjects.map(({ project, host }, index) => (
           <ProjectRow
             key={host.projectId}
             project={project}
             host={host}
             isFirst={index === 0}
+            isLast={index === orderedHostProjects.length - 1}
             iconDataUri={iconDataByProjectViewKey.get(project.viewKey) ?? null}
+            onMove={moveProject}
           />
         ))}
       </View>
@@ -103,17 +168,34 @@ interface ProjectRowProps {
   project: ProjectSummary;
   host: ProjectHostEntry;
   isFirst: boolean;
+  isLast: boolean;
   iconDataUri: string | null;
+  onMove: (projectViewKey: string, direction: "up" | "down") => void;
 }
 
-function ProjectRow({ project, host, isFirst, iconDataUri }: ProjectRowProps) {
+function ProjectRow({ project, host, isFirst, isLast, iconDataUri, onMove }: ProjectRowProps) {
   const { t } = useTranslation();
   const { theme } = useUnistyles();
   const { viewKey } = project;
   const { projectName } = host;
+  const canReorder = !(isFirst && isLast);
   const handleNavigate = useCallback(() => {
     openProjectSettings(host.serverId, host.projectId);
   }, [host.projectId, host.serverId]);
+  const handleMoveUp = useCallback(
+    (event: GestureResponderEvent) => {
+      event.stopPropagation();
+      onMove(viewKey, "up");
+    },
+    [onMove, viewKey],
+  );
+  const handleMoveDown = useCallback(
+    (event: GestureResponderEvent) => {
+      event.stopPropagation();
+      onMove(viewKey, "down");
+    },
+    [onMove, viewKey],
+  );
 
   const rowStyle = useCallback(
     ({ pressed, hovered }: PressableStateCallbackType & { hovered?: boolean }) => [
@@ -146,7 +228,31 @@ function ProjectRow({ project, host, isFirst, iconDataUri }: ProjectRowProps) {
           {projectName}
         </Text>
       </View>
-      <ChevronRight size={theme.iconSize.sm} color={theme.colors.foregroundMuted} />
+      {canReorder ? (
+        <View style={styles.rowActions}>
+          <Button
+            variant="ghost"
+            size="sm"
+            leftIcon={ArrowUp}
+            onPress={handleMoveUp}
+            disabled={isFirst}
+            accessibilityLabel={t("settings.appearance.sidebar.moveUp")}
+            testID={`project-move-up-${viewKey}`}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            leftIcon={ArrowDown}
+            onPress={handleMoveDown}
+            disabled={isLast}
+            accessibilityLabel={t("settings.appearance.sidebar.moveDown")}
+            testID={`project-move-down-${viewKey}`}
+          />
+          <ChevronRight size={theme.iconSize.sm} color={theme.colors.foregroundMuted} />
+        </View>
+      ) : (
+        <ChevronRight size={theme.iconSize.sm} color={theme.colors.foregroundMuted} />
+      )}
     </Pressable>
   );
 }
@@ -204,6 +310,11 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[3],
+  },
+  rowActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[1],
   },
   rowHovered: {
     backgroundColor: theme.colors.surface2,
