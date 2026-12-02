@@ -256,6 +256,20 @@ describe("buildSidebarProjection", () => {
     ]);
   });
 
+  it("gives each host's copy of a project its own collapse key", () => {
+    const projection = buildSidebarProjection(
+      twoHostInput([
+        { serverId: "srv-a", label: "Primary Host" },
+        { serverId: "srv-b", label: "Secondary Host" },
+      ]),
+    );
+    const primarySection = projection.workspaceGroups[0]?.projectSections?.[0];
+    const secondarySection = projection.workspaceGroups[1]?.projectSections?.[0];
+
+    expect(primarySection?.projectViewKey).toBe(secondarySection?.projectViewKey);
+    expect(primarySection?.collapseKey).not.toBe(secondarySection?.collapseKey);
+  });
+
   it("orders host sections by the registry and keeps a dropped host last", () => {
     const projection = buildSidebarProjection(
       twoHostInput([

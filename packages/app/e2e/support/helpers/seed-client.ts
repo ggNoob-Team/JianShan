@@ -202,12 +202,14 @@ export interface SeedDaemonClient {
 }
 
 export async function connectSeedClient(options?: {
+  clientName?: string;
   port?: number;
   /** Use only with a private host whose teardown removes its entire PASEO_HOME. */
   projectOwnership?: "client" | "host";
 }): Promise<SeedDaemonClient> {
   const client = await connectDaemonClient<SeedDaemonClient>({
     clientIdPrefix: "seed",
+    ...(options?.clientName ? { clientName: options.clientName } : {}),
     appVersion: loadAppVersion(),
     port: options?.port,
   });

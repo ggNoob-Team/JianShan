@@ -536,7 +536,7 @@ function StatusGroupRows({
                 project={projectsByViewKey.get(section.projectViewKey) ?? null}
                 serverId={group.leading.kind === "host" ? group.leading.serverId : null}
                 supportsMultiplicityByServerId={supportsMultiplicityByServerId}
-                key={section.projectViewKey}
+                key={section.collapseKey}
                 section={section}
                 groupKey={group.key}
                 {...rowListProps}
@@ -629,9 +629,8 @@ function SidebarGroupRowList({
 /**
  * One project inside a host section.
  *
- * Collapsing reuses the project-level key rather than a host-scoped one: it means the same thing
- * in both modes ("this project is folded away"), so a project someone collapsed in project mode
- * arrives collapsed here instead of asking to be collapsed once per machine.
+ * Collapsing is host-scoped: the same project can appear under more than one machine, and folding
+ * it away on one machine must leave the other machine's copy untouched.
  */
 function HostProjectSectionRows({
   section,
@@ -648,14 +647,14 @@ function HostProjectSectionRows({
   supportsMultiplicityByServerId: ReadonlyMap<string, boolean>;
 }) {
   const collapsed = useSidebarCollapsedSectionsStore((state) =>
-    state.collapsedProjectKeys.has(section.projectViewKey),
+    state.collapsedProjectKeys.has(section.collapseKey),
   );
   const toggleProjectCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.toggleProjectCollapsed,
   );
   const handleToggle = useCallback(() => {
-    toggleProjectCollapsed(section.projectViewKey);
-  }, [section.projectViewKey, toggleProjectCollapsed]);
+    toggleProjectCollapsed(section.collapseKey);
+  }, [section.collapseKey, toggleProjectCollapsed]);
   const hostProject = useMemo(() => {
     if (!project || !serverId) return null;
     return {

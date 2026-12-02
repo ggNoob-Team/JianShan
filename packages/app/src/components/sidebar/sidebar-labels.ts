@@ -42,6 +42,11 @@ export interface SidebarGroupHost {
 /** One project's rows inside a host section. */
 export interface HostProjectSection {
   projectViewKey: string;
+  /**
+   * Collapse state is host-scoped because the same project can appear under more than one host.
+   * The display key stays shared so icons and project identity remain global.
+   */
+  collapseKey: string;
   label: string;
   rows: SidebarWorkspaceEntry[];
 }
@@ -61,6 +66,11 @@ export interface HostGroup {
  */
 export function hostWorkspaceGroupKey(serverId: string): string {
   return `host:${serverId}`;
+}
+
+/** The host-scoped key for one project section's collapsed state. */
+export function hostProjectSectionCollapseKey(serverId: string, projectViewKey: string): string {
+  return `host-project:${serverId}:${projectViewKey}`;
 }
 
 /**
@@ -91,7 +101,7 @@ export function buildHostGroups(
   const registryRankByServerId = new Map(hosts.map((host, index) => [host.serverId, index]));
 
   const groups = [...rowsByServerId].map(([serverId, rows]) => {
-    const projectSections = buildHostProjectSections(rows, projectNamesByViewKey);
+    const projectSections = buildHostProjectSections(rows, projectNamesByViewKey, serverId);
     return {
       serverId,
       label: labelByServerId.get(serverId) ?? serverId,
@@ -126,6 +136,7 @@ export function buildHostGroups(
 function buildHostProjectSections(
   rows: readonly SidebarWorkspaceEntry[],
   projectNamesByViewKey: Map<string, string>,
+  serverId: string,
 ): HostProjectSection[] {
   const rowsByProjectViewKey = new Map<string, SidebarWorkspaceEntry[]>();
   for (const row of rows) {
@@ -140,6 +151,7 @@ function buildHostProjectSections(
   return [...rowsByProjectViewKey]
     .map(([projectViewKey, projectRows]) => ({
       projectViewKey,
+      collapseKey: hostProjectSectionCollapseKey(serverId, projectViewKey),
       label:
         projectNamesByViewKey.get(projectViewKey) ?? projectRows[0]?.projectName ?? projectViewKey,
       rows: projectRows.sort(compareHostRows),

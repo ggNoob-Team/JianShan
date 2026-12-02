@@ -33,6 +33,7 @@ const LEGACY_PRIMARY_HOST_LABEL = "Legacy Primary Host";
 const LEGACY_SECONDARY_HOST_LABEL = "Legacy Secondary Host";
 const GROUPED_PROJECT_NAME = "paseo-e2e/grouped-project";
 const SHARED_REMOTE_URL = "https://github.com/paseo-e2e/grouped-project.git";
+const PROJECT_GROUPING_CLIENT_NAME = "测试角色";
 const SUBDIRECTORY = path.join("packages", "app");
 const REPO_FILES = [{ path: path.join(SUBDIRECTORY, "package.json"), content: "{}\n" }];
 
@@ -73,6 +74,14 @@ async function createProject(
   return { projectId: created.workspace.projectId };
 }
 
+type SeedClientOptions = NonNullable<Parameters<typeof connectSeedClient>[0]>;
+
+function connectProjectGroupingClient(
+  options?: Omit<SeedClientOptions, "clientName">,
+): ReturnType<typeof connectSeedClient> {
+  return connectSeedClient({ ...options, clientName: PROJECT_GROUPING_CLIENT_NAME });
+}
+
 async function removePersistedProjectKeys(host: IsolatedHostDaemon): Promise<void> {
   const projectsPath = path.join(host.paseoHome, "projects", "projects.json");
   const projects = JSON.parse(await readFile(projectsPath, "utf8")) as Array<
@@ -97,8 +106,8 @@ const test = base.extend<{
     const secondaryRepo = await createTempGitRepo("grouped-secondary-", {
       originUrl: SHARED_REMOTE_URL,
     });
-    const primaryClient = await connectSeedClient();
-    const secondaryClient = await connectSeedClient({ port: secondaryHost.port });
+    const primaryClient = await connectProjectGroupingClient();
+    const secondaryClient = await connectProjectGroupingClient({ port: secondaryHost.port });
     let primary: CreatedProject | null = null;
     let secondary: CreatedProject | null = null;
 
@@ -146,11 +155,11 @@ const test = base.extend<{
     const secondaryRepo = await createTempGitRepo("grouped-legacy-secondary-", {
       originUrl: SHARED_REMOTE_URL,
     });
-    const primaryClient = await connectSeedClient({
+    const primaryClient = await connectProjectGroupingClient({
       port: primaryHost.port,
       projectOwnership: "host",
     });
-    const secondaryClient = await connectSeedClient({
+    const secondaryClient = await connectProjectGroupingClient({
       port: secondaryHost.port,
       projectOwnership: "host",
     });
@@ -203,7 +212,7 @@ const test = base.extend<{
       originUrl: SHARED_REMOTE_URL,
       files: REPO_FILES,
     });
-    const client = await connectSeedClient();
+    const client = await connectProjectGroupingClient();
     const projects: CreatedProject[] = [];
 
     try {
@@ -243,8 +252,8 @@ const test = base.extend<{
       originUrl: SHARED_REMOTE_URL,
       files: REPO_FILES,
     });
-    const primaryClient = await connectSeedClient();
-    const secondaryClient = await connectSeedClient({ port: secondaryHost.port });
+    const primaryClient = await connectProjectGroupingClient();
+    const secondaryClient = await connectProjectGroupingClient({ port: secondaryHost.port });
     let primary: CreatedProject | null = null;
     let secondary: CreatedProject | null = null;
 
@@ -290,7 +299,7 @@ const test = base.extend<{
     const secondRepo = await createTempGitRepo("grouped-clone-second-", {
       originUrl: SHARED_REMOTE_URL,
     });
-    const client = await connectSeedClient();
+    const client = await connectProjectGroupingClient();
     const projects: CreatedProject[] = [];
 
     try {
@@ -420,6 +429,45 @@ test.describe("Sidebar project grouping", () => {
     await expect(
       page.getByTestId(`sidebar-status-group-host:${secondaryHost.serverId}`),
     ).toContainText(SECONDARY_HOST_LABEL);
+  });
+
+  test("collapses the same project independently for each host", async ({
+    page,
+    crossHostProject,
+  }) => {
+    await openScenario(page, crossHostProject);
+    await selectSidebarHostGrouping(page);
+
+    const secondaryHost = crossHostProject.hosts[0];
+    if (!secondaryHost) throw new Error("Expected a secondary host");
+    const primaryRows = page.getByTestId(`sidebar-status-group-rows-host:${getServerId()}`);
+    const secondaryRows = page.getByTestId(
+      `sidebar-status-group-rows-host:${secondaryHost.serverId}`,
+    );
+    const primaryProject = primaryRows.getByRole("group", {
+      name: GROUPED_PROJECT_NAME,
+      exact: true,
+    });
+    const secondaryProject = secondaryRows.getByRole("group", {
+      name: GROUPED_PROJECT_NAME,
+      exact: true,
+    });
+
+    await expect(primaryProject).toContainText("Primary workspace", {
+      timeout: PROJECT_VISIBILITY_TIMEOUT,
+    });
+    await expect(secondaryProject).toContainText("Secondary workspace", {
+      timeout: PROJECT_VISIBILITY_TIMEOUT,
+    });
+
+    await primaryProject.getByText(GROUPED_PROJECT_NAME, { exact: true }).click();
+
+    await expect(primaryProject).not.toContainText("Primary workspace");
+    await expect(secondaryProject).toContainText("Secondary workspace");
+
+    await secondaryProject.getByText(GROUPED_PROJECT_NAME, { exact: true }).click();
+
+    await expect(secondaryProject).not.toContainText("Secondary workspace");
   });
 
   test("keeps two clones of the same repository on one host separate", async ({
