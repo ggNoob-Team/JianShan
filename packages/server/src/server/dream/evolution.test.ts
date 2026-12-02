@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { DreamEvolutionService, parseDreamTaskIdFromWorkspaceName } from "./evolution.js";
+import {
+  buildDreamEvolutionHttpUrl,
+  DreamEvolutionService,
+  parseDreamTaskIdFromWorkspaceName,
+} from "./evolution.js";
 
 const snapshot = {
   task: {
@@ -44,20 +48,24 @@ describe("parseDreamTaskIdFromWorkspaceName", () => {
   });
 });
 
-describe("DreamEvolutionService", () => {
-  it("matches the agent tab to the task's run agent", async () => {
-    const callTool = vi.fn(async (name: string) => {
-      if (name === "dream_list") {
-        return textResult([
-          {
-            id: "DREAM-20261201000000-abcdef12",
-            run: { agent_id: "agent-run" },
-            judge_agent_id: "agent-judge",
-          },
-        ]);
-      }
-      return textResult(snapshot);
+describe("buildDreamEvolutionHttpUrl", () => {
+  it("builds the myAgents evolution endpoint with pagination and heartbeat filters", () => {
+    const url = buildDreamEvolutionHttpUrl("https://myagents.zxyz.app/", "DREAM-1", {
+      workspaceName: null,
+      agentId: "agent-1",
+      page: 2,
+      pageSize: 40,
+      includeHeartbeats: true,
     });
+    expect(url).toBe(
+      "https://myagents.zxyz.app/api/dream/DREAM-1/evolution?include_heartbeats=true&page=2&page_size=40",
+    );
+  });
+});
+
+describe("DreamEvolutionService", () => {
+  it("uses the workspace task id directly without listing tasks", async () => {
+    const callTool = vi.fn(async () => textResult(snapshot));
     const close = vi.fn(async () => undefined);
     const service = new DreamEvolutionService(async () => ({ callTool, close }));
 
@@ -71,7 +79,8 @@ describe("DreamEvolutionService", () => {
       }),
     ).resolves.toMatchObject({ task: { id: "DREAM-20261201000000-abcdef12" } });
 
-    expect(callTool).toHaveBeenNthCalledWith(2, "dream_evolution", {
+    expect(callTool).toHaveBeenCalledOnce();
+    expect(callTool).toHaveBeenCalledWith("dream_evolution", {
       task_id: "DREAM-20261201000000-abcdef12",
       page: 2,
       page_size: 40,
@@ -80,7 +89,7 @@ describe("DreamEvolutionService", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it("matches judge conversations and falls back to the workspace task id when needed", async () => {
+  it("matches judge conversations when the workspace does not encode a task id", async () => {
     const callTool = vi.fn(async (name: string) => {
       if (name === "dream_list") {
         return {
@@ -109,17 +118,81 @@ describe("DreamEvolutionService", () => {
         includeHeartbeats: false,
       }),
     ).resolves.toMatchObject({ task: { id: "DREAM-20261201000000-abcdef12" } });
+  });
 
-    callTool.mockImplementationOnce(async () => textResult([]));
+  it("falls back to the myAgents HTTP API when the installed MCP is stale", async () => {
+    const close = vi.fn(async () => undefined);
+    const fallback = vi.fn(async () => snapshot);
+    const service = new DreamEvolutionService(
+      async () => ({
+        callTool: async () => {
+          throw new Error("未知工具动作: dream_evolution");
+        },
+        close,
+      }),
+      fallback,
+    );
+
     await expect(
       service.get({
         workspaceName: "dream/dream-20261201000000-abcdef12",
-        agentId: "archived-agent",
+        agentId: "agent-run",
+        page: 3,
+        pageSize: 24,
+        includeHeartbeats: true,
+      }),
+    ).resolves.toMatchObject({ task: { id: "DREAM-20261201000000-abcdef12" } });
+
+    expect(fallback).toHaveBeenCalledWith("DREAM-20261201000000-abcdef12", {
+      workspaceName: "dream/dream-20261201000000-abcdef12",
+      agentId: "agent-run",
+      page: 3,
+      pageSize: 24,
+      includeHeartbeats: true,
+    });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("falls back when the MCP process cannot start", async () => {
+    const fallback = vi.fn(async () => snapshot);
+    const service = new DreamEvolutionService(async () => {
+      throw new Error("spawn myagents-mcp ENOENT");
+    }, fallback);
+
+    await expect(
+      service.get({
+        workspaceName: "dream/dream-20261201000000-abcdef12",
+        agentId: "agent-run",
         page: 0,
         pageSize: 50,
         includeHeartbeats: false,
       }),
     ).resolves.toMatchObject({ task: { id: "DREAM-20261201000000-abcdef12" } });
+    expect(fallback).toHaveBeenCalledOnce();
+  });
+
+  it("reports both MCP and HTTP failures", async () => {
+    const service = new DreamEvolutionService(
+      async () => ({
+        callTool: async () => {
+          throw new Error("未知工具动作: dream_evolution");
+        },
+        close: async () => undefined,
+      }),
+      async () => {
+        throw new Error("HTTP 503");
+      },
+    );
+
+    await expect(
+      service.get({
+        workspaceName: "dream/dream-20261201000000-abcdef12",
+        agentId: "agent-run",
+        page: 0,
+        pageSize: 50,
+        includeHeartbeats: false,
+      }),
+    ).rejects.toThrow("HTTP 503");
   });
 
   it("reports when the conversation has no Dream task", async () => {

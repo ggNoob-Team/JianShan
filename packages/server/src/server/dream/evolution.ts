@@ -20,6 +20,11 @@ export interface DreamEvolutionMcpConnection {
 
 export type DreamEvolutionMcpConnector = () => Promise<DreamEvolutionMcpConnection>;
 
+export type DreamEvolutionFallback = (
+  taskId: string,
+  query: DreamEvolutionQuery,
+) => Promise<DreamEvolutionSnapshot>;
+
 export interface DreamEvolutionReader {
   get(query: DreamEvolutionQuery): Promise<DreamEvolutionSnapshot>;
 }
@@ -117,29 +122,75 @@ function readToolJson(result: unknown): unknown {
 }
 
 export class DreamEvolutionService implements DreamEvolutionReader {
-  constructor(private readonly connect: DreamEvolutionMcpConnector) {}
+  constructor(
+    private readonly connect: DreamEvolutionMcpConnector,
+    private readonly fallback?: DreamEvolutionFallback,
+  ) {}
 
   async get(query: DreamEvolutionQuery): Promise<DreamEvolutionSnapshot> {
-    const connection = await this.connect();
+    let connection: DreamEvolutionMcpConnection | null = null;
+    let taskId = parseDreamTaskIdFromWorkspaceName(query.workspaceName);
     try {
-      const list = await connection.callTool("dream_list", {});
-      const tasks = taskList(readToolJson(list));
-      const workspaceTaskId = parseDreamTaskIdFromWorkspaceName(query.workspaceName);
-      const taskId = findTaskForAgent(tasks, query.agentId)?.id ?? workspaceTaskId;
-      if (!taskId) {
-        throw new Error("未找到与该会话关联的筑梦任务");
+      connection = await this.connect();
+      taskId ??= await this.findTaskIdForAgent(connection, query);
+      return await this.readMcpEvolution(connection, taskId, query);
+    } catch (mcpError) {
+      if (!this.fallback || !taskId) throw mcpError;
+      try {
+        return await this.fallback(taskId, query);
+      } catch (fallbackError) {
+        throw new Error(
+          `myAgents MCP 读取失败：${errorMessage(mcpError)}；myAgents HTTP 回退失败：${errorMessage(fallbackError)}`,
+          { cause: fallbackError },
+        );
       }
-      const evolution = await connection.callTool("dream_evolution", {
-        task_id: taskId,
-        page: query.page,
-        page_size: query.pageSize,
-        include_heartbeats: query.includeHeartbeats,
-      });
-      return DreamEvolutionSnapshotSchema.parse(readToolJson(evolution));
     } finally {
-      await connection.close().catch(() => undefined);
+      await connection?.close().catch(() => undefined);
     }
   }
+
+  private async findTaskIdForAgent(
+    connection: DreamEvolutionMcpConnection,
+    query: DreamEvolutionQuery,
+  ): Promise<string> {
+    const list = await connection.callTool("dream_list", {});
+    const taskId = findTaskForAgent(taskList(readToolJson(list)), query.agentId)?.id;
+    if (!taskId) {
+      throw new Error("未找到与该会话关联的筑梦任务");
+    }
+    return taskId;
+  }
+
+  private async readMcpEvolution(
+    connection: DreamEvolutionMcpConnection,
+    taskId: string,
+    query: DreamEvolutionQuery,
+  ): Promise<DreamEvolutionSnapshot> {
+    const evolution = await connection.callTool("dream_evolution", {
+      task_id: taskId,
+      page: query.page,
+      page_size: query.pageSize,
+      include_heartbeats: query.includeHeartbeats,
+    });
+    return DreamEvolutionSnapshotSchema.parse(readToolJson(evolution));
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function buildDreamEvolutionHttpUrl(
+  baseUrl: string,
+  taskId: string,
+  query: Pick<DreamEvolutionQuery, "page" | "pageSize" | "includeHeartbeats">,
+): string {
+  const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+  const url = new URL(`api/dream/${encodeURIComponent(taskId)}/evolution`, base);
+  url.searchParams.set("include_heartbeats", String(query.includeHeartbeats));
+  url.searchParams.set("page", String(query.page));
+  url.searchParams.set("page_size", String(query.pageSize));
+  return url.toString();
 }
 
 interface McpLaunchConfig {
@@ -189,22 +240,38 @@ export function createDreamEvolutionService(
   env: NodeJS.ProcessEnv = process.env,
 ): DreamEvolutionService {
   const launch = resolveDreamEvolutionMcpLaunch(env);
-  return new DreamEvolutionService(async () => {
-    const transport = new StdioClientTransport({
-      command: launch.command,
-      args: launch.args,
-      ...(launch.cwd ? { cwd: launch.cwd } : {}),
-      env: { ...env, ...launch.env } as Record<string, string>,
-      stderr: "ignore",
-    });
-    const client = new Client(
-      { name: "paseo-dream-evolution", version: "1.0.0" },
-      { capabilities: {} },
-    );
-    await client.connect(transport);
-    return {
-      callTool: (name, args) => client.callTool({ name, arguments: args }),
-      close: () => client.close(),
-    };
-  });
+  const webUrl = env.PASEO_MYAGENTS_WEB_URL?.trim() || "https://myagents.zxyz.app";
+  return new DreamEvolutionService(
+    async () => {
+      const transport = new StdioClientTransport({
+        command: launch.command,
+        args: launch.args,
+        ...(launch.cwd ? { cwd: launch.cwd } : {}),
+        env: { ...env, ...launch.env } as Record<string, string>,
+        stderr: "ignore",
+      });
+      const client = new Client(
+        { name: "paseo-dream-evolution", version: "1.0.0" },
+        { capabilities: {} },
+      );
+      await client.connect(transport);
+      return {
+        callTool: (name, args) => client.callTool({ name, arguments: args }),
+        close: () => client.close(),
+      };
+    },
+    async (taskId, query) => {
+      const response = await fetch(buildDreamEvolutionHttpUrl(webUrl, taskId, query), {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).trim();
+        throw new Error(
+          `myAgents HTTP ${response.status}${detail ? `: ${detail.slice(0, 300)}` : ""}`,
+        );
+      }
+      return DreamEvolutionSnapshotSchema.parse(await response.json());
+    },
+  );
 }
