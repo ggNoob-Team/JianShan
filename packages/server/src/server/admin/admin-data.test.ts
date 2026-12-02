@@ -237,7 +237,7 @@ describe("admin data projection", () => {
     );
   });
 
-  test("reports normal and virtual member activity as separate members", async () => {
+  test("merges virtual activity into matching normal roles and drops empty virtual members", async () => {
     const home = await fixture();
     await upsertRole(home, "书记");
     await upsertRole(home, "村长");
@@ -270,6 +270,14 @@ describe("admin data projection", () => {
       createdBy: { clientId: "client-b", clientName: "村长", virtual: true },
       updatedAt: "2026-11-02T00:03:00.000Z",
     });
+    snapshot.workspaces.push({
+      workspaceId: "wks_unknown_virtual",
+      projectId: "prj_1",
+      cwd: "/workspace/unknown-virtual",
+      displayName: "unknown virtual owner",
+      createdBy: { clientId: "client-c", clientName: "临时角色", virtual: true },
+      updatedAt: "2026-11-02T00:03:00.000Z",
+    });
 
     const team = buildTeamInsights({
       snapshot,
@@ -278,25 +286,25 @@ describe("admin data projection", () => {
       timeZone: "Asia/Shanghai",
     });
 
-    const normalSecretary = team.members.find(
+    const secretary = team.members.find(
       (member) => member.name === "书记" && member.virtual !== true,
     );
-    const virtualMember = team.members.find(
+    const village = team.members.find((member) => member.name === "村长");
+    const virtualSecretary = team.members.find(
       (member) => member.name === "书记" && member.virtual === true,
     );
-    const virtualOwnerOnly = team.members.find(
-      (member) => member.name === "村长" && member.virtual === true,
-    );
-    expect(normalSecretary).toMatchObject({ sessions: 0, questionCount: 0, virtual: false });
-    expect(virtualMember).toMatchObject({
+    const unknownVirtual = team.members.find((member) => member.name === "临时角色");
+    expect(secretary).toMatchObject({
       name: "书记",
       sessions: 1,
       questionCount: 2,
       inputTokens: 100,
-      virtual: true,
+      virtual: false,
     });
-    expect(virtualOwnerOnly).toMatchObject({ sessions: 0, virtual: true });
-    expect(team.members.filter((member) => member.virtual === true)).toHaveLength(2);
+    expect(village).toMatchObject({ name: "村长", sessions: 0, virtual: false });
+    expect(virtualSecretary).toBeUndefined();
+    expect(unknownVirtual).toBeUndefined();
+    expect(team.members.filter((member) => member.virtual === true)).toHaveLength(0);
     expect(team.summary.sessions).toBe(1);
   });
 

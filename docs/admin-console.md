@@ -115,6 +115,10 @@ Creating an agent in an existing workspace inherits that workspace's stored
 owner, so an unnamed CLI/MCP caller can continue work in its virtual `筑梦`
 workspace without inventing a second role.
 
+Virtual activity whose role name matches a real role is folded into that role.
+The team view creates a separate virtual member only when the name has no real
+role, and it omits virtual members with no activity in the selected range.
+
 Team statistics keep virtual activity in separate member views. A virtual
 workspace without a session still appears in title attribution. Virtual
 attribution never changes the role name recorded on an existing workspace.

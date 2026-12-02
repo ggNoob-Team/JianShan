@@ -324,6 +324,7 @@ export async function reorderRoles(
   return ordered.map((role, index) => Object.assign({}, role, { sortOrder: index }));
 }
 
+// eslint-disable-next-line complexity
 export function buildTeamInsights(input: {
   snapshot: AdminSnapshot;
   start: string;
@@ -373,26 +374,48 @@ export function buildTeamInsights(input: {
     const at = Date.parse(entry.completedAt);
     return Number.isFinite(at) && at >= startMs && at <= endMs;
   });
-  const normalMembers = roles
-    .filter((role) => role.name !== VIRTUAL_ACTOR_ROLE_NAME)
+  const normalRoles = roles.filter((role) => role.name !== VIRTUAL_ACTOR_ROLE_NAME);
+  const normalRoleNames = new Set(normalRoles.map((role) => role.name));
+  const explicitRoleIds = new Set(input.snapshot.roles.map((role) => role.id));
+  const nonVirtualRoleNames = new Set<string>();
+  const addNonVirtualRoleName = (actor: AgentActor | undefined) => {
+    if (actor?.virtual === true) return;
+    const name = actor?.clientName?.trim();
+    if (name) nonVirtualRoleNames.add(name);
+  };
+  for (const agent of input.snapshot.agents) addNonVirtualRoleName(agent.createdBy);
+  for (const entry of input.snapshot.actors) addNonVirtualRoleName(entry.actor);
+  for (const owner of workspaceOwnerById.values()) addNonVirtualRoleName(owner);
+  const normalMembers = normalRoles
     .map((role) =>
       buildMember({
         id: role.id,
         name: role.name,
         virtual: false,
+        includeVirtual: true,
         snapshot: input.snapshot,
         attributionByAgentId,
         actors: actorsInRange.filter((entry) =>
-          matchesActorAttribution(entry, attributionByAgentId, {
-            name: role.name,
-            virtual: false,
-          }),
+          matchesActorAttribution(
+            entry,
+            attributionByAgentId,
+            {
+              name: role.name,
+              virtual: false,
+            },
+            true,
+          ),
         ),
         usages: usageInRange.filter((entry) =>
-          matchesActorAttribution(entry, attributionByAgentId, {
-            name: role.name,
-            virtual: false,
-          }),
+          matchesActorAttribution(
+            entry,
+            attributionByAgentId,
+            {
+              name: role.name,
+              virtual: false,
+            },
+            true,
+          ),
         ),
         startMs,
         endMs,
@@ -400,6 +423,12 @@ export function buildTeamInsights(input: {
         projectLabel,
         accountName: input.accountName?.trim() || "本机",
       }),
+    )
+    .filter(
+      (member) =>
+        explicitRoleIds.has(member.id) ||
+        nonVirtualRoleNames.has(member.name) ||
+        hasMemberActivity(member),
     );
 
   const hasVirtual =
@@ -411,8 +440,11 @@ export function buildTeamInsights(input: {
   const virtualNames = new Set<string>();
   let hasVirtualUnnamed = false;
   const addVirtualName = (name: string | null | undefined) => {
-    if (name) virtualNames.add(name);
-    else if (hasVirtual) hasVirtualUnnamed = true;
+    if (name) {
+      if (!normalRoleNames.has(name)) virtualNames.add(name);
+      return;
+    }
+    if (hasVirtual) hasVirtualUnnamed = true;
   };
   for (const attribution of attributionByAgentId.values()) {
     if (attribution.virtual) addVirtualName(attribution.name);
@@ -426,34 +458,38 @@ export function buildTeamInsights(input: {
     }
   }
   const virtualRolesByName = new Map(roles.map((role) => [role.name, role]));
-  const virtualMembers = [...virtualNames].map((name) => {
-    const role = virtualRolesByName.get(name);
-    return buildMember({
-      id:
-        name === VIRTUAL_ACTOR_ROLE_NAME ? "virtual_dream" : `${role?.id ?? roleId(name)}:virtual`,
-      name,
-      virtual: true,
-      snapshot: input.snapshot,
-      attributionByAgentId,
-      actors: actorsInRange.filter((entry) =>
-        matchesActorAttribution(entry, attributionByAgentId, {
-          name,
-          virtual: true,
-        }),
-      ),
-      usages: usageInRange.filter((entry) =>
-        matchesActorAttribution(entry, attributionByAgentId, {
-          name,
-          virtual: true,
-        }),
-      ),
-      startMs,
-      endMs,
-      timeZone,
-      projectLabel,
-      accountName: input.accountName?.trim() || "本机",
-    });
-  });
+  const virtualMembers = [...virtualNames]
+    .map((name) => {
+      const role = virtualRolesByName.get(name);
+      return buildMember({
+        id:
+          name === VIRTUAL_ACTOR_ROLE_NAME
+            ? "virtual_dream"
+            : `${role?.id ?? roleId(name)}:virtual`,
+        name,
+        virtual: true,
+        snapshot: input.snapshot,
+        attributionByAgentId,
+        actors: actorsInRange.filter((entry) =>
+          matchesActorAttribution(entry, attributionByAgentId, {
+            name,
+            virtual: true,
+          }),
+        ),
+        usages: usageInRange.filter((entry) =>
+          matchesActorAttribution(entry, attributionByAgentId, {
+            name,
+            virtual: true,
+          }),
+        ),
+        startMs,
+        endMs,
+        timeZone,
+        projectLabel,
+        accountName: input.accountName?.trim() || "本机",
+      });
+    })
+    .filter(hasMemberActivity);
   const virtualUnassigned = hasVirtualUnnamed
     ? [
         buildMember({
@@ -481,7 +517,7 @@ export function buildTeamInsights(input: {
           accountName: input.accountName?.trim() || "本机",
           virtualUnassigned: true,
         }),
-      ]
+      ].filter(hasMemberActivity)
     : [];
   const members = [...normalMembers, ...virtualMembers, ...virtualUnassigned];
   const unassigned = buildMember({
@@ -629,12 +665,16 @@ function matchesActorAttribution(
   entry: { actor: AgentActor; agentId: string },
   attributionByAgentId: ReadonlyMap<string, AgentAttribution>,
   expected: AgentAttribution,
+  includeVirtual = false,
 ): boolean {
   const attribution = attributionByAgentId.get(entry.agentId);
   const name = attribution?.virtual
     ? attribution.name || entry.actor.clientName?.trim() || null
     : entry.actor.clientName?.trim() || attribution?.name || null;
-  return name === expected.name && isVirtualActor(entry, attributionByAgentId) === expected.virtual;
+  return (
+    name === expected.name &&
+    (includeVirtual || isVirtualActor(entry, attributionByAgentId) === expected.virtual)
+  );
 }
 
 function isVirtualActor(
@@ -648,6 +688,7 @@ function buildMember(input: {
   id: string;
   name: string;
   virtual: boolean;
+  includeVirtual?: boolean;
   snapshot: AdminSnapshot;
   attributionByAgentId: ReadonlyMap<string, AgentAttribution>;
   actors: Array<AdminActorEntry & { agentId: string }>;
@@ -672,6 +713,7 @@ function buildMember(input: {
     };
     if (input.virtualUnassigned) return attribution.virtual && !attribution.name;
     if (input.unassignedOnly) return !attribution.virtual && !attribution.name;
+    if (input.includeVirtual) return attribution.name === input.name;
     return attribution.virtual === input.virtual && attribution.name === input.name;
   });
   const intervals = buildIntervals(
@@ -743,6 +785,19 @@ function buildMember(input: {
         .at(-1) ?? null,
     heatmap: buildHeatmap(allocation.slices, input.startMs, input.endMs, input.timeZone),
   };
+}
+
+function hasMemberActivity(member: MemberInsights): boolean {
+  return (
+    member.seconds > 0 ||
+    member.sessions > 0 ||
+    member.questionCount > 0 ||
+    member.completedTurns > 0 ||
+    member.inputTokens > 0 ||
+    member.cachedInputTokens > 0 ||
+    member.outputTokens > 0 ||
+    member.totalCostUsd > 0
+  );
 }
 
 // Keeping interval construction together preserves the dependency between a prompt,
