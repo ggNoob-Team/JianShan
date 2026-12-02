@@ -1,4 +1,23 @@
-const ENGLISH_RELEASE_NOTES = `## 0.14.4 - 2026-11-30
+const ENGLISH_RELEASE_NOTES = `## 0.14.5 - 2026-12-02
+
+Dream evolution tabs, agent conversation forking, project ordering, and more accurate team activity.
+
+### Added
+
+- Added a Dream evolution tab for dream agents, with a read-only myAgents evolution graph and feature-gated daemon support.
+- Added paseo agent fork to fork an agent conversation at a message boundary.
+- Added project ordering controls in host settings.
+
+### Improved
+
+- Team analytics now merges virtual activity into matching roles.
+- Host project sections keep their collapse state independently while preserving the configured order.
+
+### Fixed
+
+- Kept host project section collapse state isolated between sections.
+
+## 0.14.4 - 2026-11-30
 
 Device activity visibility, local-host roles and an embedded admin console, safer relay sharing, and HarmonyOS and Windows polish.
 
@@ -154,7 +173,26 @@ JianShan branding, QR pairing on HarmonyOS, workspace link tabs, faster startup,
 - Fixed the app sometimes remaining on the splash screen when settings or workspace hydration stalled.
 `;
 
-const CHINESE_RELEASE_NOTES = `## 0.14.4 - 2026-11-30
+const CHINESE_RELEASE_NOTES = `## 0.14.5 - 2026-12-02
+
+筑梦进化图标签页、Agent 对话分叉、项目排序，以及更准确的团队活动统计。
+
+### 新增
+
+- 筑梦 Agent 新增「进化图」标签页，以只读方式展示 myAgents 进化过程，并由 daemon 能力开关控制。
+- 新增 paseo agent fork，可在指定消息边界分叉 Agent 对话。
+- 主机设置支持调整项目顺序。
+
+### 改进
+
+- 团队分析会将虚拟活动合并到匹配的角色。
+- 主机项目分组保留各自折叠状态，同时维持配置后的项目顺序。
+
+### 修复
+
+- 修复主机项目分组的折叠状态相互影响的问题。
+
+## 0.14.4 - 2026-11-30
 
 主机设备活动、本地主机角色与内嵌管理台、更安全的 Relay 共享，以及 HarmonyOS 和 Windows 体验改进。
 

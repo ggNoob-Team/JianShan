@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.5 - 2026-12-02
+
+Dream evolution tabs, agent conversation forking, project ordering, and more accurate team activity.
+
+### Added
+
+- Added a Dream evolution tab for dream agents, with a read-only myAgents evolution graph and feature-gated daemon support.
+- Added `paseo agent fork` to fork an agent conversation at a message boundary.
+- Added project ordering controls in host settings.
+
+### Improved
+
+- Team analytics now merges virtual activity into matching roles.
+- Host project sections keep their collapse state independently while preserving the configured order.
+
+### Fixed
+
+- Kept host project section collapse state isolated between sections.
+
 ## 0.14.4 - 2026-11-30
 
 Device activity visibility, local-host roles and an embedded admin console, safer relay sharing, and HarmonyOS and Windows polish.
