@@ -47,7 +47,8 @@ export type WorkspaceTabTarget =
   | PluginWorkspaceTabTarget
   | { kind: "setup"; workspaceId: string }
   | { kind: "commit_diff"; sha: string }
-  | { kind: "archify" };
+  | { kind: "archify" }
+  | { kind: "dream_evolution"; agentId: string };
 
 export interface WorkspaceTab {
   tabId: string;

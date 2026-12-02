@@ -2088,6 +2088,7 @@ export class VoiceAssistantWebSocketServer {
         // COMPAT(skillManagement): added in v0.4.0, remove gate after 2027-08-16.
         skillManagement: true,
         archify: true,
+        dreamEvolution: true,
         // COMPAT(archifyGeneration): added in v0.11.2, remove gate after 2027-10-09.
         archifyGeneration: true,
         // COMPAT(archifyArtifactDelete): added in v0.11.2, remove gate after 2027-10-09.

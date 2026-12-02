@@ -49,20 +49,27 @@ export function ZoomableViewport({
   actions = [],
   accessibilityLabel,
   fit,
+  initialScale = 1,
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
   onPressOutsideContent,
   style,
   testID,
   wheelActivation = "modifier",
+  showZoomControls = true,
+  showResetControl = true,
 }: ZoomableViewportProps) {
+  const initialTransform = useMemo(
+    () => ({ scale: initialScale, x: FIT_TRANSFORM.x, y: FIT_TRANSFORM.y }),
+    [initialScale],
+  );
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const pointersRef = useRef(new Map<number, ViewportPoint>());
   const gestureRef = useRef<ActiveGesture | null>(null);
   const suppressClickRef = useRef(false);
-  const transformRef = useRef<ViewportTransform>(FIT_TRANSFORM);
+  const transformRef = useRef<ViewportTransform>(initialTransform);
   const [viewport, setViewport] = useState<ViewportSize | null>(null);
-  const [transform, setTransform] = useState<ViewportTransform>(FIT_TRANSFORM);
+  const [transform, setTransform] = useState<ViewportTransform>(initialTransform);
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocusWithin, setIsFocusWithin] = useState(false);
@@ -77,7 +84,10 @@ export function ZoomableViewport({
     transformRef.current = next;
     setTransform(next);
   }, []);
-  const reset = useCallback(() => commitTransform(FIT_TRANSFORM), [commitTransform]);
+  const reset = useCallback(
+    () => commitTransform(initialTransform),
+    [commitTransform, initialTransform],
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -144,7 +154,6 @@ export function ZoomableViewport({
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (event.pointerType !== "mouse") setHasTouchInput(true);
     if (pointersRef.current.size === 0) suppressClickRef.current = false;
-    event.currentTarget.setPointerCapture(event.pointerId);
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const points = Array.from(pointersRef.current.values());
     if (points.length >= 2) {
@@ -168,6 +177,9 @@ export function ZoomableViewport({
   const movePointer = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       if (!pointersRef.current.has(event.pointerId) || !fittedContent || !viewport) return;
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
       pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const gesture = gestureRef.current;
       const points = Array.from(pointersRef.current.values());
@@ -309,12 +321,15 @@ export function ZoomableViewport({
       >
         <ViewportToolbar
           actions={actions}
+          initialScale={initialScale}
           maxScale={maxScale}
           minScale={minScale}
           onReset={reset}
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
           scale={transform.scale}
+          showZoomControls={showZoomControls}
+          showResetControl={showResetControl}
           visible={controlsVisible}
         />
       </div>

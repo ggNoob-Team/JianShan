@@ -19,6 +19,7 @@ import { SheetHostScope } from "@/components/ui/isolated-bottom-sheet-modal";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import { getOpenAgentTabLabel } from "@getpaseo/protocol/agent-labels";
+import { isDreamWorkspaceName } from "@getpaseo/protocol/agent-actor";
 import {
   memo,
   useCallback,
@@ -1034,6 +1035,27 @@ function useLastMainPane(input: {
   return lastMainPaneRef;
 }
 
+interface DreamWorkspaceIdentity {
+  name: string;
+  gitRuntime?: { currentBranch?: string | null } | null;
+}
+
+function isDreamWorkspaceDescriptor(workspace: DreamWorkspaceIdentity | null): boolean {
+  return Boolean(
+    workspace &&
+    (isDreamWorkspaceName(workspace.name) ||
+      isDreamWorkspaceName(workspace.gitRuntime?.currentBranch)),
+  );
+}
+
+function resolveDreamEvolutionOpener(
+  supported: boolean,
+  isDreamWorkspace: boolean,
+  opener: (agentId: string) => void,
+): ((agentId: string) => void) | undefined {
+  return supported && isDreamWorkspace ? opener : undefined;
+}
+
 function WorkspaceScreenContent({
   serverId,
   workspaceId,
@@ -1062,7 +1084,9 @@ function WorkspaceScreenContent({
   );
   const screenshotNavigation = useWorkspaceScreenshotNavigation(normalizedServerId, router);
   const archifySupported = useHostFeature(normalizedServerId, "archify");
+  const dreamEvolutionSupported = useHostFeature(normalizedServerId, "dreamEvolution");
   const workspaceDescriptor = useWorkspace(normalizedServerId, normalizedWorkspaceId);
+  const isDreamWorkspace = isDreamWorkspaceDescriptor(workspaceDescriptor);
   useEffect(() => {
     if (!normalizedServerId || !normalizedWorkspaceId || workspaceDescriptor) return;
     void getHostRuntimeStore()
@@ -1149,6 +1173,17 @@ function WorkspaceScreenContent({
       stateValue?: JsonValue,
     ) => openTab({ workspaceKey, target, intent: "new", placement, state: stateValue }),
     [openTab],
+  );
+  const handleOpenDreamEvolution = useCallback(
+    (agentId: string) => {
+      if (!persistenceKey) return;
+      createWorkspaceTab(
+        persistenceKey,
+        { kind: "dream_evolution", agentId },
+        FOCUSED_PANE_PLACEMENT,
+      );
+    },
+    [createWorkspaceTab, persistenceKey],
   );
   const revealWorkspaceChildTab = useCallback(
     (
@@ -1363,6 +1398,11 @@ function WorkspaceScreenContent({
     isRouteFocused,
     workspaceId: normalizedWorkspaceId,
   });
+  const openDreamEvolution = resolveDreamEvolutionOpener(
+    dreamEvolutionSupported,
+    isDreamWorkspace,
+    handleOpenDreamEvolution,
+  );
   const openWorkspaceTabInBackground = useCallback(
     (workspaceKey: string, target: WorkspaceTabTarget, placement?: WorkspaceTabPlacement) =>
       openTab({ workspaceKey, target, intent: "background", placement }),
@@ -3524,6 +3564,7 @@ function WorkspaceScreenContent({
             onCopyTerminalId={handleCopyTerminalId}
             onCopyFilePath={handleCopyFilePath}
             onReloadAgent={handleReloadAgent}
+            onOpenDreamEvolution={openDreamEvolution}
             onRenameTab={handleRenameTab}
             onCloseTab={handleCloseTabById}
             onCloseTabsAbove={handleCloseTabsToLeft}
@@ -3581,6 +3622,7 @@ function WorkspaceScreenContent({
       isWorkspaceHeaderSubtitleDistinct,
       normalizedServerId,
       normalizedWorkspaceId,
+      openDreamEvolution,
       openImportSheet,
       showCreateBrowserTab,
       showWorkspaceSetup,
@@ -3617,6 +3659,7 @@ function WorkspaceScreenContent({
         onCopyTerminalId={handleCopyTerminalId}
         onCopyFilePath={handleCopyFilePath}
         onReloadAgent={handleReloadAgent}
+        onOpenDreamEvolution={openDreamEvolution}
         onRenameTab={handleRenameTab}
         onCloseTabsToLeft={handleCloseTabsToLeftInPane}
         onCloseTabsToRight={handleCloseTabsToRightInPane}
@@ -3652,6 +3695,7 @@ function WorkspaceScreenContent({
     handleCopyTerminalId,
     handleCopyFilePath,
     handleReloadAgent,
+    openDreamEvolution,
     handleRenameTab,
     handleCloseTabsToLeftInPane,
     handleCloseTabsToRightInPane,
@@ -3722,6 +3766,7 @@ function WorkspaceScreenContent({
             onCopyTerminalId={handleCopyTerminalId}
             onCopyFilePath={handleCopyFilePath}
             onReloadAgent={handleReloadAgent}
+            onOpenDreamEvolution={openDreamEvolution}
             onRenameTab={handleRenameTab}
             onCloseTabsToLeft={handleCloseTabsToLeft}
             onCloseTabsToRight={handleCloseTabsToRight}
@@ -3767,6 +3812,7 @@ function WorkspaceScreenContent({
         onCopyTerminalId={handleCopyTerminalId}
         onCopyFilePath={handleCopyFilePath}
         onReloadAgent={handleReloadAgent}
+        onOpenDreamEvolution={openDreamEvolution}
         onRenameTab={handleRenameTab}
         onCloseTabsToLeft={handleCloseTabsToLeftInPane}
         onCloseTabsToRight={handleCloseTabsToRightInPane}
@@ -3808,6 +3854,7 @@ function WorkspaceScreenContent({
     handleCopyTerminalId,
     handleCopyFilePath,
     handleReloadAgent,
+    openDreamEvolution,
     handleRenameTab,
     handleCloseTabsToLeftInPane,
     handleCloseTabsToRightInPane,

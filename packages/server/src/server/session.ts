@@ -11,6 +11,7 @@ import {
 } from "./archify/service.js";
 import { scanArchifyEvidence } from "./archify/evidence.js";
 import type { ArchifyGenerationService } from "./archify/generation.js";
+import { createDreamEvolutionService, type DreamEvolutionReader } from "./dream/evolution.js";
 import type { BrowserToolsBroker } from "./browser-tools/broker.js";
 import { BrowserAutomationHostCapabilitySchema } from "@getpaseo/protocol/browser-automation/capabilities";
 import type {
@@ -284,6 +285,12 @@ function resolveWorkspaceSetupRuntime(
 ): WorkspaceSetupRuntime {
   return runtime ?? new WorkspaceSetupRuntime();
 }
+
+function resolveDreamEvolutionReader(
+  reader: DreamEvolutionReader | undefined,
+): DreamEvolutionReader {
+  return reader ?? createDreamEvolutionService();
+}
 import { WorktreeRequestError, toWorktreeWireError } from "./worktree-errors.js";
 import { parseGitRemoteLocation } from "@getpaseo/protocol/git-remote";
 import {
@@ -503,6 +510,7 @@ export interface SessionOptions {
   workspaceLabelService?: WorkspaceLabelService;
   noteService?: NoteService;
   archifyGeneration?: ArchifyGenerationService;
+  dreamEvolution?: DreamEvolutionReader;
   filesystem?: SessionFileSystem;
   scheduleService: ScheduleService;
   checkoutDiffManager: CheckoutDiffManager;
@@ -833,6 +841,7 @@ export class Session {
   private readonly workspaceLabelService: WorkspaceLabelService | null;
   private readonly noteService: NoteService | null;
   private readonly archifyGeneration: ArchifyGenerationService | null;
+  private readonly dreamEvolution: DreamEvolutionReader;
   private readonly eventSubscriptions = new Map<
     string,
     { owner: OwnedSubscription; events: Set<SessionEventSubscription>; notifications: boolean }
@@ -986,6 +995,7 @@ export class Session {
     this.workspaceLabelService = resolveWorkspaceLabelService(workspaceLabelService);
     this.noteService = resolveNoteService(noteService);
     this.archifyGeneration = resolveArchifyGenerationService(archifyGeneration);
+    this.dreamEvolution = resolveDreamEvolutionReader(options.dreamEvolution);
     this.filesystem = filesystem ?? nodeSessionFileSystem;
     this.github = github ?? createGitHubService();
     this.renameCurrentBranch = renameCurrentBranch ?? renameCurrentBranchDefault;
@@ -2656,6 +2666,7 @@ export class Session {
       this.dispatchCheckoutMessage(msg) ??
       this.dispatchWorkspaceLifecycleMessage(msg) ??
       this.dispatchNotesMessage(msg) ??
+      this.dispatchDreamEvolutionMessage(msg) ??
       this.dispatchArchifyMessage(msg) ??
       this.dispatchWorkspaceFileMessage(msg, source) ??
       this.dispatchProviderMessage(msg) ??
@@ -3347,6 +3358,42 @@ export class Session {
         return this.handleWorkspaceLabelDeleteInspection(msg);
       default:
         return undefined;
+    }
+  }
+
+  private dispatchDreamEvolutionMessage(msg: SessionInboundMessage): Promise<void> | undefined {
+    if (msg.type === "dream.evolution.get.request") {
+      return this.handleDreamEvolutionGetRequest(msg);
+    }
+    return undefined;
+  }
+
+  private async handleDreamEvolutionGetRequest(
+    msg: Extract<SessionInboundMessage, { type: "dream.evolution.get.request" }>,
+  ): Promise<void> {
+    const workspace = await this.workspaceRegistry.get(msg.workspaceId).catch(() => null);
+    const workspaceName = workspace?.branch ?? workspace?.displayName ?? null;
+    try {
+      const snapshot = await this.dreamEvolution.get({
+        workspaceName,
+        agentId: msg.agentId,
+        page: msg.page ?? 0,
+        pageSize: msg.pageSize ?? 50,
+        includeHeartbeats: msg.includeHeartbeats === true,
+      });
+      this.emit({
+        type: "dream.evolution.get.response",
+        payload: { requestId: msg.requestId, snapshot, error: null },
+      });
+    } catch (error) {
+      this.emit({
+        type: "dream.evolution.get.response",
+        payload: {
+          requestId: msg.requestId,
+          snapshot: null,
+          error: getErrorMessage(error),
+        },
+      });
     }
   }
 

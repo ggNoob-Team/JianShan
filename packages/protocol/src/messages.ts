@@ -1,6 +1,10 @@
 import { AgentMessageSchema } from "./agent-message.js";
 import { AgentActorSchema, ClientNameSchema, PairingRoleSchema } from "./agent-actor.js";
 import { TeamInsightsSchema } from "./team-insights.js";
+import {
+  DreamEvolutionGetRequestSchema,
+  DreamEvolutionGetResponseSchema,
+} from "./dream-evolution.js";
 export type { TeamInsights } from "./team-insights.js";
 export {
   AgentActorSchema,
@@ -3909,6 +3913,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   AgentSkillsUninstallRequestSchema,
   AgentSkillsSaveSelectionRequestSchema,
   AgentSkillsImportLegacySelectionRequestSchema,
+  DreamEvolutionGetRequestSchema,
   ArchifyWorkspaceOpenRequestSchema,
   ArchifyArtifactReadRequestSchema,
   ArchifyArtifactDeleteRequestSchema,
@@ -4328,6 +4333,8 @@ export const ServerInfoStatusPayloadSchema = z
         // COMPAT(skillManagement): added in v0.4.0, remove gate after 2027-08-16.
         skillManagement: z.boolean().optional(),
         archify: z.boolean().optional(),
+        // COMPAT(dreamEvolution): added in v0.14.4, remove gate after 2028-12-01.
+        dreamEvolution: z.boolean().optional(),
         // COMPAT(archifyGeneration): the daemon began owning Archify runs in
         // v0.11.2; remove the gate after 2027-10-09 once the daemon floor
         // understands archify.generation.*.
@@ -7774,6 +7781,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   AgentSkillsUninstallResponseSchema,
   AgentSkillsSaveSelectionResponseSchema,
   AgentSkillsImportLegacySelectionResponseSchema,
+  DreamEvolutionGetResponseSchema,
   ArchifyWorkspaceOpenResponseSchema,
   ArchifyArtifactReadResponseSchema,
   ArchifyArtifactDeleteResponseSchema,

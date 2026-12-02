@@ -22,6 +22,7 @@ import {
   Columns2,
   Rows2,
   Ellipsis,
+  GitBranch,
   Maximize,
   Minimize,
   Plus,
@@ -130,6 +131,7 @@ const ThemedArrowLeftToLine = withUnistyles(ArrowLeftToLine);
 const ThemedArrowRightToLine = withUnistyles(ArrowRightToLine);
 const ThemedCopyX = withUnistyles(CopyX);
 const ThemedPencil = withUnistyles(Pencil);
+const ThemedGitBranch = withUnistyles(GitBranch);
 const ThemedPlus = withUnistyles(Plus);
 const ThemedColumns2 = withUnistyles(Columns2);
 const ThemedRows2 = withUnistyles(Rows2);
@@ -434,6 +436,8 @@ function TabContextMenuItem({
         return <ThemedCopyX size={16} uniProps={mutedColorMapping} />;
       case "pencil":
         return <ThemedPencil size={16} uniProps={mutedColorMapping} />;
+      case "git-branch":
+        return <ThemedGitBranch size={16} uniProps={mutedColorMapping} />;
       case "x":
         return <ThemedX size={16} uniProps={mutedColorMapping} />;
       default:
@@ -535,6 +539,7 @@ export interface WorkspaceDesktopTabsRowProps {
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onCopyFilePath: (path: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
+  onOpenDreamEvolution?: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
   onCloseTabsToLeft: (tabId: string) => Promise<void> | void;
   onCloseTabsToRight: (tabId: string) => Promise<void> | void;
@@ -612,6 +617,7 @@ function getFallbackTabLabel(
     changes: string;
     files: string;
     pullRequest: string;
+    evolutionGraph: string;
   },
 ): string {
   if (tab.target.kind === "new_tab") {
@@ -640,6 +646,9 @@ function getFallbackTabLabel(
   }
   if (tab.target.kind === "archify") {
     return "Archify";
+  }
+  if (tab.target.kind === "dream_evolution") {
+    return labels.evolutionGraph;
   }
   return labels.agent;
 }
@@ -1037,6 +1046,7 @@ function ResolvedWorkspaceDesktopTabsRow({
   onCopyTerminalId,
   onCopyFilePath,
   onReloadAgent,
+  onOpenDreamEvolution,
   onRenameTab,
   onCloseTabsToLeft,
   onCloseTabsToRight,
@@ -1109,6 +1119,7 @@ function ResolvedWorkspaceDesktopTabsRow({
       changes: t("panels.diff.changesLabel"),
       files: t("panels.files.label"),
       pullRequest: t("panels.pullRequest.label"),
+      evolutionGraph: t("dreamEvolution.tabLabel"),
     }),
     [t],
   );
@@ -1116,6 +1127,7 @@ function ResolvedWorkspaceDesktopTabsRow({
     () => ({
       copyResumeCommand: t("workspace.tabs.menu.copyResumeCommand"),
       copyAgentId: t("workspace.tabs.menu.copyAgentId"),
+      evolutionGraph: t("workspace.tabs.menu.evolutionGraph"),
       copyTerminalId: t("workspace.tabs.menu.copyTerminalId"),
       copyFilePath: t("workspace.tabs.menu.copyFilePath"),
       rename: t("workspace.tabs.menu.rename"),
@@ -1310,6 +1322,7 @@ function ResolvedWorkspaceDesktopTabsRow({
           onCopyTerminalId={onCopyTerminalId}
           onCopyFilePath={onCopyFilePath}
           onReloadAgent={onReloadAgent}
+          onOpenDreamEvolution={onOpenDreamEvolution}
           onRenameTab={onRenameTab}
           onCloseTabsToLeft={onCloseTabsToLeft}
           onCloseTabsToRight={onCloseTabsToRight}
@@ -1344,6 +1357,7 @@ function ResolvedWorkspaceDesktopTabsRow({
       onCopyFilePath,
       onCopyResumeCommand,
       onNavigateTab,
+      onOpenDreamEvolution,
       onReloadAgent,
       onRenameTab,
       rail,
@@ -1468,6 +1482,7 @@ function ResolvedDesktopTabChip({
   onCopyTerminalId,
   onCopyFilePath,
   onReloadAgent,
+  onOpenDreamEvolution,
   onRenameTab,
   onCloseTabsToLeft,
   onCloseTabsToRight,
@@ -1496,6 +1511,7 @@ function ResolvedDesktopTabChip({
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onCopyFilePath: (path: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
+  onOpenDreamEvolution?: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
   onCloseTabsToLeft: (tabId: string) => Promise<void> | void;
   onCloseTabsToRight: (tabId: string) => Promise<void> | void;
@@ -1525,6 +1541,7 @@ function ResolvedDesktopTabChip({
         onCopyTerminalId,
         onCopyFilePath,
         onReloadAgent,
+        onOpenDreamEvolution,
         onRenameTab,
         onCloseTab,
         onCloseTabsToLeft,
@@ -1544,6 +1561,7 @@ function ResolvedDesktopTabChip({
       onCopyFilePath,
       onCopyResumeCommand,
       labels,
+      onOpenDreamEvolution,
       onReloadAgent,
       onRenameTab,
       tabCount,

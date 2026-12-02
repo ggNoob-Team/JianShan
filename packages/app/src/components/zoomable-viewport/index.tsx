@@ -23,14 +23,17 @@ export function ZoomableViewport({
   actions = [],
   accessibilityLabel,
   fit,
+  initialScale = 1,
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
   onPressOutsideContent,
   style,
   testID,
+  showZoomControls = true,
+  showResetControl = true,
 }: ZoomableViewportProps) {
   const [viewport, setViewport] = useState<ViewportSize | null>(null);
-  const [toolbarScale, setToolbarScale] = useState(1);
+  const [toolbarScale, setToolbarScale] = useState(initialScale);
   const scale = useSharedValue(1);
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
@@ -47,11 +50,11 @@ export function ZoomableViewport({
   );
 
   const reset = useCallback(() => {
-    scale.value = FIT_TRANSFORM.scale;
+    scale.value = initialScale;
     translateX.value = FIT_TRANSFORM.x;
     translateY.value = FIT_TRANSFORM.y;
-    setToolbarScale(FIT_TRANSFORM.scale);
-  }, [scale, translateX, translateY]);
+    setToolbarScale(initialScale);
+  }, [initialScale, scale, translateX, translateY]);
 
   useEffect(() => reset(), [contentSize.height, contentSize.width, reset, viewport]);
 
@@ -227,12 +230,15 @@ export function ZoomableViewport({
       </GestureDetector>
       <ViewportToolbar
         actions={actions}
+        initialScale={initialScale}
         maxScale={maxScale}
         minScale={minScale}
         onReset={reset}
         onZoomIn={zoomIn}
         onZoomOut={zoomOut}
         scale={toolbarScale}
+        showZoomControls={showZoomControls}
+        showResetControl={showResetControl}
         visible
       />
     </View>

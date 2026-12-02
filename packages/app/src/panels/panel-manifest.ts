@@ -166,6 +166,14 @@ const manifests = {
     compactSheet: null,
     resourceKey: () => "archify",
   },
+  dream_evolution: {
+    kind: "dream_evolution",
+    supportedHosts: ["main"],
+    showCloseButton: true,
+    singleton: false,
+    compactSheet: { openAsTab: true },
+    resourceKey: (target) => target.agentId,
+  },
 } satisfies PanelManifestByKind;
 
 export function getPanelManifest<K extends WorkspaceTabTarget["kind"]>(kind: K): PanelManifest<K> {

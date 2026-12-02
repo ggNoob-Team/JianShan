@@ -7,6 +7,7 @@ import {
   workingDiffPanelRegistration,
 } from "@/panels/diff-panel";
 import { draftPanelRegistration } from "@/panels/draft-panel";
+import { dreamEvolutionPanelRegistration } from "@/panels/dream-evolution-panel";
 import { filePanelRegistration } from "@/panels/file-panel";
 import { filesPanelRegistration } from "@/panels/files-panel";
 import { registerPanel } from "@/panels/panel-registry";
@@ -37,6 +38,7 @@ export function ensurePanelsRegistered(): void {
   registerPanel(workingDiffPanelRegistration);
   registerPanel(changesTreePanelRegistration);
   registerPanel(archifyPanelRegistration);
+  registerPanel(dreamEvolutionPanelRegistration);
   registerPanel(pluginPanelRegistration);
   panelsRegistered = true;
 }

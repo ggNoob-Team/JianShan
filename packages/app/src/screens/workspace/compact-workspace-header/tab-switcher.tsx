@@ -34,6 +34,7 @@ function getFallbackTabOptionLabel(
     changes: string;
     files: string;
     pullRequest: string;
+    evolutionGraph: string;
   },
 ): string {
   if (tab.target.kind === "new_tab") {
@@ -69,6 +70,9 @@ function getFallbackTabOptionLabel(
   if (tab.target.kind === "archify") {
     return "Archify";
   }
+  if (tab.target.kind === "dream_evolution") {
+    return labels.evolutionGraph;
+  }
   return labels.agent;
 }
 
@@ -84,6 +88,7 @@ function getFallbackTabOptionDescription(
     changes: string;
     files: string;
     pullRequest: string;
+    evolutionGraph: string;
   },
 ): string {
   if (tab.target.kind === "new_tab") {
@@ -125,6 +130,9 @@ function getFallbackTabOptionDescription(
   if (tab.target.kind === "archify") {
     return "Interactive diagrams";
   }
+  if (tab.target.kind === "dream_evolution") {
+    return labels.evolutionGraph;
+  }
   return tab.target.path;
 }
 
@@ -142,6 +150,7 @@ interface MobileWorkspaceTabSwitcherProps {
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onCopyFilePath: (path: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
+  onOpenDreamEvolution?: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
   onCloseTab: (tabId: string) => Promise<void> | void;
   onCloseTabsAbove: (tabId: string) => Promise<void> | void;
@@ -163,6 +172,7 @@ function MobileWorkspaceTabOption({
   onCopyTerminalId,
   onCopyFilePath,
   onReloadAgent,
+  onOpenDreamEvolution,
   onRenameTab,
   onCloseTab,
   onCloseTabsAbove,
@@ -182,6 +192,7 @@ function MobileWorkspaceTabOption({
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onCopyFilePath: (path: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
+  onOpenDreamEvolution?: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
   onCloseTab: (tabId: string) => Promise<void> | void;
   onCloseTabsAbove: (tabId: string) => Promise<void> | void;
@@ -193,6 +204,7 @@ function MobileWorkspaceTabOption({
     () => ({
       copyResumeCommand: t("workspace.tabs.menu.copyResumeCommand"),
       copyAgentId: t("workspace.tabs.menu.copyAgentId"),
+      evolutionGraph: t("workspace.tabs.menu.evolutionGraph"),
       copyTerminalId: t("workspace.tabs.menu.copyTerminalId"),
       copyFilePath: t("workspace.tabs.menu.copyFilePath"),
       rename: t("workspace.tabs.menu.rename"),
@@ -219,6 +231,7 @@ function MobileWorkspaceTabOption({
     onCopyTerminalId,
     onCopyFilePath,
     onReloadAgent,
+    onOpenDreamEvolution,
     onRenameTab,
     onCloseTab,
     onCloseTabsBefore: onCloseTabsAbove,
@@ -238,6 +251,7 @@ function MobileWorkspaceTabOption({
       changes: t("panels.diff.changesLabel"),
       files: t("panels.files.label"),
       pullRequest: t("panels.pullRequest.label"),
+      evolutionGraph: t("dreamEvolution.tabLabel"),
     }),
     [t],
   );
@@ -296,6 +310,7 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
   onCopyTerminalId,
   onCopyFilePath,
   onReloadAgent,
+  onOpenDreamEvolution,
   onRenameTab,
   onCloseTab,
   onCloseTabsAbove,
@@ -315,6 +330,7 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
       changes: t("panels.diff.changesLabel"),
       files: t("panels.files.label"),
       pullRequest: t("panels.pullRequest.label"),
+      evolutionGraph: t("dreamEvolution.tabLabel"),
     }),
     [t],
   );
@@ -418,6 +434,7 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
           onCopyTerminalId={onCopyTerminalId}
           onCopyFilePath={onCopyFilePath}
           onReloadAgent={onReloadAgent}
+          onOpenDreamEvolution={onOpenDreamEvolution}
           onRenameTab={onRenameTab}
           onCloseTab={onCloseTab}
           onCloseTabsAbove={onCloseTabsAbove}
@@ -437,6 +454,7 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
       onCopyTerminalId,
       onCopyFilePath,
       onReloadAgent,
+      onOpenDreamEvolution,
       onRenameTab,
       onCloseTab,
       onCloseTabsAbove,

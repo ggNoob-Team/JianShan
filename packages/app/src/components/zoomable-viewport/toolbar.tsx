@@ -12,12 +12,15 @@ import type { ZoomableViewportAction } from "./types";
 
 interface ViewportToolbarProps {
   actions: ZoomableViewportAction[];
+  initialScale: number;
   maxScale: number;
   minScale: number;
   onReset: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   scale: number;
+  showZoomControls?: boolean;
+  showResetControl?: boolean;
   visible: boolean;
 }
 
@@ -27,36 +30,49 @@ interface ResolvedViewportAction extends ZoomableViewportAction {
 
 export const ViewportToolbar = React.memo(function ViewportToolbar({
   actions,
+  initialScale,
   maxScale,
   minScale,
   onReset,
   onZoomIn,
   onZoomOut,
   scale,
+  showZoomControls = true,
+  showResetControl = true,
   visible,
 }: ViewportToolbarProps) {
   const { t } = useTranslation();
   const viewportActions: ResolvedViewportAction[] = [
-    {
-      icon: ZoomIn,
-      label: t("message.diagram.zoomIn"),
-      onPress: onZoomIn,
-      disabled: scale >= maxScale,
-    },
-    {
-      icon: ZoomOut,
-      label: t("message.diagram.zoomOut"),
-      onPress: onZoomOut,
-      disabled: scale <= minScale,
-    },
-    {
-      icon: Scan,
-      label: t("message.diagram.resetZoom"),
-      onPress: onReset,
-      disabled: scale === 1,
-    },
+    ...(showZoomControls
+      ? [
+          {
+            icon: ZoomIn,
+            label: t("message.diagram.zoomIn"),
+            onPress: onZoomIn,
+            disabled: scale >= maxScale,
+          },
+          {
+            icon: ZoomOut,
+            label: t("message.diagram.zoomOut"),
+            onPress: onZoomOut,
+            disabled: scale <= minScale,
+          },
+        ]
+      : []),
+    ...(showResetControl
+      ? [
+          {
+            icon: Scan,
+            label: t("message.diagram.resetZoom"),
+            onPress: onReset,
+            disabled: scale === initialScale,
+          },
+        ]
+      : []),
     ...actions.map((action) => ({ ...action, disabled: false })),
   ];
+
+  if (viewportActions.length === 0) return null;
 
   return (
     <View style={styles.cluster} testID="zoomable-viewport-toolbar">

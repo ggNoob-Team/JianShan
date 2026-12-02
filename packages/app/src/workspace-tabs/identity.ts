@@ -18,6 +18,10 @@ export function normalizeWorkspaceTabTarget(
   if (value.kind === "new_tab") {
     return { kind: "new_tab" };
   }
+  if (value.kind === "dream_evolution") {
+    const agentId = trimNonEmpty(value.agentId);
+    return agentId ? { kind: "dream_evolution", agentId } : null;
+  }
   if (value.kind === "agent") {
     const agentId = trimNonEmpty(value.agentId);
     return agentId ? { kind: "agent", agentId } : null;
@@ -128,10 +132,14 @@ export function workspaceTabTargetsEqual(
   return secondaryWorkspaceTabTargetsEqual(left, right);
 }
 
+// eslint-disable-next-line complexity
 function secondaryWorkspaceTabTargetsEqual(
   left: WorkspaceTabTarget,
   right: WorkspaceTabTarget,
 ): boolean {
+  if (left.kind === "dream_evolution" && right.kind === "dream_evolution") {
+    return left.agentId === right.agentId;
+  }
   if (left.kind === "browser" && right.kind === "browser") {
     return left.browserId === right.browserId;
   }
@@ -207,6 +215,9 @@ export function buildDeterministicWorkspaceTabId(target: WorkspaceTabTarget): st
   }
   if (target.kind === "provider_subagent") {
     return `provider_subagent_${target.parentAgentId.length}_${target.parentAgentId}_${target.subagentId.length}_${target.subagentId}`;
+  }
+  if (target.kind === "dream_evolution") {
+    return `dream_evolution_${target.agentId}`;
   }
   if (target.kind === "terminal") {
     return `terminal_${target.terminalId}`;

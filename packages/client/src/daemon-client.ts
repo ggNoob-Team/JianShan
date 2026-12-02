@@ -192,6 +192,7 @@ import {
   type DaemonTransportFactory,
   type WebSocketFactory,
 } from "./daemon-client-transport.js";
+import type { DreamEvolutionSnapshot } from "@getpaseo/protocol/dream-evolution";
 import { DaemonClientRuntimeMetrics } from "./daemon-client-runtime-metrics.js";
 import {
   normalizeListProviderModelsPayload,
@@ -6559,6 +6560,31 @@ export class DaemonClient {
       },
       responseType: "agent.skills.save_selection.response",
     });
+  }
+
+  async getDreamEvolution(options: {
+    workspaceId: string;
+    agentId: string;
+    includeHeartbeats?: boolean;
+    page?: number;
+    pageSize?: number;
+    requestId?: string;
+  }): Promise<{ snapshot: DreamEvolutionSnapshot | null; error: string | null }> {
+    const resolvedRequestId = this.createRequestId(options.requestId);
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"dream.evolution.get.response">({
+        requestId: resolvedRequestId,
+        message: {
+          type: "dream.evolution.get.request",
+          requestId: resolvedRequestId,
+          workspaceId: options.workspaceId,
+          agentId: options.agentId,
+          includeHeartbeats: options.includeHeartbeats ?? false,
+          page: options.page ?? 0,
+          pageSize: options.pageSize ?? 50,
+        },
+      });
+    return { snapshot: payload.snapshot, error: payload.error };
   }
 
   async openArchifyWorkspace(

@@ -367,3 +367,58 @@ describe("buildWorkspaceTabMenuEntries", () => {
     expect(terminalSeparator?.key).toBe("rename-separator");
   });
 });
+
+describe("dream evolution menu entry", () => {
+  it("opens the evolution graph for an agent tab in a Dream workspace", () => {
+    const onOpenDreamEvolution = vi.fn();
+    const entries = buildWorkspaceTabMenuEntries({
+      surface: "desktop",
+      tab: createAgentTab(),
+      index: 0,
+      tabCount: 1,
+      menuTestIDBase: "workspace-tab-context-agent_123",
+      onCopyResumeCommand: vi.fn(),
+      onCopyAgentId: vi.fn(),
+      onCopyTerminalId: vi.fn(),
+      onCopyFilePath: vi.fn(),
+      onReloadAgent: vi.fn(),
+      onRenameTab: vi.fn(),
+      onCloseTab: vi.fn(),
+      onCloseTabsBefore: vi.fn(),
+      onCloseTabsAfter: vi.fn(),
+      onCloseOtherTabs: vi.fn(),
+      onOpenDreamEvolution,
+    });
+    const entry = entries.find(
+      (candidate) => candidate.kind === "item" && candidate.key === "dream-evolution",
+    );
+    if (!entry || entry.kind !== "item") throw new Error("Evolution menu entry missing");
+    expect(entry.label).toBe("Evolution graph");
+    expect(entry.icon).toBe("git-branch");
+    entry.onSelect();
+    expect(onOpenDreamEvolution).toHaveBeenCalledWith("agent-123");
+  });
+
+  it("stays hidden when the workspace or host cannot open it", () => {
+    const entries = buildWorkspaceTabMenuEntries({
+      surface: "desktop",
+      tab: createAgentTab(),
+      index: 0,
+      tabCount: 1,
+      menuTestIDBase: "workspace-tab-context-agent_123",
+      onCopyResumeCommand: vi.fn(),
+      onCopyAgentId: vi.fn(),
+      onCopyTerminalId: vi.fn(),
+      onCopyFilePath: vi.fn(),
+      onReloadAgent: vi.fn(),
+      onRenameTab: vi.fn(),
+      onCloseTab: vi.fn(),
+      onCloseTabsBefore: vi.fn(),
+      onCloseTabsAfter: vi.fn(),
+      onCloseOtherTabs: vi.fn(),
+    });
+    expect(
+      entries.some((candidate) => candidate.kind === "item" && candidate.key === "dream-evolution"),
+    ).toBe(false);
+  });
+});

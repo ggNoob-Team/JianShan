@@ -196,3 +196,17 @@ describe("plugin panel tab identity", () => {
     expect(agent).toBe("plugin_agent_6_review_7_details_7_agent-1");
   });
 });
+
+describe("dream evolution tab identity", () => {
+  it("keys one evolution graph to its agent conversation", () => {
+    const target = { kind: "dream_evolution" as const, agentId: "agent-1" };
+    expect(normalizeWorkspaceTabTarget({ ...target, agentId: " agent-1 " })).toEqual(target);
+    expect(buildDeterministicWorkspaceTabId(target)).toBe("dream_evolution_agent-1");
+    expect(workspaceTabTargetsEqual(target, { ...target })).toBe(true);
+    expect(workspaceTabTargetsEqual(target, { ...target, agentId: "agent-2" })).toBe(false);
+  });
+
+  it("rejects a blank agent conversation", () => {
+    expect(normalizeWorkspaceTabTarget({ kind: "dream_evolution", agentId: "  " })).toBeNull();
+  });
+});
