@@ -516,6 +516,20 @@ test.describe("Sidebar project grouping", () => {
     });
     expect(projectOrder).toEqual(["Second clone", "First clone"]);
 
+    await selectSidebarHostGrouping(page);
+    const hostRows = page.getByTestId(`sidebar-status-group-rows-host:${getServerId()}`);
+    const hostProjectOrder = await hostRows.locator('[role="group"]').evaluateAll((groups) => {
+      const labels: string[] = [];
+      for (const group of groups) {
+        const label = group.getAttribute("aria-label");
+        if (label === "First clone" || label === "Second clone") {
+          labels.push(label);
+        }
+      }
+      return labels;
+    });
+    expect(hostProjectOrder).toEqual(["Second clone", "First clone"]);
+
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(buildProjectsSettingsRoute(getServerId()));
     const compactProjectRows = page

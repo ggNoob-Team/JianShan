@@ -86,6 +86,7 @@ function projectionInput(options?: { groupMode?: SidebarGroupMode; pinnedCollaps
     groupMode: options?.groupMode ?? ("project" as const),
     hosts: [{ serverId: "srv", label: "Solo Host" }],
     hostOrder: [],
+    projectOrder: [],
     pinnedCollapsed: options?.pinnedCollapsed ?? false,
     collapsedProjectKeys: new Set<string>(),
     collapsedWorkspaceGroupKeys: new Set<string>(),
@@ -339,5 +340,16 @@ describe("buildSidebarProjection", () => {
       { serverId: "srv-a", workspaceId: "app" },
       { serverId: "srv-a", workspaceId: "backend" },
     ]);
+  });
+
+  it("follows the shared project order inside a host section", () => {
+    const projection = buildSidebarProjection({
+      ...twoProjectsOnOneHostInput(),
+      projectOrder: ["zeta-project", "alpha-project"],
+    });
+
+    expect(projection.workspaceGroups[0]?.projectSections?.map((section) => section.label)).toEqual(
+      ["Zeta project", "Alpha project"],
+    );
   });
 });

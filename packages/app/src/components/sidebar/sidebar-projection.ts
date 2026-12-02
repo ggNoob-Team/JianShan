@@ -53,6 +53,8 @@ export interface SidebarProjectionInput {
   hosts: readonly SidebarGroupHost[];
   /** Host sections the reader has moved, first to last. Others keep registry order. */
   hostOrder: readonly string[];
+  /** Shared project order from the settings page and project-mode sidebar drag. */
+  projectOrder: readonly string[];
   pinnedCollapsed: boolean;
   collapsedProjectKeys: ReadonlySet<string>;
   collapsedWorkspaceGroupKeys: ReadonlySet<string>;
@@ -124,6 +126,7 @@ function buildWorkspaceGroups(
           input.hosts,
           input.projectNamesByViewKey,
           input.hostOrder,
+          input.projectOrder,
         ),
       );
   }

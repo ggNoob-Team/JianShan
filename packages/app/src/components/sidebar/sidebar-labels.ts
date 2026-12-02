@@ -85,6 +85,7 @@ export function buildHostGroups(
   hosts: readonly SidebarGroupHost[],
   projectNamesByViewKey: Map<string, string>,
   hostOrder: readonly string[] = [],
+  projectOrder: readonly string[] = [],
 ): HostGroup[] {
   const rowsByServerId = new Map<string, SidebarWorkspaceEntry[]>();
   for (const workspace of workspaces) {
@@ -101,7 +102,12 @@ export function buildHostGroups(
   const registryRankByServerId = new Map(hosts.map((host, index) => [host.serverId, index]));
 
   const groups = [...rowsByServerId].map(([serverId, rows]) => {
-    const projectSections = buildHostProjectSections(rows, projectNamesByViewKey, serverId);
+    const projectSections = buildHostProjectSections(
+      rows,
+      projectNamesByViewKey,
+      serverId,
+      projectOrder,
+    );
     return {
       serverId,
       label: labelByServerId.get(serverId) ?? serverId,
@@ -130,13 +136,14 @@ export function buildHostGroups(
  * Splits one host's rows by project. Splitting the list by machine should not also scatter each
  * project's workspaces, so the structure the user reads in project mode survives the split.
  *
- * Sections are ordered by the project's name from the sidebar's own project list rather than by
- * anything a host reports, so two machines order the same project the same way.
+ * Sections follow the same project order as project mode. Projects missing from that order keep
+ * their name order after the ordered ones, so new or stale records never disappear.
  */
 function buildHostProjectSections(
   rows: readonly SidebarWorkspaceEntry[],
   projectNamesByViewKey: Map<string, string>,
   serverId: string,
+  projectOrder: readonly string[],
 ): HostProjectSection[] {
   const rowsByProjectViewKey = new Map<string, SidebarWorkspaceEntry[]>();
   for (const row of rows) {
@@ -148,6 +155,7 @@ function buildHostProjectSections(
     }
   }
 
+  const projectRankByViewKey = new Map(projectOrder.map((key, index) => [key, index]));
   return [...rowsByProjectViewKey]
     .map(([projectViewKey, projectRows]) => ({
       projectViewKey,
@@ -156,7 +164,14 @@ function buildHostProjectSections(
         projectNamesByViewKey.get(projectViewKey) ?? projectRows[0]?.projectName ?? projectViewKey,
       rows: projectRows.sort(compareHostRows),
     }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    .sort((a, b) => {
+      const aRank = projectRankByViewKey.get(a.projectViewKey);
+      const bRank = projectRankByViewKey.get(b.projectViewKey);
+      if (aRank !== undefined && bRank !== undefined) return aRank - bRank;
+      if (aRank !== undefined) return -1;
+      if (bRank !== undefined) return 1;
+      return a.label.localeCompare(b.label);
+    });
 }
 
 /** Inside one project the workspace whose state moved most recently leads, then name. */

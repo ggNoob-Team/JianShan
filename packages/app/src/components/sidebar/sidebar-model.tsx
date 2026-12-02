@@ -48,6 +48,7 @@ interface SidebarModel extends SidebarWorkspacesListResult {
 }
 
 const SidebarModelContext = createContext<SidebarModel | null>(null);
+const EMPTY_PROJECT_ORDER: string[] = [];
 
 export function SidebarModelProvider({
   active,
@@ -81,6 +82,7 @@ export function SidebarModelProvider({
   const pinnedCollapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedPinned);
   const pinnedWorkspaceOrder = useSidebarOrderStore((state) => state.pinnedWorkspaceOrder);
   const hostOrder = useSidebarOrderStore((state) => state.hostOrder);
+  const projectOrder = useSidebarOrderStore((state) => state.projectOrder ?? EMPTY_PROJECT_ORDER);
   const toggleProjectCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.toggleProjectCollapsed,
   );
@@ -168,6 +170,7 @@ export function SidebarModelProvider({
       groupMode,
       hosts: groupHosts,
       hostOrder,
+      projectOrder,
       pinnedCollapsed,
       collapsedProjectKeys,
       collapsedWorkspaceGroupKeys,
@@ -179,6 +182,7 @@ export function SidebarModelProvider({
       groupHosts,
       groupMode,
       hostOrder,
+      projectOrder,
       list.projectNamesByViewKey,
       filteredProjects,
       pinnedCollapsed,
