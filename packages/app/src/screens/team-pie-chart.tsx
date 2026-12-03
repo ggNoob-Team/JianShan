@@ -1,9 +1,11 @@
-import { useMemo, type ReactElement } from "react";
+import { useCallback, useMemo, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { TeamMetricBucket } from "@getpaseo/protocol/team-insights";
+import { ChevronRight } from "lucide-react-native";
 import type { Theme } from "@/styles/theme";
+import { PressHighlight } from "@/components/ui/press-highlight";
 
 import { teamAccentColor, teamChartPalette } from "./team-accent";
 import { formatTeamDuration } from "./team-screen-model";
@@ -44,6 +46,7 @@ export interface TeamPieChartProps {
   rows: TeamMetricBucket[];
   totalSeconds: number;
   labelFor?: (row: TeamMetricBucket) => string;
+  onRowPress?: (row: TeamMetricBucket) => void;
   testID?: string;
 }
 
@@ -56,6 +59,8 @@ const chartPaletteMapping = (theme: Theme): TeamPiePalette => ({
   palette: teamChartPalette(theme),
   trackColor: theme.colors.surface3,
 });
+const chevronColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
+const ThemedChevronRight = withUnistyles(ChevronRight);
 
 function TeamPieChartView({
   title,
@@ -63,6 +68,7 @@ function TeamPieChartView({
   rows,
   totalSeconds,
   labelFor = (row) => row.label,
+  onRowPress,
   testID,
   palette,
   trackColor,
@@ -129,23 +135,61 @@ function TeamPieChartView({
           </View>
           <View style={styles.legend}>
             {normalized.map((row, index) => (
-              <View key={row.key} style={styles.legendRow}>
-                <View
-                  style={[styles.legendDot, { backgroundColor: palette[index % palette.length] }]}
-                />
-                <View style={styles.legendCopy}>
-                  <Text numberOfLines={1} style={styles.legendLabel}>
-                    {labelFor(row)}
-                  </Text>
-                  <Text style={styles.legendDuration}>{formatTeamDuration(row.seconds)}</Text>
-                </View>
-                <Text style={styles.legendShare}>{Math.round(row.share * 100)}%</Text>
-              </View>
+              <TeamPieLegendRow
+                key={row.key}
+                row={row}
+                label={labelFor(row)}
+                color={palette[index % palette.length] ?? ""}
+                onRowPress={row.key === "__other__" ? undefined : onRowPress}
+              />
             ))}
           </View>
         </View>
       )}
     </View>
+  );
+}
+
+function TeamPieLegendRow({
+  row,
+  label,
+  color,
+  onRowPress,
+}: {
+  row: TeamMetricBucket;
+  label: string;
+  color: string;
+  onRowPress?: (row: TeamMetricBucket) => void;
+}): ReactElement {
+  const handlePress = useCallback(() => onRowPress?.(row), [onRowPress, row]);
+  const content = (
+    <>
+      <View style={[styles.legendDot, { backgroundColor: color }]} />
+      <View style={styles.legendCopy}>
+        <Text numberOfLines={1} style={styles.legendLabel}>
+          {label}
+        </Text>
+        <Text style={styles.legendDuration}>{formatTeamDuration(row.seconds)}</Text>
+      </View>
+      <Text style={styles.legendShare}>{Math.round(row.share * 100)}%</Text>
+      {onRowPress ? <ThemedChevronRight size={14} uniProps={chevronColorMapping} /> : null}
+    </>
+  );
+
+  if (!onRowPress) {
+    return <View style={styles.legendRow}>{content}</View>;
+  }
+
+  return (
+    <PressHighlight
+      accessibilityRole="button"
+      accessibilityLabel={`打开会话 ${label}`}
+      onPress={handlePress}
+      style={styles.legendRow}
+      testID={`team-pie-row-${row.key}`}
+    >
+      {content}
+    </PressHighlight>
   );
 }
 

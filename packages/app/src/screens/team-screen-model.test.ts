@@ -16,6 +16,7 @@ import {
   heatLevel,
   listTeamMembers,
   mergeTeamInsightsForHosts,
+  parseTeamSessionKey,
   selectTeamMember,
 } from "./team-screen-model";
 
@@ -284,6 +285,15 @@ describe("team screen model", () => {
     expect(formatTeamDuration(5400)).toBe("1 小时 30 分钟");
     expect(formatTeamNumber(12345)).toContain("1.2");
     expect([0, 120, 300, 600, 900].map(heatLevel)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("parses merged session keys into a host and agent target", () => {
+    expect(parseTeamSessionKey("srv_a:agent-1")).toEqual({
+      serverId: "srv_a",
+      agentId: "agent-1",
+    });
+    expect(parseTeamSessionKey("agent-only")).toBeNull();
+    expect(parseTeamSessionKey("srv_a:")).toBeNull();
   });
 
   it("labels each heatmap cell with its full time range and duration", () => {

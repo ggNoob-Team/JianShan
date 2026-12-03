@@ -51,9 +51,11 @@ import {
   heatLevel,
   listTeamMembers,
   mergeTeamInsightsForHosts,
+  parseTeamSessionKey,
   selectTeamMember,
   type TeamDateRange,
 } from "./team-screen-model";
+import { navigateToAgent } from "@/utils/navigate-to-agent";
 
 const SOURCE_LABELS: Record<string, string> = {
   input: "输入表达",
@@ -161,6 +163,12 @@ export function TeamScreen({ serverId: _serverId }: { serverId: string }): React
     [activeMemberId, team],
   );
   const handleRefresh = useCallback(() => void loadTeam(), [loadTeam]);
+  const handleSessionPress = useCallback((row: TeamMetricBucket) => {
+    const target = parseTeamSessionKey(row.key);
+    if (target) {
+      navigateToAgent(target);
+    }
+  }, []);
   const openDatePicker = useCallback(() => setDatePickerVisible(true), []);
   const closeDatePicker = useCallback(() => setDatePickerVisible(false), []);
   const headerActions = useMemo(
@@ -206,7 +214,7 @@ export function TeamScreen({ serverId: _serverId }: { serverId: string }): React
           onSelect={setActiveMemberId}
         />
         {error ? <Text style={styles.inlineError}>{error}</Text> : null}
-        <MemberContent member={activeMember} team={team} />
+        <MemberContent member={activeMember} team={team} onSessionPress={handleSessionPress} />
       </>
     );
   } else {
@@ -337,9 +345,11 @@ function MemberTab({
 function MemberContent({
   member,
   team,
+  onSessionPress,
 }: {
   member: TeamMemberInsights;
   team: TeamInsights;
+  onSessionPress: (row: TeamMetricBucket) => void;
 }): ReactElement {
   const timeComponents = useMemo(
     () =>
@@ -392,6 +402,7 @@ function MemberContent({
           note={`${member.sessions} 个会话`}
           rows={member.sessionDistribution}
           totalSeconds={member.seconds}
+          onRowPress={onSessionPress}
           testID="team-session-pie"
         />
       </Panel>
