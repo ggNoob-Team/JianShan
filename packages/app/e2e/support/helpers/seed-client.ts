@@ -240,6 +240,7 @@ export interface SeededWorkspace {
 
 export async function seedWorkspace(options: {
   repoPrefix: string;
+  clientName?: string;
   title?: string;
   background?: boolean;
   port?: number;
@@ -252,7 +253,10 @@ export async function seedWorkspace(options: {
     options.git === false
       ? await createTempDirectory(options.repoPrefix)
       : await createTempGitRepo(options.repoPrefix, options.repo);
-  const client = await connectSeedClient({ port: options.port });
+  const client = await connectSeedClient({
+    port: options.port,
+    clientName: options.clientName,
+  });
   try {
     const created = await client.createWorkspace({
       source: { kind: "directory", path: project.path },

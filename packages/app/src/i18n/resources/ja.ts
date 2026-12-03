@@ -2572,6 +2572,7 @@ export const ja: TranslationResources = {
     projectList: {
       hostLoadFailed: "ホスト{{hostName}}からプロジェクトを読み込めませんでした: {{message}}",
       editProject: "{{projectName}}を編集",
+      reorderProject: "ドラッグして{{projectName}}を並べ替え",
     },
     groupInfo: "{{title}}について",
     sections: {

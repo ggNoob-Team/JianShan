@@ -2578,6 +2578,7 @@ export const ar: TranslationResources = {
     projectList: {
       hostLoadFailed: "تعذر تحميل المشاريع من المضيف{{hostName}}:{{message}}",
       editProject: "تحرير{{projectName}}",
+      reorderProject: "اسحب لإعادة ترتيب {{projectName}}",
     },
     groupInfo: "حول{{title}}",
     sections: {

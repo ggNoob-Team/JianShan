@@ -2585,6 +2585,7 @@ export const ru: TranslationResources = {
     projectList: {
       hostLoadFailed: "Не удалось загрузить проекты с хоста {{hostName}}: {{message}}",
       editProject: "Изменить {{projectName}}",
+      reorderProject: "Перетащите, чтобы изменить порядок {{projectName}}",
     },
     groupInfo: "О разделе «{{title}}»",
     sections: {

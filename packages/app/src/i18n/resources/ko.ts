@@ -2561,6 +2561,7 @@ export const ko: TranslationResources = {
     projectList: {
       hostLoadFailed: "{{hostName}} 호스트에서 프로젝트를 불러올 수 없습니다: {{message}}",
       editProject: "{{projectName}} 편집",
+      reorderProject: "드래그하여 {{projectName}} 순서 변경",
     },
     groupInfo: "{{title}} 정보",
     sections: {

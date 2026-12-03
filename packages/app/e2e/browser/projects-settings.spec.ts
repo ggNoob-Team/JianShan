@@ -1,5 +1,6 @@
 import { chmod, readFile } from "node:fs/promises";
 import path from "node:path";
+import type { Locator } from "@playwright/test";
 import { expect, test as base, type Page } from "../support/fixtures";
 import { connectSeedClient, seedWorkspace } from "../support/helpers/seed-client";
 import {
@@ -60,6 +61,17 @@ import {
 import { getServerId } from "../support/helpers/server-id";
 
 const updatedSetup = ["npm install", "npm run build"];
+const PROJECT_SETTINGS_CLIENT_NAME = "测试角色";
+
+async function projectRowTestIds(rows: Locator): Promise<(string | null)[]> {
+  return rows.evaluateAll((elements) => {
+    const ids: (string | null)[] = [];
+    for (const element of elements) {
+      ids.push(element.getAttribute("data-testid"));
+    }
+    return ids;
+  });
+}
 
 // Smallest valid square PNG the daemon will accept as a custom project icon.
 const PNG_1X1 = Buffer.from([
@@ -97,6 +109,7 @@ const initialPaseoConfig = {
 const test = base.extend<ProjectsSettingsFixtures>({
   editableProject: async ({ page: _page }, provide) => {
     const workspace = await seedWorkspace({
+      clientName: PROJECT_SETTINGS_CLIENT_NAME,
       repoPrefix: "projects-settings-",
       repo: { paseoConfig: initialPaseoConfig },
     });
@@ -113,6 +126,7 @@ const test = base.extend<ProjectsSettingsFixtures>({
   },
   gitlabRemoteProject: async ({ page: _page }, provide) => {
     const workspace = await seedWorkspace({
+      clientName: PROJECT_SETTINGS_CLIENT_NAME,
       repoPrefix: "projects-settings-gitlab-",
       repo: {
         paseoConfig: initialPaseoConfig,
@@ -314,6 +328,46 @@ test.describe("Projects settings", () => {
 
     await expectProjectEditSaved(page);
     await expectProjectTitle(page, "Both at once");
+  });
+
+  test("drags project rows into a new order", async ({
+    page,
+    editableProject: _editableProject,
+    gitlabRemoteProject: _gitlabRemoteProject,
+  }) => {
+    await openProjects(page);
+    const rows = page.locator('[data-testid^="project-row-"]');
+    await expect(rows).toHaveCount(2);
+    const before = await projectRowTestIds(rows);
+    const firstViewKey = before[0]?.slice("project-row-".length);
+    if (!firstViewKey) throw new Error("Expected a draggable project row");
+
+    const source = await page.getByTestId(`project-drag-${firstViewKey}`).boundingBox();
+    const target = await rows.nth(1).boundingBox();
+    if (!source || !target) throw new Error("Expected visible project rows");
+
+    await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2 + 7);
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    await page.waitForTimeout(60);
+
+    await expect.poll(() => projectRowTestIds(rows)).toEqual([before[1], before[0]]);
+  });
+
+  test("removes a project from settings after confirmation", async ({ page, editableProject }) => {
+    await openProjects(page);
+    const row = page.getByRole("button", { name: `Edit ${editableProject.name}`, exact: true });
+    await expect(row).toBeVisible();
+
+    await row.locator("..").getByRole("button", { name: "Remove project", exact: true }).click();
+    await expect(page.getByTestId("confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-dialog-confirm").click();
+
+    await expect(row).toHaveCount(0, { timeout: 30_000 });
   });
 
   test("project edit keeps a rejected icon URL actionable", async ({ page, editableProject }) => {
