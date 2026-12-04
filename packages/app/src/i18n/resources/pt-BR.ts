@@ -2595,6 +2595,7 @@ export const ptBR: TranslationResources = {
     projectList: {
       hostLoadFailed: "Não foi possível carregar projetos do host {{hostName}}: {{message}}",
       editProject: "Editar {{projectName}}",
+      reorderProject: "Arraste para reordenar {{projectName}}",
     },
     groupInfo: "Sobre {{title}}",
     sections: {

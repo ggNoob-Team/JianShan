@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectHostEntry, ProjectSummary, WorkspaceSummary } from "@/utils/projects";
 import type { ProjectHostError, UseProjectsResult } from "@/hooks/use-projects";
 
-const { projectsState, push } = vi.hoisted(() => ({
+const { projectsState, push, removeProject } = vi.hoisted(() => ({
   projectsState: {
     current: {
       projects: [],
@@ -18,6 +18,7 @@ const { projectsState, push } = vi.hoisted(() => ({
     } as UseProjectsResult,
   },
   push: vi.fn(),
+  removeProject: vi.fn(),
 }));
 
 vi.mock("react-native", async (importOriginal) => {
@@ -95,6 +96,8 @@ vi.mock("lucide-react-native", async (importOriginal) => {
     ChevronRight: icon("ChevronRight"),
     ArrowUp: icon("ArrowUp"),
     ArrowDown: icon("ArrowDown"),
+    GripVertical: icon("GripVertical"),
+    Trash2: icon("Trash2"),
     SquareCheck: icon("SquareCheck"),
     MoreVertical: icon("MoreVertical"),
     ExternalLink: icon("ExternalLink"),
@@ -180,6 +183,53 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 
 vi.mock("@/projects/icons", () => ({
   useProjectIcons: () => new Map(),
+}));
+
+vi.mock("@/components/sidebar/project-actions", () => ({
+  useSidebarProjectRemove: () => ({
+    isRemovingProject: false,
+    handleRemoveProject: removeProject,
+  }),
+}));
+
+vi.mock("@/components/draggable-list", () => ({
+  DraggableList: ({
+    data,
+    keyExtractor,
+    onDragEnd,
+    renderItem,
+    testID,
+  }: {
+    data: unknown[];
+    keyExtractor: (item: unknown, index: number) => string;
+    onDragEnd: (data: unknown[], movedKey: string) => void;
+    renderItem: (info: {
+      item: unknown;
+      index: number;
+      drag: () => void;
+      isActive: boolean;
+    }) => React.ReactNode;
+    testID?: string;
+  }) =>
+    React.createElement(
+      "div",
+      { "data-testid": testID },
+      data.map((item, index) =>
+        React.createElement(
+          React.Fragment,
+          { key: keyExtractor(item, index) },
+          renderItem({ item, index, drag: () => {}, isActive: false }),
+        ),
+      ),
+      React.createElement("button", {
+        type: "button",
+        "data-testid": "projects-drag-reverse",
+        onClick: () =>
+          onDragEnd(data.toReversed(), keyExtractor(data[data.length - 1], data.length - 1)),
+      }),
+    ),
+  DraggableListHandle: ({ children, testID }: { children?: React.ReactNode; testID?: string }) =>
+    React.createElement("div", { "data-testid": testID }, children),
 }));
 
 import { i18n } from "@/i18n/i18next";
@@ -268,6 +318,7 @@ describe("ProjectsScreen", () => {
     setProjectsState({});
     useSidebarOrderStore.setState({ projectOrder: [] });
     push.mockReset();
+    removeProject.mockReset();
   });
 
   afterEach(() => {
@@ -363,6 +414,54 @@ describe("ProjectsScreen", () => {
       "host-b-project",
       "host-a-project",
     ]);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("persists a drag reorder to the shared workspaces order", () => {
+    useSidebarOrderStore.setState({ projectOrder: ["host-a-project", "host-b-project"] });
+    setProjectsState({
+      projects: [
+        project({
+          viewKey: "host-a-project",
+          projectName: "Host A",
+          hosts: [hostEntry({ serverId: "host-a", projectId: "host-a-project" })],
+        }),
+        project({
+          viewKey: "host-b-project",
+          projectName: "Host B",
+          hosts: [hostEntry({ serverId: "host-a", projectId: "host-b-project" })],
+        }),
+      ],
+    });
+
+    render();
+    act(() => {
+      container
+        ?.querySelector<HTMLElement>('[data-testid="projects-drag-reverse"]')
+        ?.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(findRowKeys(container!)).toEqual(["host-b-project", "host-a-project"]);
+    expect(useSidebarOrderStore.getState().projectOrder).toEqual([
+      "host-b-project",
+      "host-a-project",
+    ]);
+  });
+
+  it("renders a remove button that invokes the project removal policy", () => {
+    setProjectsState({ projects: [project({ viewKey: "project-remove" })] });
+
+    render();
+    const removeButton = container?.querySelector<HTMLElement>(
+      '[data-testid="project-remove-project-remove"]',
+    );
+    expect(removeButton).not.toBeNull();
+
+    act(() => {
+      removeButton?.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(removeProject).toHaveBeenCalledTimes(1);
     expect(push).not.toHaveBeenCalled();
   });
 

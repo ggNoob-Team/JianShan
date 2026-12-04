@@ -21,7 +21,6 @@ import { getDesktopHost } from "@/desktop/host";
 import { OpenInFileManagerMenuItem } from "@/workspace/open-in-file-manager/menu-item";
 import type { Theme } from "@/styles/theme";
 import type { SidebarProjectHostTarget } from "@/utils/sidebar-project-row-model";
-import type { SidebarProjectEntry } from "@/hooks/use-sidebar-workspaces-list";
 import { confirmDialog } from "@/utils/confirm-dialog";
 import {
   getCurrentProjectRemoveReadiness,
@@ -300,7 +299,7 @@ export function useSidebarProjectRemove({
   project,
   displayName,
 }: {
-  project: SidebarProjectEntry;
+  project: { hosts: readonly { serverId: string; projectId: string }[] };
   displayName: string;
 }) {
   const toast = useToast();

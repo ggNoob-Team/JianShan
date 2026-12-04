@@ -84,6 +84,22 @@ export function listTeamMembers(team: TeamInsights): TeamMemberInsights[] {
   return [...team.members, team.unassigned];
 }
 
+export interface TeamSessionTarget {
+  serverId: string;
+  agentId: string;
+}
+
+/** Merged team rows prefix each session key with the host that owns it. */
+export function parseTeamSessionKey(key: string): TeamSessionTarget | null {
+  const separator = key.indexOf(":");
+  if (separator <= 0 || separator === key.length - 1) {
+    return null;
+  }
+  const serverId = key.slice(0, separator).trim();
+  const agentId = key.slice(separator + 1).trim();
+  return serverId && agentId ? { serverId, agentId } : null;
+}
+
 export interface TeamHostInsights {
   serverId: string;
   label: string;

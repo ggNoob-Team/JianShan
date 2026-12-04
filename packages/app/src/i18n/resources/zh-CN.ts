@@ -2529,6 +2529,7 @@ export const zhCN: TranslationResources = {
     projectList: {
       hostLoadFailed: "无法从 Host {{hostName}} 加载 projects：{{message}}",
       editProject: "编辑 {{projectName}}",
+      reorderProject: "拖动调整 {{projectName}} 的顺序",
     },
     groupInfo: "关于 {{title}}",
     sections: {

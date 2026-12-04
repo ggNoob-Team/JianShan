@@ -2613,6 +2613,7 @@ export const es: TranslationResources = {
     projectList: {
       hostLoadFailed: "No se pudieron cargar proyectos desde el host{{hostName}}:{{message}}",
       editProject: "Editar{{projectName}}",
+      reorderProject: "Arrastrar para reordenar {{projectName}}",
     },
     groupInfo: "Acerca de{{title}}",
     sections: {

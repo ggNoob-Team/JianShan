@@ -2587,6 +2587,7 @@ export const en = {
     projectList: {
       hostLoadFailed: "Couldn't load projects from host {{hostName}}: {{message}}",
       editProject: "Edit {{projectName}}",
+      reorderProject: "Drag to reorder {{projectName}}",
     },
     groupInfo: "About {{title}}",
     sections: {
