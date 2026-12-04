@@ -34,7 +34,9 @@ import { usePaneContext } from "@/panels/pane-context";
 import { definePanel, type PanelPresentation } from "@/panels/panel-registry";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
+import { useWorkspace } from "@/stores/session-store-hooks";
 import type { Theme } from "@/styles/theme";
+import { toErrorMessage } from "@/utils/error-messages";
 
 const WIDE_GRAPH_FIT = { padding: 26 } as const;
 const NARROW_GRAPH_FIT = { padding: 18 } as const;
@@ -300,12 +302,23 @@ function NodeDetail({
   node,
   locale,
   t,
+  projectName,
+  forkSupported,
+  forking,
+  forkError,
+  onForkNode,
 }: {
   node: DreamEvolutionNode;
   locale: string;
   t: (key: string, options?: Record<string, unknown>) => string;
+  projectName: string;
+  forkSupported: boolean;
+  forking: boolean;
+  forkError: string | null;
+  onForkNode: (nodeId: string) => void;
 }) {
   const tone = decisionTone(node.decision);
+  const handleFork = useCallback(() => onForkNode(node.node_id), [node.node_id, onForkNode]);
   return (
     <View style={styles.detailContent}>
       <View style={styles.detailTopline}>
@@ -378,6 +391,38 @@ function NodeDetail({
           <Text style={styles.emptyDetailText}>{t("dreamEvolution.noEvents")}</Text>
         )}
       </View>
+
+      {forkSupported ? (
+        <View style={styles.forkSection}>
+          {node.forkable ? (
+            <>
+              <Button
+                size="md"
+                variant="outline"
+                accessibilityLabel={t("dreamEvolution.forkInWorkspace", { project: projectName })}
+                loading={forking}
+                disabled={forking}
+                onPress={handleFork}
+                testID="dream-evolution-fork"
+              >
+                {t("dreamEvolution.forkInWorkspace", { project: projectName })}
+              </Button>
+              <Text style={styles.forkHint}>{t("dreamEvolution.forkHint")}</Text>
+            </>
+          ) : (
+            <Text style={styles.forkUnavailable}>
+              {t("dreamEvolution.forkUnavailable", {
+                error: node.fork_error || t("dreamEvolution.forkNoAnchor"),
+              })}
+            </Text>
+          )}
+          {forkError ? (
+            <Text accessibilityRole="alert" style={styles.forkError}>
+              {forkError}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -552,7 +597,12 @@ interface DreamEvolutionBodyProps {
   narrowInitialScale: number;
   selectedNode: DreamEvolutionNode | null;
   locale: string;
+  projectName: string;
+  forkSupported: boolean;
+  forkingNodeId: string | null;
+  forkError: string | null;
   onSelectNode: (nodeId: string) => void;
+  onForkNode: (nodeId: string) => void;
   onRefresh: () => void;
 }
 
@@ -566,7 +616,12 @@ function DreamEvolutionBody({
   narrowInitialScale,
   selectedNode,
   locale,
+  projectName,
+  forkSupported,
+  forkingNodeId,
+  forkError,
   onSelectNode,
+  onForkNode,
   onRefresh,
 }: DreamEvolutionBodyProps): ReactNode {
   if (loading) {
@@ -628,7 +683,16 @@ function DreamEvolutionBody({
             showsVerticalScrollIndicator
           >
             {selectedNode ? (
-              <NodeDetail node={selectedNode} locale={locale} t={t} />
+              <NodeDetail
+                node={selectedNode}
+                locale={locale}
+                t={t}
+                projectName={projectName}
+                forkSupported={forkSupported}
+                forking={forkingNodeId === selectedNode.node_id}
+                forkError={forkError}
+                onForkNode={onForkNode}
+              />
             ) : (
               <TaskOverview snapshot={snapshot} t={t} />
             )}
@@ -665,7 +729,16 @@ function DreamEvolutionBody({
         </View>
         <View style={styles.detailCardNarrow}>
           {selectedNode ? (
-            <NodeDetail node={selectedNode} locale={locale} t={t} />
+            <NodeDetail
+              node={selectedNode}
+              locale={locale}
+              t={t}
+              projectName={projectName}
+              forkSupported={forkSupported}
+              forking={forkingNodeId === selectedNode.node_id}
+              forkError={forkError}
+              onForkNode={onForkNode}
+            />
           ) : (
             <TaskOverview snapshot={snapshot} t={t} />
           )}
@@ -677,12 +750,17 @@ function DreamEvolutionBody({
 
 function DreamEvolutionPanel() {
   const { t, i18n } = useTranslation();
-  const { serverId, workspaceId, target } = usePaneContext();
+  const { serverId, workspaceId, target, openAgentTab } = usePaneContext();
   const client = useHostRuntimeClient(serverId);
   const supported = useHostFeature(serverId, "dreamEvolution");
+  const forkSupported = useHostFeature(serverId, "dreamEvolutionFork");
+  const workspace = useWorkspace(serverId, workspaceId);
+  const projectName = workspace?.projectDisplayName.trim() || "Paseo";
   const [page, setPage] = useState(0);
   const [includeHeartbeats, setIncludeHeartbeats] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [forkingNodeId, setForkingNodeId] = useState<string | null>(null);
+  const [forkError, setForkError] = useState<string | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const wide = containerWidth >= 840;
   const compactToolbar = containerWidth > 0 && containerWidth < 520;
@@ -741,7 +819,36 @@ function DreamEvolutionPanel() {
     const nextWidth = event.nativeEvent.layout.width;
     if (nextWidth > 0) setContainerWidth(nextWidth);
   }, []);
-  const handleSelectNode = useCallback((nodeId: string) => setSelectedNodeId(nodeId), []);
+  const handleSelectNode = useCallback((nodeId: string) => {
+    setForkError(null);
+    setSelectedNodeId(nodeId);
+  }, []);
+  const handleForkNode = useCallback(
+    async (nodeId: string) => {
+      if (!client) {
+        setForkError(t("dreamEvolution.hostOffline"));
+        return;
+      }
+      setForkError(null);
+      setForkingNodeId(nodeId);
+      try {
+        const result = await client.forkDreamEvolution({
+          workspaceId,
+          agentId: target.agentId,
+          nodeId,
+        });
+        if (result.error) throw new Error(result.error);
+        if (!result.fork) throw new Error(t("dreamEvolution.forkFailed"));
+        openAgentTab?.(result.fork.new_agent_id);
+        await query.refetch();
+      } catch (error) {
+        setForkError(toErrorMessage(error) || t("dreamEvolution.forkFailed"));
+      } finally {
+        setForkingNodeId(null);
+      }
+    },
+    [client, openAgentTab, query, t, target.agentId, workspaceId],
+  );
   const handleLatest = useCallback(() => setPage(0), []);
   const handleNewer = useCallback(() => setPage((current) => Math.max(0, current - 1)), []);
   const handleOlder = useCallback(
@@ -878,7 +985,12 @@ function DreamEvolutionPanel() {
         narrowInitialScale={resolveNarrowInitialScale(containerWidth)}
         selectedNode={selectedNode}
         locale={i18n.language}
+        projectName={projectName}
+        forkSupported={forkSupported}
+        forkingNodeId={forkingNodeId}
+        forkError={forkError}
         onSelectNode={handleSelectNode}
+        onForkNode={handleForkNode}
         onRefresh={handleRefresh}
       />
     </View>
@@ -1190,6 +1302,27 @@ const styles = StyleSheet.create((theme) => ({
   eventTime: {
     color: theme.colors.foregroundExtraMuted,
     fontSize: 10,
+  },
+  forkSection: {
+    gap: theme.spacing[2],
+    paddingTop: theme.spacing[3],
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+  },
+  forkHint: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 19,
+  },
+  forkUnavailable: {
+    color: theme.colors.statusWarning,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 19,
+  },
+  forkError: {
+    color: theme.colors.statusDanger,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 19,
   },
   centeredState: {
     flex: 1,

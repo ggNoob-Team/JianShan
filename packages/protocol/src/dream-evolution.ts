@@ -90,6 +90,18 @@ export const DreamEvolutionSnapshotSchema = z.object({
 });
 export type DreamEvolutionSnapshot = z.infer<typeof DreamEvolutionSnapshotSchema>;
 
+export const DreamEvolutionForkSchema = z.object({
+  source_node_id: z.string(),
+  branch_id: z.string(),
+  old_agent_id: z.string(),
+  new_agent_id: z.string(),
+  status: z.string(),
+  workspace_id: z.string().optional(),
+  server_id: z.string().optional(),
+  deep_link: z.string().optional(),
+});
+export type DreamEvolutionFork = z.infer<typeof DreamEvolutionForkSchema>;
+
 export const DreamEvolutionGetRequestSchema = z
   .object({
     type: z.literal("dream.evolution.get.request"),
@@ -112,3 +124,24 @@ export const DreamEvolutionGetResponseSchema = z.object({
   }),
 });
 export type DreamEvolutionGetResponse = z.infer<typeof DreamEvolutionGetResponseSchema>;
+
+export const DreamEvolutionForkRequestSchema = z
+  .object({
+    type: z.literal("dream.evolution.fork.request"),
+    requestId: z.string(),
+    workspaceId: z.string(),
+    agentId: z.string(),
+    nodeId: z.string(),
+  })
+  .strict();
+export type DreamEvolutionForkRequest = z.infer<typeof DreamEvolutionForkRequestSchema>;
+
+export const DreamEvolutionForkResponseSchema = z.object({
+  type: z.literal("dream.evolution.fork.response"),
+  payload: z.object({
+    requestId: z.string(),
+    fork: DreamEvolutionForkSchema.nullable(),
+    error: z.string().nullable(),
+  }),
+});
+export type DreamEvolutionForkResponse = z.infer<typeof DreamEvolutionForkResponseSchema>;

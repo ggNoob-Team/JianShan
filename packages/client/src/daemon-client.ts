@@ -192,7 +192,10 @@ import {
   type DaemonTransportFactory,
   type WebSocketFactory,
 } from "./daemon-client-transport.js";
-import type { DreamEvolutionSnapshot } from "@getpaseo/protocol/dream-evolution";
+import type {
+  DreamEvolutionFork,
+  DreamEvolutionSnapshot,
+} from "@getpaseo/protocol/dream-evolution";
 import { DaemonClientRuntimeMetrics } from "./daemon-client-runtime-metrics.js";
 import {
   normalizeListProviderModelsPayload,
@@ -6585,6 +6588,27 @@ export class DaemonClient {
         },
       });
     return { snapshot: payload.snapshot, error: payload.error };
+  }
+
+  async forkDreamEvolution(options: {
+    workspaceId: string;
+    agentId: string;
+    nodeId: string;
+    requestId?: string;
+  }): Promise<{ fork: DreamEvolutionFork | null; error: string | null }> {
+    const requestId = this.createRequestId(options.requestId);
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"dream.evolution.fork.response">({
+        requestId,
+        message: {
+          type: "dream.evolution.fork.request",
+          requestId,
+          workspaceId: options.workspaceId,
+          agentId: options.agentId,
+          nodeId: options.nodeId,
+        },
+      });
+    return { fork: payload.fork, error: payload.error };
   }
 
   async openArchifyWorkspace(

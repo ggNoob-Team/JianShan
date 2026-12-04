@@ -110,6 +110,12 @@ export const es: TranslationResources = {
     events: "Eventos de la ronda",
     noEvents: "No hay eventos registrados.",
     selectNodeHint: "Selecciona un nodo para ver el juicio, la evidencia y la siguiente acción.",
+    forkInWorkspace: "Bifurcar en {{project}}",
+    forkHint:
+      "Crea una nueva rama de conversación desde el último mensaje assistant de esta ronda.",
+    forkUnavailable: "Este nodo aún no se puede bifurcar: {{error}}",
+    forkNoAnchor: "No hay un anclaje de mensaje disponible.",
+    forkFailed: "No se pudo crear la rama de conversación.",
     goal: "Objetivo",
     emptyTitle: "Aún no hay nodos de evolución",
     emptyDescription: "Esta tarea Dream aún no tiene registros de evolución habilitados.",

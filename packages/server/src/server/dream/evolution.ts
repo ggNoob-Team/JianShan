@@ -1,7 +1,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import {
+  DreamEvolutionForkSchema,
   DreamEvolutionSnapshotSchema,
+  type DreamEvolutionFork,
   type DreamEvolutionSnapshot,
 } from "@getpaseo/protocol/dream-evolution";
 
@@ -27,6 +29,7 @@ export type DreamEvolutionFallback = (
 
 export interface DreamEvolutionReader {
   get(query: DreamEvolutionQuery): Promise<DreamEvolutionSnapshot>;
+  fork(query: DreamEvolutionQuery, nodeId: string): Promise<DreamEvolutionFork>;
 }
 
 interface DreamTaskIdentity {
@@ -144,6 +147,26 @@ export class DreamEvolutionService implements DreamEvolutionReader {
           { cause: fallbackError },
         );
       }
+    } finally {
+      await connection?.close().catch(() => undefined);
+    }
+  }
+
+  async fork(query: DreamEvolutionQuery, nodeId: string): Promise<DreamEvolutionFork> {
+    let connection: DreamEvolutionMcpConnection | null = null;
+    let taskId = parseDreamTaskIdFromWorkspaceName(query.workspaceName);
+    try {
+      connection = await this.connect();
+      taskId ??= await this.findTaskIdForAgent(connection, query);
+      const result = await connection.callTool("dream_fork", {
+        task_id: taskId,
+        node_id: nodeId,
+      });
+      const payload = readToolJson(result);
+      if (!payload || typeof payload !== "object" || !("fork" in payload)) {
+        throw new Error("myAgents MCP dream_fork 结果缺少 fork");
+      }
+      return DreamEvolutionForkSchema.parse(payload.fork);
     } finally {
       await connection?.close().catch(() => undefined);
     }

@@ -111,6 +111,12 @@ export const fr: TranslationResources = {
     noEvents: "Aucun événement enregistré.",
     selectNodeHint:
       "Sélectionnez un nœud pour voir le jugement, les preuves et la prochaine action.",
+    forkInWorkspace: "Bifurquer dans {{project}}",
+    forkHint:
+      "Crée une nouvelle branche de conversation depuis le dernier message assistant de ce tour.",
+    forkUnavailable: "Ce nœud ne peut pas encore être bifurqué : {{error}}",
+    forkNoAnchor: "Aucun ancrage de message disponible.",
+    forkFailed: "Impossible de créer la branche de conversation.",
     goal: "Objectif",
     emptyTitle: "Aucun nœud d’évolution",
     emptyDescription: "Cette tâche Dream n’a pas encore de suivi d’évolution activé.",

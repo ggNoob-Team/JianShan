@@ -110,6 +110,12 @@ export const ptBR: TranslationResources = {
     events: "Eventos da rodada",
     noEvents: "Nenhum evento registrado.",
     selectNodeHint: "Selecione um nó para ver o julgamento, as evidências e a próxima ação.",
+    forkInWorkspace: "Bifurcar em {{project}}",
+    forkHint:
+      "Cria uma nova ramificação de conversa a partir da última mensagem assistant desta rodada.",
+    forkUnavailable: "Este nó ainda não pode ser bifurcado: {{error}}",
+    forkNoAnchor: "Não há uma âncora de mensagem disponível.",
+    forkFailed: "Não foi possível criar a ramificação da conversa.",
     goal: "Objetivo",
     emptyTitle: "Ainda não há nós de evolução",
     emptyDescription: "Esta tarefa Dream ainda não tem registros de evolução habilitados.",

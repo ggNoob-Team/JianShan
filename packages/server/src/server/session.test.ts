@@ -350,6 +350,7 @@ interface SessionForTestOptions {
   pluginRuntime?: SessionOptions["pluginRuntime"];
   orchestrationSkills?: SessionOptions["orchestrationSkills"];
   workspaceLabelService?: WorkspaceLabelService;
+  dreamEvolution?: SessionOptions["dreamEvolution"];
 }
 
 function createSessionForTest(options: SessionForTestOptions = {}): Session {
@@ -433,6 +434,7 @@ function createSessionForTest(options: SessionForTestOptions = {}): Session {
       list: vi.fn().mockResolvedValue([]),
     },
     workspaceLabelService: options.workspaceLabelService,
+    dreamEvolution: options.dreamEvolution,
     scheduleService: asScheduleService(),
     checkoutDiffManager: asCheckoutDiffManager(checkoutDiffManager),
     github: asGitHubService(github),
@@ -477,6 +479,57 @@ test("the current actor carries the session origin server id", () => {
     clientId: "cid-windows",
     clientName: "Windows workstation",
     originServerId: "srv_windows",
+  });
+});
+
+test("routes dream evolution fork requests to the MCP reader", async () => {
+  const messages: SessionOutboundMessage[] = [];
+  const fork = {
+    source_node_id: "node-1",
+    branch_id: "branch-2",
+    old_agent_id: "agent-old",
+    new_agent_id: "agent-new",
+    status: "ready",
+    workspace_id: "wks_1",
+    server_id: "srv_1",
+    deep_link: "paseo://h/srv_1/agent/agent-new",
+  };
+  const dreamEvolution = {
+    get: vi.fn(),
+    fork: vi.fn(async () => fork),
+  };
+  const session = createSessionForTest({
+    messages,
+    dreamEvolution,
+    workspaceRegistry: {
+      get: vi.fn(async () => ({
+        branch: "dream/dream-20261201000000-abcdef12",
+        displayName: "dream/dream-20261201000000-abcdef12",
+      })),
+    },
+  });
+
+  await session.handleMessage({
+    type: "dream.evolution.fork.request",
+    requestId: "fork-request-1",
+    workspaceId: "wks_1",
+    agentId: "agent-1",
+    nodeId: "node-1",
+  });
+
+  expect(dreamEvolution.fork).toHaveBeenCalledWith(
+    {
+      workspaceName: "dream/dream-20261201000000-abcdef12",
+      agentId: "agent-1",
+      page: 0,
+      pageSize: 50,
+      includeHeartbeats: false,
+    },
+    "node-1",
+  );
+  expect(messages).toContainEqual({
+    type: "dream.evolution.fork.response",
+    payload: { requestId: "fork-request-1", fork, error: null },
   });
 });
 

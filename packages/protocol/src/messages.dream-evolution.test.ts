@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  DreamEvolutionForkRequestSchema,
+  DreamEvolutionForkResponseSchema,
   DreamEvolutionGetRequestSchema,
   DreamEvolutionGetResponseSchema,
 } from "./dream-evolution.js";
@@ -122,5 +124,43 @@ describe("dream evolution protocol", () => {
       payload: { requestId: "request-1", snapshot, error: null },
     });
     expect(parsed.payload.snapshot?.nodes[0]?.decision).toBe("continue");
+  });
+
+  it("accepts node fork requests and responses in the session unions", () => {
+    expect(
+      DreamEvolutionForkRequestSchema.parse({
+        type: "dream.evolution.fork.request",
+        requestId: "request-2",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        nodeId: "node-1",
+      }),
+    ).toMatchObject({ nodeId: "node-1" });
+    expect(
+      SessionInboundMessageSchema.parse({
+        type: "dream.evolution.fork.request",
+        requestId: "request-2",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        nodeId: "node-1",
+      }).type,
+    ).toBe("dream.evolution.fork.request");
+
+    const response = DreamEvolutionForkResponseSchema.parse({
+      type: "dream.evolution.fork.response",
+      payload: {
+        requestId: "request-2",
+        fork: {
+          source_node_id: "node-1",
+          branch_id: "branch-2",
+          old_agent_id: "agent-old",
+          new_agent_id: "agent-new",
+          status: "ready",
+        },
+        error: null,
+      },
+    });
+    expect(response.payload.fork?.new_agent_id).toBe("agent-new");
+    expect(SessionOutboundMessageSchema.parse(response).type).toBe("dream.evolution.fork.response");
   });
 });

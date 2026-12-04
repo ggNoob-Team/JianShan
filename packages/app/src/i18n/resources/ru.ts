@@ -111,6 +111,11 @@ export const ru: TranslationResources = {
     noEvents: "События не записаны.",
     selectNodeHint:
       "Выберите узел, чтобы увидеть оценку Judge, доказательства и следующее действие.",
+    forkInWorkspace: "Ветвить в {{project}}",
+    forkHint: "Создаёт новую ветку разговора от последнего сообщения assistant в этом раунде.",
+    forkUnavailable: "Этот узел пока нельзя разветвить: {{error}}",
+    forkNoAnchor: "Нет доступной привязки к сообщению.",
+    forkFailed: "Не удалось создать ветку разговора.",
     goal: "Цель",
     emptyTitle: "Узлов эволюции пока нет",
     emptyDescription: "У этой задачи Dream пока нет включённых записей эволюции.",

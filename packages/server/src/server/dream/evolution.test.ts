@@ -64,6 +64,44 @@ describe("buildDreamEvolutionHttpUrl", () => {
 });
 
 describe("DreamEvolutionService", () => {
+  it("forks a node through the myAgents MCP dream_fork tool", async () => {
+    const fork = {
+      task: snapshot.task,
+      fork: {
+        source_node_id: "node-1",
+        branch_id: "DREAM-20261201000000-abcdef12:branch-2",
+        old_agent_id: "agent-run",
+        new_agent_id: "agent-fork",
+        status: "ready",
+        workspace_id: "workspace-1",
+        server_id: "server-1",
+        deep_link: "paseo://h/server-1/agent/agent-fork",
+      },
+    };
+    const callTool = vi.fn(async () => textResult(fork));
+    const close = vi.fn(async () => undefined);
+    const service = new DreamEvolutionService(async () => ({ callTool, close }));
+
+    await expect(
+      service.fork(
+        {
+          workspaceName: "dream/dream-20261201000000-abcdef12",
+          agentId: "agent-run",
+          page: 0,
+          pageSize: 50,
+          includeHeartbeats: false,
+        },
+        "node-1",
+      ),
+    ).resolves.toEqual(fork.fork);
+
+    expect(callTool).toHaveBeenCalledWith("dream_fork", {
+      task_id: "DREAM-20261201000000-abcdef12",
+      node_id: "node-1",
+    });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it("uses the workspace task id directly without listing tasks", async () => {
     const callTool = vi.fn(async () => textResult(snapshot));
     const close = vi.fn(async () => undefined);
