@@ -15,6 +15,10 @@
 | 节点详情               | 点击图中节点后详情显示对应轮次、Judge 判断、目标差距、证据和事件。                 | 浏览器验收                                                             |
 | 节点分叉               | 选择可分叉节点后可创建该节点的新对话分支，并打开新 Agent tab。                     | `evolution.test.ts`、`messages.dream-evolution.test.ts`、myAgents 测试 |
 | 分叉失败反馈           | 缺少锚点、任务终态或 MCP 失败时，按钮不重复提交，详情内显示错误。                  | 面板交互验收、`dream_tools` 测试                                       |
+| 方向分支数据           | 使用 `dream_direction_evolution`，方向节点包含可展开的 `progress_nodes`。          | `evolution.test.ts`、`messages.dream-evolution.test.ts`                |
+| 方向图布局             | 根方向在底部，后续方向向上排列；首屏折叠并按视口适配全部方向节点。                 | `direction-model.test.ts`、浏览器验收                                  |
+| 方向节点展开           | 展开方向后将具体轮次横向展开，轮次不提供 fork 入口。                               | `direction-model.test.ts`、面板交互验收                                |
+| 方向级 fork            | fork 入口只出现在方向详情，使用方向内最新可用的轮次锚点。                          | `evolution.test.ts`、真实 myAgents MCP 验证                            |
 | 大任务浏览             | 分页访问全部节点；heartbeat 开关重新分页。                                         | 浏览器验收                                                             |
 | 缩放与复位             | Ctrl/捏合缩放和复位可用；选中节点不触发缩放。                                      | 浏览器验收、`zoomable-viewport` 回归                                   |
 | 响应式                 | 1440、1024、390 视口均无页面横向溢出，窄屏切换为上下布局并精简分页控件。           | 浏览器验收                                                             |
@@ -28,6 +32,8 @@
 - `npx vitest run packages/app/src/dream-evolution/model.test.ts --bail=1` 初始失败：`Cannot find module './model'`。
 - 节点分叉先新增 `DreamEvolutionService.fork` 测试，初始失败：`service.fork is not a function`。
 - myAgents `dream_fork` 省略 `new_agent_id` 的测试初始失败：Schema 仍要求 `new_agent_id`，实现后通过。
+- 方向分支数据先新增 `DreamEvolutionService.getDirection` 测试，初始失败：`service.getDirection is not a function`；实现后通过。
+- 方向图先新增底部根节点和展开进度测试，布局模型未实现时失败；实现后通过。
 - 修复“未知工具动作: dream_evolution”时先新增回退测试，`buildDreamEvolutionHttpUrl is not a function` 和 MCP stale fallback 测试失败；实现后通过。
 - 浏览器迭代中先发现 SVG 节点在超大横向画布中缩得不可读，随后改为分行网格并设置可读初始缩放；又发现 pointer capture 吞掉节点点击，改为移动后再 capture，并用图形上方的透明 Pressable 命中层保证点击、键盘焦点与移动端触摸都可选中节点。
 
@@ -35,6 +41,7 @@
 
 - `npx vitest run packages/server/src/server/dream/evolution.test.ts --bail=1` -> 10 passed。
 - 节点分叉相关定向测试：`evolution.test.ts` -> 11 passed；protocol -> 6 passed；i18n resources -> 40 passed；myAgents dream tools/fork -> 38 passed。
+- 方向分支定向测试：`evolution.test.ts` -> 12 passed；protocol -> 7 passed；`direction-model.test.ts` + i18n -> 42 passed；session direction/fork -> 2 passed。
 - `npx vitest run <8 个进化图相关测试文件> --bail=1` -> 109 passed。
 - 使用构建后的 `packages/server/dist/server/server/dream/evolution.js` 直接调用真实 `myagents-mcp`：MCP state 不包含目标任务时自动回退 HTTP，成功返回 `DREAM-20261126082740-c11948e4` 和 157 个节点。
 - `npx vitest run packages/server/src/server/websocket-server.relay-reconnect.test.ts -t "advertises current features" --bail=1` -> 1 passed。
@@ -51,6 +58,7 @@
 - 强制所有决策 tone 为 `muted`：`model.test.ts` 失败；恢复后通过。
 - 删除 MCP 失败后的 HTTP fallback：`evolution.test.ts` 失败；恢复后通过。
 - 删除 `DreamEvolutionService.fork` 的 MCP 调用参数：新增 fork 测试失败；恢复后通过。
+- 将方向图根节点移到顶部：`direction-model.test.ts` 的底部根节点断言失败；恢复后通过。
 
 ## 浏览器验收
 

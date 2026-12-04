@@ -90,6 +90,140 @@ export const DreamEvolutionSnapshotSchema = z.object({
 });
 export type DreamEvolutionSnapshot = z.infer<typeof DreamEvolutionSnapshotSchema>;
 
+export const DreamDirectionTaskSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  goal: z.string(),
+  direction: z.string(),
+  status: z.string(),
+  current_round: z.number().int().nonnegative(),
+  updated_at: z.string().optional(),
+});
+export type DreamDirectionTask = z.infer<typeof DreamDirectionTaskSchema>;
+
+export const DreamDirectionActivitySchema = z.object({
+  record_id: z.string(),
+  round_id: z.string(),
+  round: z.number().int().nonnegative(),
+  phase: z.string(),
+  source: z.string(),
+  summary: z.string(),
+  direction: z.string(),
+  goal_gap: z.string(),
+  progress: z.string(),
+  decision: z.string(),
+  evidence: z.array(z.string()),
+  next_action: z.string(),
+  blocked_reason: z.string(),
+  run_id: z.string(),
+  occurred_at: z.string(),
+});
+export type DreamDirectionActivity = z.infer<typeof DreamDirectionActivitySchema>;
+
+export const DreamDirectionNodeSchema = z.object({
+  node_id: z.string(),
+  parent_node_id: z.string(),
+  branch_id: z.string(),
+  semantic_type: z.string(),
+  type_label: z.string(),
+  title: z.string(),
+  statement: z.string(),
+  rationale: z.string(),
+  status: z.string(),
+  confidence: z.number(),
+  session_refs: z.array(z.string()),
+  source_record_ids: z.array(z.string()),
+  evidence: z.array(z.string()),
+  next_action: z.string(),
+  source: z.string(),
+  node_unit: z.string(),
+  direction: z.string(),
+  direction_source: z.string(),
+  first_round: z.number().int().nonnegative().nullable(),
+  last_round: z.number().int().nonnegative().nullable(),
+  round_count: z.number().int().nonnegative(),
+  run_count: z.number().int().nonnegative(),
+  evidence_count: z.number().int().nonnegative(),
+  last_decision: z.string(),
+  progress_nodes: z.array(DreamDirectionActivitySchema),
+  events: z.array(DreamDirectionActivitySchema),
+  revision: z.number().int().nonnegative(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  is_context: z.boolean().optional(),
+  forkable: z.boolean().optional(),
+  fork_node_id: z.string().optional(),
+  fork_error: z.string().optional(),
+});
+export type DreamDirectionNode = z.infer<typeof DreamDirectionNodeSchema>;
+
+export const DreamDirectionEdgeSchema = z.object({
+  from_node_id: z.string(),
+  to_node_id: z.string(),
+  relation: z.string(),
+});
+export type DreamDirectionEdge = z.infer<typeof DreamDirectionEdgeSchema>;
+
+export const DreamDirectionSummarySchema = z.object({
+  node_count: z.number().int().nonnegative(),
+  curated_count: z.number().int().nonnegative(),
+  inferred_count: z.number().int().nonnegative(),
+  by_type: z.record(z.string(), z.number().int().nonnegative()),
+  by_status: z.record(z.string(), z.number().int().nonnegative()),
+});
+export type DreamDirectionSummary = z.infer<typeof DreamDirectionSummarySchema>;
+
+export const DreamDirectionCuratorSchema = z.object({
+  agent_id: z.string(),
+  last_error: z.string(),
+  last_curated_at: z.string().nullable(),
+  direction_mode_started_at: z.string().nullable(),
+});
+export type DreamDirectionCurator = z.infer<typeof DreamDirectionCuratorSchema>;
+
+export const DreamDirectionSnapshotSchema = z.object({
+  mode: z.string(),
+  granularity: z.string(),
+  task: DreamDirectionTaskSchema,
+  nodes: z.array(DreamDirectionNodeSchema),
+  context_nodes: z.array(DreamDirectionNodeSchema),
+  edges: z.array(DreamDirectionEdgeSchema),
+  pagination: DreamEvolutionPaginationSchema,
+  summary: DreamDirectionSummarySchema,
+  curator: DreamDirectionCuratorSchema,
+  history_policy: z.string().optional(),
+  history_note: z.string().optional(),
+  generated_at: z.string(),
+});
+export type DreamDirectionSnapshot = z.infer<typeof DreamDirectionSnapshotSchema>;
+
+export const DreamDirectionEvolutionGetRequestSchema = z
+  .object({
+    type: z.literal("dream.direction.evolution.get.request"),
+    requestId: z.string(),
+    workspaceId: z.string(),
+    agentId: z.string(),
+    includeInferred: z.boolean().optional(),
+    page: z.number().int().nonnegative().optional(),
+    pageSize: z.number().int().min(1).max(200).optional(),
+  })
+  .strict();
+export type DreamDirectionEvolutionGetRequest = z.infer<
+  typeof DreamDirectionEvolutionGetRequestSchema
+>;
+
+export const DreamDirectionEvolutionGetResponseSchema = z.object({
+  type: z.literal("dream.direction.evolution.get.response"),
+  payload: z.object({
+    requestId: z.string(),
+    snapshot: DreamDirectionSnapshotSchema.nullable(),
+    error: z.string().nullable(),
+  }),
+});
+export type DreamDirectionEvolutionGetResponse = z.infer<
+  typeof DreamDirectionEvolutionGetResponseSchema
+>;
+
 export const DreamEvolutionForkSchema = z.object({
   source_node_id: z.string(),
   branch_id: z.string(),

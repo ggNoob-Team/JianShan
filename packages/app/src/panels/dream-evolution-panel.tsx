@@ -31,6 +31,7 @@ import {
   type DreamEvolutionTone,
 } from "@/dream-evolution/model";
 import { usePaneContext } from "@/panels/pane-context";
+import { DreamDirectionEvolutionPanel } from "@/panels/dream-direction-evolution-panel";
 import { definePanel, type PanelPresentation } from "@/panels/panel-registry";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
@@ -748,7 +749,7 @@ function DreamEvolutionBody({
   );
 }
 
-function DreamEvolutionPanel() {
+function LegacyDreamEvolutionPanel() {
   const { t, i18n } = useTranslation();
   const { serverId, workspaceId, target, openAgentTab } = usePaneContext();
   const client = useHostRuntimeClient(serverId);
@@ -995,6 +996,12 @@ function DreamEvolutionPanel() {
       />
     </View>
   );
+}
+
+function DreamEvolutionPanel() {
+  const { serverId } = usePaneContext();
+  const directionSupported = useHostFeature(serverId, "dreamEvolutionDirection");
+  return directionSupported ? <DreamDirectionEvolutionPanel /> : <LegacyDreamEvolutionPanel />;
 }
 
 export const dreamEvolutionPanelRegistration = definePanel("dream_evolution", {

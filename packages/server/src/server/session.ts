@@ -3368,6 +3368,9 @@ export class Session {
     if (msg.type === "dream.evolution.fork.request") {
       return this.handleDreamEvolutionForkRequest(msg);
     }
+    if (msg.type === "dream.direction.evolution.get.request") {
+      return this.handleDreamDirectionEvolutionGetRequest(msg);
+    }
     return undefined;
   }
 
@@ -3426,6 +3429,35 @@ export class Session {
         payload: {
           requestId: msg.requestId,
           fork: null,
+          error: getErrorMessage(error),
+        },
+      });
+    }
+  }
+
+  private async handleDreamDirectionEvolutionGetRequest(
+    msg: Extract<SessionInboundMessage, { type: "dream.direction.evolution.get.request" }>,
+  ): Promise<void> {
+    const workspace = await this.workspaceRegistry.get(msg.workspaceId).catch(() => null);
+    const workspaceName = workspace?.branch ?? workspace?.displayName ?? null;
+    try {
+      const snapshot = await this.dreamEvolution.getDirection({
+        workspaceName,
+        agentId: msg.agentId,
+        page: msg.page ?? 0,
+        pageSize: msg.pageSize ?? 50,
+        includeInferred: msg.includeInferred !== false,
+      });
+      this.emit({
+        type: "dream.direction.evolution.get.response",
+        payload: { requestId: msg.requestId, snapshot, error: null },
+      });
+    } catch (error) {
+      this.emit({
+        type: "dream.direction.evolution.get.response",
+        payload: {
+          requestId: msg.requestId,
+          snapshot: null,
           error: getErrorMessage(error),
         },
       });

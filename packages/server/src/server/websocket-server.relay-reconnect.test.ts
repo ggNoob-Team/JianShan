@@ -1204,6 +1204,7 @@ describe("relay external socket reconnect behavior", () => {
     expect(serverInfo.features?.archifyAgentTrace).toBe(true);
     expect(serverInfo.features?.dreamEvolution).toBe(true);
     expect(serverInfo.features?.dreamEvolutionFork).toBe(true);
+    expect(serverInfo.features?.dreamEvolutionDirection).toBe(true);
     expect(serverInfo.features?.hopliteProvider).toBe(false);
     expect(serverInfo.features?.pluginLogs).toBe(true);
     expect(serverInfo.features?.workspaceMarkUnread).toBe(true);

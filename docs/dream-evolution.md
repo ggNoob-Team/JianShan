@@ -1,8 +1,8 @@
 # Dream evolution
 
-The Dream evolution tab is a graph view of one myAgents Dream task and exposes a node fork action.
-Open it from the context menu of an agent tab in a `dream/` workspace. The tab stays bound to that
-agent conversation.
+The Dream evolution tab is a direction-branch graph of one myAgents Dream task and exposes a
+direction-level fork action. Open it from the context menu of an agent tab in a `dream/` workspace.
+The tab stays bound to that agent conversation.
 
 ## Data path
 
@@ -21,13 +21,22 @@ primary source.
 The panel never reads myAgents state files directly. myAgents owns the evolution log and the MCP
 tool owns its projection.
 
+## Direction branches
+
+The preferred MCP projection is `dream_direction_evolution`. Its nodes are direction branches, not
+individual rounds. The graph root sits at the bottom and later directions grow upward. Initially
+every direction is collapsed and the viewport is fitted to all direction nodes. Expanding a
+direction lays its `progress_nodes` out to the right; each progress node represents a concrete round
+and can be selected for its summary, evidence, gap, next action, and timing.
+
 ## Forking a node
 
-The node detail action calls `dream.evolution.fork.request` with the workspace, agent, and selected
-node id. The daemon resolves the task and calls the myAgents MCP `dream_fork` tool with only
-`task_id` and `node_id`. When `new_agent_id` is omitted, myAgents creates a new Paseo conversation
-from the node's last assistant-message anchor, then binds that Agent to the new evolution branch.
-The response includes the new Agent and deep link; the app opens the Agent tab.
+The direction detail action calls `dream.evolution.fork.request` with the workspace, agent, and the
+latest forkable round id behind that direction. The daemon resolves the task and calls the myAgents
+MCP `dream_fork` tool with only `task_id` and `node_id`. When `new_agent_id` is omitted, myAgents
+creates a new Paseo conversation from the direction's latest available assistant-message anchor,
+then binds that Agent to a new evolution branch. The response includes the new Agent and deep link;
+the app opens the Agent tab. Individual progress nodes never expose a fork action.
 
 The action is available only when the daemon advertises `server_info.features.dreamEvolutionFork`.
 Older daemons keep the read-only graph and do not receive the new RPC.
@@ -51,7 +60,9 @@ when the live myAgents web origin is not `https://myagents.zxyz.app`.
 
 ## Feature gate
 
-The daemon advertises `server_info.features.dreamEvolution` and
-`server_info.features.dreamEvolutionFork`. The context-menu entry and persisted tab are hidden when
-the connected daemon does not advertise the graph feature; the node fork action is hidden unless the
-fork feature is advertised. A new app does not send either RPC to an older daemon.
+The daemon advertises `server_info.features.dreamEvolution`,
+`server_info.features.dreamEvolutionDirection`, and `server_info.features.dreamEvolutionFork`. The
+context-menu entry and persisted tab are hidden when the connected daemon does not advertise the
+graph feature; the direction projection is hidden unless its feature is advertised. The direction
+fork action is hidden unless the fork feature is advertised. A new app does not send these RPCs to
+an older daemon.

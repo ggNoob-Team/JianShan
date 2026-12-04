@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  DreamDirectionEvolutionGetRequestSchema,
+  DreamDirectionEvolutionGetResponseSchema,
   DreamEvolutionForkRequestSchema,
   DreamEvolutionForkResponseSchema,
   DreamEvolutionGetRequestSchema,
@@ -162,5 +164,111 @@ describe("dream evolution protocol", () => {
     });
     expect(response.payload.fork?.new_agent_id).toBe("agent-new");
     expect(SessionOutboundMessageSchema.parse(response).type).toBe("dream.evolution.fork.response");
+  });
+
+  it("accepts direction branch snapshots and their progress nodes", () => {
+    const directionSnapshot = {
+      mode: "semantic",
+      granularity: "direction_branch",
+      task: snapshot.task,
+      nodes: [
+        {
+          node_id: "direction-1",
+          parent_node_id: "",
+          branch_id: "branch-1",
+          semantic_type: "goal",
+          type_label: "Goal",
+          title: "Direction 1",
+          statement: "The current direction",
+          rationale: "The original goal",
+          status: "challenged",
+          confidence: 0.85,
+          session_refs: ["run-1"],
+          source_record_ids: ["record-1"],
+          evidence: ["evidence"],
+          next_action: "Continue",
+          source: "inferred",
+          node_unit: "direction_branch",
+          direction: "The current direction",
+          direction_source: "system",
+          first_round: 1,
+          last_round: 2,
+          round_count: 2,
+          run_count: 1,
+          evidence_count: 1,
+          last_decision: "continue",
+          forkable: true,
+          fork_node_id: "round-1",
+          progress_nodes: [
+            {
+              record_id: "record-1",
+              round_id: "round-1",
+              round: 1,
+              phase: "judged",
+              source: "judge",
+              summary: "Round one",
+              direction: "The current direction",
+              goal_gap: "One step",
+              progress: "improved",
+              decision: "continue",
+              evidence: ["evidence"],
+              next_action: "Continue",
+              blocked_reason: "",
+              run_id: "run-1",
+              occurred_at: "2026-12-01T08:00:00.000Z",
+            },
+          ],
+          events: [],
+          revision: 1,
+          created_at: "2026-12-01T08:00:00.000Z",
+          updated_at: "2026-12-01T08:00:01.000Z",
+        },
+      ],
+      context_nodes: [],
+      edges: [],
+      pagination: {
+        page: 0,
+        page_size: 20,
+        total_nodes: 1,
+        total_pages: 1,
+        start: 0,
+        end: 1,
+        has_older: false,
+        has_newer: false,
+      },
+      summary: {
+        node_count: 1,
+        curated_count: 0,
+        inferred_count: 1,
+        by_type: { goal: 1 },
+        by_status: { challenged: 1 },
+      },
+      curator: {
+        agent_id: "",
+        last_error: "",
+        last_curated_at: null,
+        direction_mode_started_at: "2026-12-01T08:00:00.000Z",
+      },
+      history_policy: "inferred_backfill",
+      history_note: "Direction branches are inferred from real rounds.",
+      generated_at: "2026-12-01T08:00:02.000Z",
+    };
+    expect(
+      DreamDirectionEvolutionGetResponseSchema.parse({
+        type: "dream.direction.evolution.get.response",
+        payload: { requestId: "request-3", snapshot: directionSnapshot, error: null },
+      }).payload.snapshot?.nodes[0]?.progress_nodes[0]?.record_id,
+    ).toBe("record-1");
+    expect(
+      DreamDirectionEvolutionGetRequestSchema.parse({
+        type: "dream.direction.evolution.get.request",
+        requestId: "request-3",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        includeInferred: false,
+        page: 0,
+        pageSize: 20,
+      }).type,
+    ).toBe("dream.direction.evolution.get.request");
   });
 });

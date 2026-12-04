@@ -102,6 +102,159 @@ describe("DreamEvolutionService", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it("loads direction branches and maps direction-level forkability", async () => {
+    const directionNode = {
+      node_id: "direction-1",
+      parent_node_id: "",
+      branch_id: "branch-1",
+      semantic_type: "goal",
+      type_label: "Goal",
+      title: "Direction 1",
+      statement: "Keep the graph readable.",
+      rationale: "Initial direction",
+      status: "active",
+      confidence: 0.85,
+      session_refs: ["run-1"],
+      source_record_ids: ["record-1"],
+      evidence: ["evidence"],
+      next_action: "Continue",
+      source: "inferred",
+      node_unit: "direction_branch",
+      direction: "Keep the graph readable.",
+      direction_source: "system",
+      first_round: 1,
+      last_round: 1,
+      round_count: 1,
+      run_count: 1,
+      evidence_count: 1,
+      last_decision: "continue",
+      progress_nodes: [
+        {
+          record_id: "record-1",
+          round_id: "round-1",
+          round: 1,
+          phase: "judged",
+          source: "judge",
+          summary: "The round made progress.",
+          direction: "Keep the graph readable.",
+          goal_gap: "One step remains.",
+          progress: "improved",
+          decision: "continue",
+          evidence: ["A test passed."],
+          next_action: "Run the next round.",
+          blocked_reason: "",
+          run_id: "run-1",
+          occurred_at: "2026-12-01T08:00:00.000000+00:00",
+        },
+      ],
+      events: [],
+      revision: 1,
+      created_at: "2026-12-01T08:00:00.000000+00:00",
+      updated_at: "2026-12-01T08:00:00.000000+00:00",
+    };
+    const directionSnapshot = {
+      mode: "semantic",
+      granularity: "direction_branch",
+      task: snapshot.task,
+      nodes: [directionNode],
+      context_nodes: [],
+      edges: [],
+      pagination: {
+        page: 0,
+        page_size: 20,
+        total_nodes: 1,
+        total_pages: 1,
+        start: 0,
+        end: 1,
+        has_older: false,
+        has_newer: false,
+      },
+      summary: {
+        node_count: 1,
+        curated_count: 0,
+        inferred_count: 1,
+        by_type: { goal: 1 },
+        by_status: { active: 1 },
+      },
+      curator: {
+        agent_id: "",
+        last_error: "",
+        last_curated_at: null,
+        direction_mode_started_at: "2026-12-01T08:00:00.000000+00:00",
+      },
+      generated_at: "2026-12-01T08:00:01.000000+00:00",
+    };
+    const oldNode = {
+      node_id: "round-1",
+      parent_node_id: "",
+      branch_id: "branch-1",
+      round: 1,
+      phase: "judged",
+      source: "judge",
+      summary: "The round made progress.",
+      direction: "Keep the graph readable.",
+      goal_gap: "One step remains.",
+      direction_aligned: true,
+      progress: "improved",
+      decision: "continue",
+      evidence: ["A test passed."],
+      next_action: "Run the next round.",
+      blocked_reason: "",
+      from_status: "judging",
+      to_status: "ready",
+      run_id: "run-1",
+      occurred_at: "2026-12-01T08:00:00.000000+00:00",
+      events: [
+        {
+          record_id: "record-1",
+          phase: "judged",
+          source: "judge",
+          summary: "The round made progress.",
+          decision: "continue",
+          evidence: ["A test passed."],
+          next_action: "Run the next round.",
+          blocked_reason: "",
+          occurred_at: "2026-12-01T08:00:00.000000+00:00",
+        },
+      ],
+      forkable: true,
+      fork_anchor_status: "available",
+      fork_error: "",
+    };
+    const oldSnapshot = {
+      ...snapshot,
+      nodes: [oldNode],
+      pagination: { ...snapshot.pagination, total_nodes: 1, total_pages: 1, end: 1 },
+    };
+    const callTool = vi.fn(async (name: string) =>
+      textResult(name === "dream_direction_evolution" ? directionSnapshot : oldSnapshot),
+    );
+    const service = new DreamEvolutionService(async () => ({
+      callTool,
+      close: async () => undefined,
+    }));
+
+    const result = await service.getDirection({
+      workspaceName: "dream/dream-20261201000000-abcdef12",
+      agentId: "agent-run",
+      page: 0,
+      pageSize: 20,
+      includeInferred: true,
+    });
+
+    expect(callTool).toHaveBeenCalledWith("dream_direction_evolution", {
+      task_id: "DREAM-20261201000000-abcdef12",
+      page: 0,
+      page_size: 20,
+      include_inferred: true,
+    });
+    expect(result.nodes[0]).toMatchObject({
+      node_id: "direction-1",
+      forkable: true,
+      fork_node_id: "round-1",
+    });
+  });
+
   it("uses the workspace task id directly without listing tasks", async () => {
     const callTool = vi.fn(async () => textResult(snapshot));
     const close = vi.fn(async () => undefined);

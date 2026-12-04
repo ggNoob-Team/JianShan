@@ -193,6 +193,7 @@ import {
   type WebSocketFactory,
 } from "./daemon-client-transport.js";
 import type {
+  DreamDirectionSnapshot,
   DreamEvolutionFork,
   DreamEvolutionSnapshot,
 } from "@getpaseo/protocol/dream-evolution";
@@ -6583,6 +6584,31 @@ export class DaemonClient {
           workspaceId: options.workspaceId,
           agentId: options.agentId,
           includeHeartbeats: options.includeHeartbeats ?? false,
+          page: options.page ?? 0,
+          pageSize: options.pageSize ?? 50,
+        },
+      });
+    return { snapshot: payload.snapshot, error: payload.error };
+  }
+
+  async getDreamDirectionEvolution(options: {
+    workspaceId: string;
+    agentId: string;
+    includeInferred?: boolean;
+    page?: number;
+    pageSize?: number;
+    requestId?: string;
+  }): Promise<{ snapshot: DreamDirectionSnapshot | null; error: string | null }> {
+    const requestId = this.createRequestId(options.requestId);
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"dream.direction.evolution.get.response">({
+        requestId,
+        message: {
+          type: "dream.direction.evolution.get.request",
+          requestId,
+          workspaceId: options.workspaceId,
+          agentId: options.agentId,
+          includeInferred: options.includeInferred ?? true,
           page: options.page ?? 0,
           pageSize: options.pageSize ?? 50,
         },

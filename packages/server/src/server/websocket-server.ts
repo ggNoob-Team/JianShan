@@ -2090,6 +2090,7 @@ export class VoiceAssistantWebSocketServer {
         archify: true,
         dreamEvolution: true,
         dreamEvolutionFork: true,
+        dreamEvolutionDirection: true,
         // COMPAT(archifyGeneration): added in v0.11.2, remove gate after 2027-10-09.
         archifyGeneration: true,
         // COMPAT(archifyArtifactDelete): added in v0.11.2, remove gate after 2027-10-09.

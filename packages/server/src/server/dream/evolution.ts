@@ -1,8 +1,11 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import {
+  DreamDirectionSnapshotSchema,
   DreamEvolutionForkSchema,
   DreamEvolutionSnapshotSchema,
+  type DreamDirectionNode,
+  type DreamDirectionSnapshot,
   type DreamEvolutionFork,
   type DreamEvolutionSnapshot,
 } from "@getpaseo/protocol/dream-evolution";
@@ -13,6 +16,14 @@ export interface DreamEvolutionQuery {
   page: number;
   pageSize: number;
   includeHeartbeats: boolean;
+}
+
+export interface DreamDirectionQuery {
+  workspaceName: string | null;
+  agentId: string;
+  page: number;
+  pageSize: number;
+  includeInferred: boolean;
 }
 
 export interface DreamEvolutionMcpConnection {
@@ -29,6 +40,7 @@ export type DreamEvolutionFallback = (
 
 export interface DreamEvolutionReader {
   get(query: DreamEvolutionQuery): Promise<DreamEvolutionSnapshot>;
+  getDirection(query: DreamDirectionQuery): Promise<DreamDirectionSnapshot>;
   fork(query: DreamEvolutionQuery, nodeId: string): Promise<DreamEvolutionFork>;
 }
 
@@ -170,6 +182,93 @@ export class DreamEvolutionService implements DreamEvolutionReader {
     } finally {
       await connection?.close().catch(() => undefined);
     }
+  }
+
+  async getDirection(query: DreamDirectionQuery): Promise<DreamDirectionSnapshot> {
+    let connection: DreamEvolutionMcpConnection | null = null;
+    let taskId = parseDreamTaskIdFromWorkspaceName(query.workspaceName);
+    try {
+      connection = await this.connect();
+      taskId ??= await this.findTaskIdForAgent(connection, {
+        ...query,
+        includeHeartbeats: false,
+      });
+      const direction = DreamDirectionSnapshotSchema.parse(
+        readToolJson(
+          await connection.callTool("dream_direction_evolution", {
+            task_id: taskId,
+            page: query.page,
+            page_size: query.pageSize,
+            include_inferred: query.includeInferred,
+          }),
+        ),
+      );
+      const forkMetadata = await this.readForkMetadata(connection, taskId);
+      return this.enrichDirectionForks(direction, forkMetadata);
+    } finally {
+      await connection?.close().catch(() => undefined);
+    }
+  }
+
+  private async readForkMetadata(
+    connection: DreamEvolutionMcpConnection,
+    taskId: string,
+  ): Promise<Map<string, { forkable: boolean; nodeId: string; error: string }>> {
+    const metadata = new Map<string, { forkable: boolean; nodeId: string; error: string }>();
+    let page = 0;
+    try {
+      while (true) {
+        const snapshot = DreamEvolutionSnapshotSchema.parse(
+          readToolJson(
+            await connection.callTool("dream_evolution", {
+              task_id: taskId,
+              include_heartbeats: true,
+              page,
+              page_size: 200,
+            }),
+          ),
+        );
+        for (const node of [...snapshot.context_nodes, ...snapshot.nodes]) {
+          for (const event of node.events) {
+            metadata.set(event.record_id, {
+              forkable: node.forkable === true,
+              nodeId: node.node_id,
+              error: node.fork_error ?? "",
+            });
+          }
+        }
+        if (!snapshot.pagination.has_older) break;
+        page += 1;
+      }
+    } catch {
+      return metadata;
+    }
+    return metadata;
+  }
+
+  private enrichDirectionForks(
+    snapshot: DreamDirectionSnapshot,
+    metadata: Map<string, { forkable: boolean; nodeId: string; error: string }>,
+  ): DreamDirectionSnapshot {
+    const enrich = (node: DreamDirectionNode): DreamDirectionNode => {
+      const candidates = node.source_record_ids
+        .map((recordId) => metadata.get(recordId))
+        .filter((candidate): candidate is { forkable: boolean; nodeId: string; error: string } =>
+          Boolean(candidate),
+        );
+      const fork = candidates.find((candidate) => candidate.forkable);
+      return {
+        ...node,
+        forkable: Boolean(fork),
+        ...(fork ? { fork_node_id: fork.nodeId } : {}),
+        fork_error: fork?.error ?? "",
+      };
+    };
+    return {
+      ...snapshot,
+      nodes: snapshot.nodes.map(enrich),
+      context_nodes: snapshot.context_nodes.map(enrich),
+    };
   }
 
   private async findTaskIdForAgent(

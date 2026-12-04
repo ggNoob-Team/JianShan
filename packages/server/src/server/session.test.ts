@@ -496,6 +496,7 @@ test("routes dream evolution fork requests to the MCP reader", async () => {
   };
   const dreamEvolution = {
     get: vi.fn(),
+    getDirection: vi.fn(),
     fork: vi.fn(async () => fork),
   };
   const session = createSessionForTest({
@@ -530,6 +531,86 @@ test("routes dream evolution fork requests to the MCP reader", async () => {
   expect(messages).toContainEqual({
     type: "dream.evolution.fork.response",
     payload: { requestId: "fork-request-1", fork, error: null },
+  });
+});
+
+test("routes dream direction evolution requests to the MCP reader", async () => {
+  const messages: SessionOutboundMessage[] = [];
+  const snapshot = {
+    mode: "semantic",
+    granularity: "direction_branch",
+    task: {
+      id: "DREAM-20261201000000-abcdef12",
+      title: "Direction task",
+      goal: "Goal",
+      direction: "Direction",
+      status: "ready",
+      current_round: 1,
+    },
+    nodes: [],
+    context_nodes: [],
+    edges: [],
+    pagination: {
+      page: 0,
+      page_size: 200,
+      total_nodes: 0,
+      total_pages: 1,
+      start: 0,
+      end: 0,
+      has_older: false,
+      has_newer: false,
+    },
+    summary: {
+      node_count: 0,
+      curated_count: 0,
+      inferred_count: 0,
+      by_type: {},
+      by_status: {},
+    },
+    curator: {
+      agent_id: "",
+      last_error: "",
+      last_curated_at: null,
+      direction_mode_started_at: null,
+    },
+    generated_at: "2026-12-01T08:00:00.000000+00:00",
+  };
+  const dreamEvolution = {
+    get: vi.fn(),
+    getDirection: vi.fn(async () => snapshot),
+    fork: vi.fn(),
+  };
+  const session = createSessionForTest({
+    messages,
+    dreamEvolution,
+    workspaceRegistry: {
+      get: vi.fn(async () => ({
+        branch: "dream/dream-20261201000000-abcdef12",
+        displayName: "dream/dream-20261201000000-abcdef12",
+      })),
+    },
+  });
+
+  await session.handleMessage({
+    type: "dream.direction.evolution.get.request",
+    requestId: "direction-request-1",
+    workspaceId: "wks_1",
+    agentId: "agent-1",
+    includeInferred: false,
+    page: 0,
+    pageSize: 200,
+  });
+
+  expect(dreamEvolution.getDirection).toHaveBeenCalledWith({
+    workspaceName: "dream/dream-20261201000000-abcdef12",
+    agentId: "agent-1",
+    page: 0,
+    pageSize: 200,
+    includeInferred: false,
+  });
+  expect(messages).toContainEqual({
+    type: "dream.direction.evolution.get.response",
+    payload: { requestId: "direction-request-1", snapshot, error: null },
   });
 });
 
