@@ -27,10 +27,16 @@ The preferred MCP projection is `dream_direction_evolution`. Its nodes are direc
 individual rounds. The graph root sits at the bottom and later directions grow upward. The client
 loads all direction pages before rendering; sibling branches use separate columns. Initially every
 direction is collapsed and the viewport is fitted to all direction nodes. Expanding a direction lays
-its `progress_nodes` out to the right; each progress node represents a concrete round and can be
-selected for its summary, evidence, gap, next action, and timing. The direction node's fork anchor is
-chosen from the latest forkable entry in that direction's `progress_nodes`; `source_record_ids` and
+its `progress_nodes` outward from its sibling position: left-side branches grow left and right-side
+branches grow right. With more than three siblings the columns split into a balanced left/right
+allocation. Each progress node represents a concrete round, uses a 3:2 card, and can be selected for
+its summary, evidence, gap, next action, and timing. The direction node's fork anchor is chosen from
+the latest forkable entry in that direction's `progress_nodes`; `source_record_ids` and
 `fork_origin_progress_id` are provenance data, not fork anchors for the current direction.
+
+On web and HarmonyOS's web shell, arrows and connector lines render in a viewport overlay instead of
+the zoomed node layer. They keep their screen size while the graph zooms, and the direction graph has
+no maximum zoom scale.
 
 ## Forking a node
 

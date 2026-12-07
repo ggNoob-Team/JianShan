@@ -18,6 +18,8 @@
 | 方向分支数据           | 使用 `dream_direction_evolution`，方向节点包含可展开的 `progress_nodes`。               | `evolution.test.ts`、`messages.dream-evolution.test.ts`                |
 | 方向图布局             | 根方向在底部，后续方向向上排列；首屏折叠并按视口适配全部方向节点。                      | `direction-model.test.ts`、浏览器验收                                  |
 | 方向节点展开           | 展开方向后将具体轮次横向展开，轮次不提供 fork 入口。                                    | `direction-model.test.ts`、面板交互验收                                |
+| 左右展开方向           | 左侧兄弟分支的轮次向左展开，右侧兄弟分支的轮次向右展开；超过三个分支时左右平衡分配。    | `direction-model.test.ts`                                              |
+| 轮次卡片比例           | 展开的轮次卡片使用 3:2 长宽比。                                                         | `direction-model.test.ts`                                              |
 | 兄弟分支排序           | active 分支稳定在最右；没有 active 时按创建时间把最新分支放在最右。                     | `direction-model.test.ts`                                              |
 | 展开轮次避让           | 每个展开分支按自身轮次宽度占位；三个方向同时展开时轮次卡片互不重叠。                    | `direction-model.test.ts`                                              |
 | 方向级 fork            | fork 入口只出现在方向详情，先输入新方向，再使用该方向最新可用 progress 锚点。           | `evolution.test.ts`、`messages.dream-evolution.test.ts`、客户端测试    |
@@ -26,7 +28,7 @@
 | fork 能力门禁          | 新 daemon 声明 `dreamEvolutionForkProgress`；旧 daemon 仍走旧请求。                     | feature test、typecheck                                                |
 | 大方向图加载           | 自动拉取方向分页并合并节点/边，首屏仍适配全部已加载方向；同级分支横向展开。             | `direction-model.test.ts`、真实参考任务 MCP 验证                       |
 | 大任务浏览             | 分页访问全部节点；heartbeat 开关重新分页。                                              | 浏览器验收                                                             |
-| 缩放与复位             | Ctrl/捏合缩放和复位可用；选中节点不触发缩放。                                           | 浏览器验收、`zoomable-viewport` 回归                                   |
+| 缩放与边线             | 缩放没有最大上限；箭头和连接线固定屏幕尺寸，不随节点放大。                              | `geometry.test.ts`、`direction-overlay.test.ts`、浏览器验收            |
 | 响应式                 | 1440、1024、390 视口均无页面横向溢出，窄屏切换为上下布局并精简分页控件。                | 浏览器验收                                                             |
 
 ## 红证据
@@ -47,6 +49,7 @@
 - 方向锚点测试先构造 `source_record_ids`/`fork_origin_progress_id` 可 fork、但 `progress_nodes` 不可 fork 的场景，旧实现会错误选中来源记录。
 - 兄弟分支排序先新增 active 分支和最新 fork 的横坐标断言；旧实现按 `first_round` 排序，active branch 初始失败为 `44 > 366` 不成立。
 - 展开避让先新增左侧方向展开后的右侧兄弟断言；旧布局右侧节点 x 为 `366`，小于展开轮次末端 `580`，测试失败。
+- 左右展开先新增 expansionSide 和进度横坐标断言；旧实现没有 expansionSide，初始失败为 `undefined`。
 
 ## 绿证据
 
@@ -66,6 +69,7 @@
 - `npm run lint -- <本改动文件>` -> 0 warnings, 0 errors。
 - 兄弟分支排序：`direction-model.test.ts` 6 passed；`direction-model.test.ts + resources.test.ts` 46 passed。
 - 展开轮次避让：`direction-model.test.ts` 8 passed；三个方向同时展开的 6 个轮次区间无重叠。
+- 左右展开、无限缩放和固定边线：`direction-model.test.ts` 12 passed、`direction-overlay.test.ts` 2 passed、`geometry.test.ts` 与 i18n 合计 49 passed；当前四文件联合 63 passed。
 
 ## 变异敏感性
 
@@ -81,6 +85,9 @@
 - 旧 daemon 分支若补发空 `direction`：`session.test.ts` 的 legacy 请求断言失败；恢复条件展开后通过。
 - 删除兄弟分支的 active 排序：`direction-model.test.ts` 的 active-right 断言失败；恢复后通过。
 - 将展开分支的 progress 占位宽度改为 0：`direction-model.test.ts` 的展开避让断言失败；恢复后通过。
+- 强制所有兄弟分支向右展开：`direction-model.test.ts` 的左右展开断言失败；恢复后通过。
+- 把轮次卡片比例改回旧的 214×88：`direction-model.test.ts` 的 3:2 断言失败；恢复后通过。
+- 让边线投影忽略缩放倍率：`direction-overlay.test.ts` 的固定屏幕边线路径断言失败；恢复后通过。
 
 ## 浏览器验收
 

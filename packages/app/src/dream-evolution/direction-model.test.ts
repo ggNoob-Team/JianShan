@@ -269,6 +269,85 @@ describe("buildDreamDirectionGraph", () => {
       );
     }
   });
+
+  it("expands left-side siblings to the left and right-side siblings to the right", () => {
+    const left = directionNode("left", "root", [activity("left-r2", 2)]);
+    const right = directionNode("right", "root", [activity("right-r3", 3)]);
+    const graph = buildDreamDirectionGraph(
+      {
+        ...snapshot,
+        nodes: [directionNode("root", "", [activity("root-r1", 1)]), left, right],
+        edges: [
+          { from_node_id: "root", to_node_id: "left", relation: "branches_from" },
+          { from_node_id: "root", to_node_id: "right", relation: "branches_from" },
+        ],
+        pagination: { ...snapshot.pagination, total_nodes: 3, end: 3 },
+      },
+      { expandedNodeIds: new Set(["left", "right"]) },
+    );
+    const leftNode = graph.nodes.find((node) => node.id === "left");
+    const rightNode = graph.nodes.find((node) => node.id === "right");
+    const leftProgress = leftNode?.progressNodes[0];
+    const rightProgress = rightNode?.progressNodes[0];
+
+    expect(leftNode?.expansionSide).toBe("left");
+    expect(rightNode?.expansionSide).toBe("right");
+    expect((leftProgress?.x ?? 0) + (leftProgress?.width ?? 0)).toBeLessThan(leftNode?.x ?? 0);
+    expect(rightProgress?.x).toBeGreaterThan((rightNode?.x ?? 0) + (rightNode?.width ?? 0));
+  });
+
+  it("balances expansion sides when more than three siblings are expanded", () => {
+    const siblings = Array.from({ length: 5 }, (_, index) =>
+      directionNode(`fork-${index + 1}`, "root", [activity(`fork-r${index + 2}`, index + 2)]),
+    );
+    const graph = buildDreamDirectionGraph(
+      {
+        ...snapshot,
+        nodes: [directionNode("root", "", [activity("root-r1", 1)]), ...siblings],
+        edges: siblings.map((node) => ({
+          from_node_id: "root",
+          to_node_id: node.node_id,
+          relation: "branches_from",
+        })),
+        pagination: { ...snapshot.pagination, total_nodes: 6, end: 6 },
+      },
+      { expandedNodeIds: new Set(siblings.map((node) => node.node_id)) },
+    );
+    const expandedSiblings = graph.nodes.filter((node) => node.id !== "root");
+
+    expect(expandedSiblings.filter((node) => node.expansionSide === "left")).toHaveLength(2);
+    expect(expandedSiblings.filter((node) => node.expansionSide === "right")).toHaveLength(3);
+  });
+
+  it("renders expanded round cards with a 3:2 aspect ratio", () => {
+    const graph = buildDreamDirectionGraph(snapshot, { expandedNodeIds: new Set(["root"]) });
+    const progress = graph.nodes.find((node) => node.id === "root")?.progressNodes[0];
+
+    expect(progress).toBeDefined();
+    expect((progress?.width ?? 0) / (progress?.height ?? 1)).toBeCloseTo(3 / 2, 5);
+  });
+
+  it("routes progress edges toward the side used by each branch", () => {
+    const left = directionNode("left", "root", [activity("left-r2", 2)]);
+    const right = directionNode("right", "root", [activity("right-r3", 3)]);
+    const graph = buildDreamDirectionGraph(
+      {
+        ...snapshot,
+        nodes: [directionNode("root", "", [activity("root-r1", 1)]), left, right],
+        edges: [
+          { from_node_id: "root", to_node_id: "left", relation: "branches_from" },
+          { from_node_id: "root", to_node_id: "right", relation: "branches_from" },
+        ],
+        pagination: { ...snapshot.pagination, total_nodes: 3, end: 3 },
+      },
+      { expandedNodeIds: new Set(["left", "right"]) },
+    );
+    const leftEdge = graph.edges.find((edge) => edge.id === "left->left-r2");
+    const rightEdge = graph.edges.find((edge) => edge.id === "right->right-r3");
+
+    expect(leftEdge?.points[0]?.x).toBeGreaterThan(leftEdge?.points.at(-1)?.x ?? 0);
+    expect(rightEdge?.points.at(-1)?.x).toBeGreaterThan(rightEdge?.points[0]?.x ?? 0);
+  });
 });
 
 describe("mergeDreamDirectionSnapshots", () => {

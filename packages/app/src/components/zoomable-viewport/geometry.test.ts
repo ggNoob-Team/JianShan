@@ -105,4 +105,17 @@ describe("zoomable viewport geometry", () => {
       }),
     ).toEqual({ scale: 0.25, x: 0, y: 0 });
   });
+
+  it("supports an unbounded maximum scale", () => {
+    expect(
+      zoomContentAtPoint({
+        transform: FIT_TRANSFORM,
+        scale: 500,
+        focalPoint: { x: 600, y: 300 },
+        fittedContent,
+        viewport,
+        limits: { minScale: 0.35, maxScale: Number.POSITIVE_INFINITY },
+      }).scale,
+    ).toBe(500);
+  });
 });

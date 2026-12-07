@@ -1,12 +1,18 @@
 import type { ComponentType, ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
-import type { ViewportFitOptions, ViewportSize } from "./geometry";
+import type { ViewportFitOptions, ViewportSize, ViewportTransform } from "./geometry";
 
 export interface ZoomableViewportAction {
   icon: ComponentType<{ size?: number; color?: string }>;
   label: string;
   onPress: () => void;
   testID?: string;
+}
+
+export interface ZoomableViewportOverlayState {
+  transform: ViewportTransform;
+  fittedContent: ViewportSize;
+  viewport: ViewportSize;
 }
 
 export interface ZoomableViewportProps {
@@ -20,6 +26,7 @@ export interface ZoomableViewportProps {
   maxScale?: number;
   minScale?: number;
   onPressOutsideContent?: () => void;
+  renderOverlay?: (state: ZoomableViewportOverlayState) => ReactNode;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   wheelActivation?: "always" | "modifier";
