@@ -54,6 +54,44 @@ export interface DreamDirectionGraphOptions {
   expandedNodeIds?: ReadonlySet<string>;
 }
 
+export function mergeDreamDirectionSnapshots(
+  snapshots: readonly DreamDirectionSnapshot[],
+): DreamDirectionSnapshot {
+  const first = snapshots[0];
+  if (!first) throw new Error("At least one direction snapshot is required");
+  const nodes = new Map<string, DreamDirectionNode>();
+  const contextNodes = new Map<string, DreamDirectionNode>();
+  const edges = new Map<string, DreamDirectionSnapshot["edges"][number]>();
+  for (const snapshot of snapshots) {
+    for (const node of snapshot.nodes) nodes.set(node.node_id, node);
+    for (const node of snapshot.context_nodes) contextNodes.set(node.node_id, node);
+    for (const edge of snapshot.edges) {
+      edges.set(`${edge.from_node_id}->${edge.to_node_id}`, edge);
+    }
+  }
+  const totalNodes = Math.max(...snapshots.map((snapshot) => snapshot.pagination.total_nodes));
+  return {
+    ...first,
+    nodes: [...nodes.values()],
+    context_nodes: [...contextNodes.values()],
+    edges: [...edges.values()],
+    pagination: {
+      ...first.pagination,
+      page: 0,
+      total_nodes: totalNodes,
+      total_pages: 1,
+      start: 0,
+      end: totalNodes,
+      has_older: false,
+      has_newer: false,
+    },
+    summary: {
+      ...first.summary,
+      node_count: totalNodes,
+    },
+  };
+}
+
 const NODE_WIDTH = 258;
 const NODE_HEIGHT = 116;
 const PROGRESS_WIDTH = 214;
@@ -114,21 +152,39 @@ function depthMap(nodes: DreamDirectionNode[]): Map<string, number> {
   return depths;
 }
 
-export function buildDreamDirectionGraph(
-  snapshot: DreamDirectionSnapshot,
-  options: DreamDirectionGraphOptions = {},
-): DreamDirectionGraph {
-  const ordered = collectNodes(snapshot);
-  const depths = depthMap(ordered);
+function groupNodesByDepth(
+  nodes: DreamDirectionNode[],
+  depths: Map<string, number>,
+): Map<number, DreamDirectionNode[]> {
+  const nodesByDepth = new Map<number, DreamDirectionNode[]>();
+  for (const node of nodes) {
+    const depth = depths.get(node.node_id) ?? 0;
+    const nodesAtDepth = nodesByDepth.get(depth) ?? [];
+    nodesAtDepth.push(node);
+    nodesByDepth.set(depth, nodesAtDepth);
+  }
+  return nodesByDepth;
+}
+
+function buildGraphNodes(
+  nodes: DreamDirectionNode[],
+  depths: Map<string, number>,
+  nodesByDepth: Map<number, DreamDirectionNode[]>,
+  options: DreamDirectionGraphOptions,
+): { nodes: DreamDirectionGraphNode[]; maxX: number } {
   const maxDepth = Math.max(0, ...depths.values());
+  const maxColumns = Math.max(1, ...[...nodesByDepth.values()].map((group) => group.length));
+  const laneWidth = NODE_WIDTH + COLUMN_GAP;
+  const graphCenter = LEFT_PADDING + ((maxColumns - 1) * laneWidth) / 2 + NODE_WIDTH / 2;
   const expanded = options.expandedNodeIds ?? new Set<string>();
   const graphNodes: DreamDirectionGraphNode[] = [];
-  const edges: DreamDirectionGraphEdge[] = [];
   let maxX = LEFT_PADDING + NODE_WIDTH;
 
-  for (const node of ordered) {
+  for (const node of nodes) {
     const depth = depths.get(node.node_id) ?? 0;
-    const x = LEFT_PADDING;
+    const nodesAtDepth = nodesByDepth.get(depth) ?? [node];
+    const column = nodesAtDepth.findIndex((candidate) => candidate.node_id === node.node_id);
+    const x = graphCenter - NODE_WIDTH / 2 + (column - (nodesAtDepth.length - 1) / 2) * laneWidth;
     const y = TOP_PADDING + (maxDepth - depth) * (NODE_HEIGHT + ROW_GAP);
     const isExpanded = expanded.has(node.node_id);
     const progressNodes: DreamDirectionProgressNode[] = isExpanded
@@ -163,7 +219,14 @@ export function buildDreamDirectionGraph(
     });
     maxX = Math.max(maxX, x + NODE_WIDTH);
   }
+  return { nodes: graphNodes, maxX };
+}
 
+function buildDirectionEdges(
+  snapshot: DreamDirectionSnapshot,
+  graphNodes: DreamDirectionGraphNode[],
+): DreamDirectionGraphEdge[] {
+  const edges: DreamDirectionGraphEdge[] = [];
   const byId = new Map(graphNodes.map((node) => [node.id, node]));
   for (const edge of snapshot.edges) {
     const parent = byId.get(edge.from_node_id);
@@ -183,7 +246,11 @@ export function buildDreamDirectionGraph(
       dimmed: parent.dimmed || child.dimmed,
     });
   }
+  return edges;
+}
 
+function buildProgressEdges(graphNodes: DreamDirectionGraphNode[]): DreamDirectionGraphEdge[] {
+  const edges: DreamDirectionGraphEdge[] = [];
   for (const node of graphNodes) {
     const anchorY = node.y + node.height / 2;
     for (const [index, progress] of node.progressNodes.entries()) {
@@ -205,6 +272,18 @@ export function buildDreamDirectionGraph(
       });
     }
   }
+  return edges;
+}
+
+export function buildDreamDirectionGraph(
+  snapshot: DreamDirectionSnapshot,
+  options: DreamDirectionGraphOptions = {},
+): DreamDirectionGraph {
+  const ordered = collectNodes(snapshot);
+  const depths = depthMap(ordered);
+  const nodesByDepth = groupNodesByDepth(ordered, depths);
+  const { nodes: graphNodes, maxX } = buildGraphNodes(ordered, depths, nodesByDepth, options);
+  const edges = [...buildDirectionEdges(snapshot, graphNodes), ...buildProgressEdges(graphNodes)];
 
   const contentHeight = Math.max(
     MIN_CONTENT_HEIGHT,

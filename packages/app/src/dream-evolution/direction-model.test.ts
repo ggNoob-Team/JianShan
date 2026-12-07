@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DreamDirectionSnapshot } from "@getpaseo/protocol/dream-evolution";
-import { buildDreamDirectionGraph } from "./direction-model";
+import { buildDreamDirectionGraph, mergeDreamDirectionSnapshots } from "./direction-model";
 
 const task = {
   id: "DREAM-1",
@@ -133,5 +133,53 @@ describe("buildDreamDirectionGraph", () => {
     expect(root?.progressNodes[0]?.x).toBeGreaterThan(root?.x ?? 0);
     expect(root?.progressNodes[1]?.selected).toBe(true);
     expect(expanded.contentSize.width).toBeGreaterThan(collapsed.contentSize.width);
+  });
+
+  it("spreads sibling direction branches into separate columns", () => {
+    const sibling = directionNode("sibling", "root", [activity("r5", 5)]);
+    const graph = buildDreamDirectionGraph({
+      ...snapshot,
+      nodes: [...snapshot.nodes, sibling],
+      edges: [
+        { from_node_id: "root", to_node_id: "child", relation: "branches_from" },
+        { from_node_id: "root", to_node_id: "sibling", relation: "branches_from" },
+      ],
+      pagination: { ...snapshot.pagination, total_nodes: 3, end: 3 },
+    });
+    const child = graph.nodes.find((node) => node.id === "child");
+    const siblingNode = graph.nodes.find((node) => node.id === "sibling");
+
+    expect(child?.y).toBe(siblingNode?.y);
+    expect(child?.x).not.toBe(siblingNode?.x);
+  });
+});
+
+describe("mergeDreamDirectionSnapshots", () => {
+  it("combines pages and removes duplicate nodes and edges", () => {
+    const second = {
+      ...snapshot,
+      pagination: {
+        ...snapshot.pagination,
+        page: 1,
+        total_nodes: 3,
+        start: 0,
+        end: 1,
+        has_older: false,
+        has_newer: true,
+      },
+      nodes: [snapshot.nodes[0]!],
+      edges: [],
+    };
+    const merged = mergeDreamDirectionSnapshots([snapshot, second]);
+
+    expect(merged.nodes).toHaveLength(2);
+    expect(merged.edges).toHaveLength(1);
+    expect(merged.pagination).toMatchObject({
+      page: 0,
+      total_nodes: 3,
+      total_pages: 1,
+      has_older: false,
+      has_newer: false,
+    });
   });
 });

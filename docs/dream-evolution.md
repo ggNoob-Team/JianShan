@@ -24,10 +24,11 @@ tool owns its projection.
 ## Direction branches
 
 The preferred MCP projection is `dream_direction_evolution`. Its nodes are direction branches, not
-individual rounds. The graph root sits at the bottom and later directions grow upward. Initially
-every direction is collapsed and the viewport is fitted to all direction nodes. Expanding a
-direction lays its `progress_nodes` out to the right; each progress node represents a concrete round
-and can be selected for its summary, evidence, gap, next action, and timing.
+individual rounds. The graph root sits at the bottom and later directions grow upward. The client
+loads all direction pages before rendering; sibling branches use separate columns. Initially every
+direction is collapsed and the viewport is fitted to all direction nodes. Expanding a direction lays
+its `progress_nodes` out to the right; each progress node represents a concrete round and can be
+selected for its summary, evidence, gap, next action, and timing.
 
 ## Forking a node
 

@@ -17,6 +17,7 @@ import { useFetchQuery } from "@/data/query";
 import {
   buildDreamDirectionGraph,
   directionTone,
+  mergeDreamDirectionSnapshots,
   type DreamDirectionGraph,
   type DreamDirectionGraphNode,
   type DreamDirectionProgressNode,
@@ -693,7 +694,7 @@ function DirectionEvolutionContent({
       </View>
     );
   }
-  if (!snapshot || !graph) {
+  if (!snapshot || !graph || graph.nodes.length === 0) {
     return (
       <View style={styles.centeredState}>
         <GitBranch size={26} color={styles.mutedIcon.color} />
@@ -823,16 +824,24 @@ export function DreamDirectionEvolutionPanel() {
     queryKey: ["dream-direction-evolution", serverId, workspaceId, target.agentId],
     queryFn: async () => {
       if (!client) throw new Error(t("dreamEvolution.hostOffline"));
-      const result = await client.getDreamDirectionEvolution({
-        workspaceId,
-        agentId: target.agentId,
-        includeInferred: true,
-        page: 0,
-        pageSize: PAGE_SIZE,
-      });
-      if (result.error) throw new Error(result.error);
-      if (!result.snapshot) throw new Error(t("dreamEvolution.taskMissing"));
-      return result.snapshot;
+      const pages: DreamDirectionSnapshot[] = [];
+      let page = 0;
+      while (true) {
+        const result = await client.getDreamDirectionEvolution({
+          workspaceId,
+          agentId: target.agentId,
+          includeInferred: true,
+          page,
+          pageSize: PAGE_SIZE,
+        });
+        if (result.error) throw new Error(result.error);
+        if (!result.snapshot) throw new Error(t("dreamEvolution.taskMissing"));
+        pages.push(result.snapshot);
+        if (!result.snapshot.pagination.has_older) break;
+        page = result.snapshot.pagination.page + 1;
+        if (page >= 100) throw new Error(t("dreamEvolution.loadFailed"));
+      }
+      return mergeDreamDirectionSnapshots(pages);
     },
     enabled: Boolean(client && supported && workspaceId),
     dataShape: "value",
@@ -866,10 +875,12 @@ export function DreamDirectionEvolutionPanel() {
   );
 
   useEffect(() => {
-    if (!snapshot || selectedDirectionId) return;
+    if (!snapshot) return;
+    if (selectedDirectionId && nodes.some((node) => node.node_id === selectedDirectionId)) return;
     const latest = snapshot.nodes.at(-1);
     setSelectedDirectionId(latest?.node_id ?? snapshot.context_nodes.at(-1)?.node_id ?? null);
-  }, [selectedDirectionId, snapshot]);
+    setSelectedProgressId(null);
+  }, [nodes, selectedDirectionId, snapshot]);
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const nextWidth = event.nativeEvent.layout.width;
