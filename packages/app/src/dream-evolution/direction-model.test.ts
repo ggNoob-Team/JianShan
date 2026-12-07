@@ -152,6 +152,123 @@ describe("buildDreamDirectionGraph", () => {
     expect(child?.y).toBe(siblingNode?.y);
     expect(child?.x).not.toBe(siblingNode?.x);
   });
+
+  it("places the active sibling on the right even when it started earlier", () => {
+    const active = {
+      ...directionNode("active-fork", "root", [activity("active-r2", 2)]),
+      status: "active",
+      created_at: "2026-12-01T00:01:00.000Z",
+    };
+    const superseded = {
+      ...directionNode("superseded", "root", [activity("superseded-r3", 3)]),
+      status: "superseded",
+      created_at: "2026-12-01T00:02:00.000Z",
+    };
+    const graph = buildDreamDirectionGraph({
+      ...snapshot,
+      nodes: [directionNode("root", "", [activity("root-r1", 1)]), active, superseded],
+      edges: [
+        { from_node_id: "root", to_node_id: "active-fork", relation: "branches_from" },
+        { from_node_id: "root", to_node_id: "superseded", relation: "branches_from" },
+      ],
+      pagination: { ...snapshot.pagination, total_nodes: 3, end: 3 },
+    });
+    const activeNode = graph.nodes.find((node) => node.id === "active-fork");
+    const supersededNode = graph.nodes.find((node) => node.id === "superseded");
+
+    expect(activeNode?.x).toBeGreaterThan(supersededNode?.x ?? 0);
+  });
+
+  it("places the latest sibling fork on the right when neither branch is active", () => {
+    const older = {
+      ...directionNode("older-fork", "root", [activity("older-r4", 4)]),
+      status: "superseded",
+      created_at: "2026-12-01T00:01:00.000Z",
+      fork_origin_progress_id: "older-anchor",
+    };
+    const newer = {
+      ...directionNode("newer-fork", "root", [activity("newer-r2", 2)]),
+      status: "superseded",
+      created_at: "2026-12-01T00:02:00.000Z",
+      fork_origin_progress_id: "newer-anchor",
+    };
+    const graph = buildDreamDirectionGraph({
+      ...snapshot,
+      nodes: [directionNode("root", "", [activity("root-r1", 1)]), older, newer],
+      edges: [
+        { from_node_id: "root", to_node_id: "older-fork", relation: "branches_from" },
+        { from_node_id: "root", to_node_id: "newer-fork", relation: "branches_from" },
+      ],
+      pagination: { ...snapshot.pagination, total_nodes: 3, end: 3 },
+    });
+    const olderNode = graph.nodes.find((node) => node.id === "older-fork");
+    const newerNode = graph.nodes.find((node) => node.id === "newer-fork");
+
+    expect(newerNode?.x).toBeGreaterThan(olderNode?.x ?? 0);
+  });
+
+  it("reserves space for expanded progress before the next sibling", () => {
+    const left = directionNode("left", "root", [activity("left-r2", 2)]);
+    const right = directionNode("right", "root", [activity("right-r3", 3)]);
+    const graph = buildDreamDirectionGraph(
+      {
+        ...snapshot,
+        nodes: [directionNode("root", "", [activity("root-r1", 1)]), left, right],
+        edges: [
+          { from_node_id: "root", to_node_id: "left", relation: "branches_from" },
+          { from_node_id: "root", to_node_id: "right", relation: "branches_from" },
+        ],
+        pagination: { ...snapshot.pagination, total_nodes: 3, end: 3 },
+      },
+      { expandedNodeIds: new Set(["left"]) },
+    );
+    const leftNode = graph.nodes.find((node) => node.id === "left");
+    const rightNode = graph.nodes.find((node) => node.id === "right");
+    const progress = leftNode?.progressNodes[0];
+
+    expect(progress).toBeDefined();
+    expect(rightNode?.x).toBeGreaterThan((progress?.x ?? 0) + (progress?.width ?? 0));
+  });
+
+  it("keeps three expanded sibling directions from overlapping their rounds", () => {
+    const first = directionNode("first", "root", [
+      activity("first-r2", 2),
+      activity("first-r3", 3),
+    ]);
+    const second = directionNode("second", "root", [activity("second-r4", 4)]);
+    const third = directionNode("third", "root", [
+      activity("third-r5", 5),
+      activity("third-r6", 6),
+      activity("third-r7", 7),
+    ]);
+    const graph = buildDreamDirectionGraph(
+      {
+        ...snapshot,
+        nodes: [directionNode("root", "", [activity("root-r1", 1)]), first, second, third],
+        edges: [
+          { from_node_id: "root", to_node_id: "first", relation: "branches_from" },
+          { from_node_id: "root", to_node_id: "second", relation: "branches_from" },
+          { from_node_id: "root", to_node_id: "third", relation: "branches_from" },
+        ],
+        pagination: { ...snapshot.pagination, total_nodes: 4, end: 4 },
+      },
+      { expandedNodeIds: new Set(["first", "second", "third"]) },
+    );
+    const progressIntervals: Array<{ start: number; end: number }> = [];
+    for (const node of graph.nodes) {
+      for (const progress of node.progressNodes) {
+        progressIntervals.push({ start: progress.x, end: progress.x + progress.width });
+      }
+    }
+    progressIntervals.sort((left, right) => left.start - right.start);
+
+    expect(progressIntervals).toHaveLength(6);
+    for (let index = 1; index < progressIntervals.length; index += 1) {
+      expect(progressIntervals[index]?.start).toBeGreaterThanOrEqual(
+        progressIntervals[index - 1]?.end ?? 0,
+      );
+    }
+  });
 });
 
 describe("mergeDreamDirectionSnapshots", () => {

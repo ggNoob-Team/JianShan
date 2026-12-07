@@ -129,6 +129,18 @@ function compareNodes(left: DreamDirectionNode, right: DreamDirectionNode): numb
   );
 }
 
+function compareSiblingNodes(left: DreamDirectionNode, right: DreamDirectionNode): number {
+  // Keep the active branch on the right, then order older branches first so the
+  // newest branch also stays on the right.
+  const activeOrder = Number(left.status === "active") - Number(right.status === "active");
+  if (activeOrder !== 0) return activeOrder;
+  return (
+    left.created_at.localeCompare(right.created_at) ||
+    left.updated_at.localeCompare(right.updated_at) ||
+    left.node_id.localeCompare(right.node_id)
+  );
+}
+
 function collectNodes(snapshot: DreamDirectionSnapshot): DreamDirectionNode[] {
   const byId = new Map<string, DreamDirectionNode>();
   for (const node of [...snapshot.context_nodes, ...snapshot.nodes]) byId.set(node.node_id, node);
@@ -163,7 +175,25 @@ function groupNodesByDepth(
     nodesAtDepth.push(node);
     nodesByDepth.set(depth, nodesAtDepth);
   }
+  for (const nodesAtDepth of nodesByDepth.values()) nodesAtDepth.sort(compareSiblingNodes);
   return nodesByDepth;
+}
+
+function progressSpanForNode(node: DreamDirectionNode, expanded: ReadonlySet<string>): number {
+  return expanded.has(node.node_id)
+    ? node.progress_nodes.length * (PROGRESS_WIDTH + PROGRESS_GAP)
+    : 0;
+}
+
+function groupWidthForNodes(
+  nodes: readonly DreamDirectionNode[],
+  expanded: ReadonlySet<string>,
+): number {
+  const contentWidth = nodes.reduce(
+    (width, node) => width + NODE_WIDTH + progressSpanForNode(node, expanded),
+    0,
+  );
+  return contentWidth + Math.max(0, nodes.length - 1) * COLUMN_GAP;
 }
 
 function buildGraphNodes(
@@ -173,10 +203,14 @@ function buildGraphNodes(
   options: DreamDirectionGraphOptions,
 ): { nodes: DreamDirectionGraphNode[]; maxX: number } {
   const maxDepth = Math.max(0, ...depths.values());
-  const maxColumns = Math.max(1, ...[...nodesByDepth.values()].map((group) => group.length));
-  const laneWidth = NODE_WIDTH + COLUMN_GAP;
-  const graphCenter = LEFT_PADDING + ((maxColumns - 1) * laneWidth) / 2 + NODE_WIDTH / 2;
   const expanded = options.expandedNodeIds ?? new Set<string>();
+  const groupWidths = new Map(
+    [...nodesByDepth.entries()].map(([depth, group]) => [
+      depth,
+      groupWidthForNodes(group, expanded),
+    ]),
+  );
+  const graphCenter = LEFT_PADDING + Math.max(0, ...groupWidths.values()) / 2;
   const graphNodes: DreamDirectionGraphNode[] = [];
   let maxX = LEFT_PADDING + NODE_WIDTH;
 
@@ -184,7 +218,12 @@ function buildGraphNodes(
     const depth = depths.get(node.node_id) ?? 0;
     const nodesAtDepth = nodesByDepth.get(depth) ?? [node];
     const column = nodesAtDepth.findIndex((candidate) => candidate.node_id === node.node_id);
-    const x = graphCenter - NODE_WIDTH / 2 + (column - (nodesAtDepth.length - 1) / 2) * laneWidth;
+    const groupWidth = groupWidths.get(depth) ?? groupWidthForNodes(nodesAtDepth, expanded);
+    let offset = 0;
+    for (let index = 0; index < column; index += 1) {
+      offset += NODE_WIDTH + progressSpanForNode(nodesAtDepth[index]!, expanded) + COLUMN_GAP;
+    }
+    const x = graphCenter - groupWidth / 2 + offset;
     const y = TOP_PADDING + (maxDepth - depth) * (NODE_HEIGHT + ROW_GAP);
     const isExpanded = expanded.has(node.node_id);
     const progressNodes: DreamDirectionProgressNode[] = isExpanded

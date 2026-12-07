@@ -18,6 +18,8 @@
 | 方向分支数据           | 使用 `dream_direction_evolution`，方向节点包含可展开的 `progress_nodes`。               | `evolution.test.ts`、`messages.dream-evolution.test.ts`                |
 | 方向图布局             | 根方向在底部，后续方向向上排列；首屏折叠并按视口适配全部方向节点。                      | `direction-model.test.ts`、浏览器验收                                  |
 | 方向节点展开           | 展开方向后将具体轮次横向展开，轮次不提供 fork 入口。                                    | `direction-model.test.ts`、面板交互验收                                |
+| 兄弟分支排序           | active 分支稳定在最右；没有 active 时按创建时间把最新分支放在最右。                     | `direction-model.test.ts`                                              |
+| 展开轮次避让           | 每个展开分支按自身轮次宽度占位；三个方向同时展开时轮次卡片互不重叠。                    | `direction-model.test.ts`                                              |
 | 方向级 fork            | fork 入口只出现在方向详情，先输入新方向，再使用该方向最新可用 progress 锚点。           | `evolution.test.ts`、`messages.dream-evolution.test.ts`、客户端测试    |
 | 进度 fork 契约         | 新 MCP 发送 `task_id + direction + progress_id`；旧 daemon 只发送 `node_id`。           | `evolution.test.ts`、`session.test.ts`、`daemon-client.test.ts`        |
 | fork 锚点来源          | 只使用 `progress_nodes` 中的 forkable 记录，不使用 `source_record_ids` 或 fork origin。 | `evolution.test.ts`                                                    |
@@ -43,6 +45,8 @@
 - 浏览器迭代中先发现 SVG 节点在超大横向画布中缩得不可读，随后改为分行网格并设置可读初始缩放；又发现 pointer capture 吞掉节点点击，改为移动后再 capture，并用图形上方的透明 Pressable 命中层保证点击、键盘焦点与移动端触摸都可选中节点。
 - 最新 MCP 适配先新增 legacy `node_id` 测试，初始失败：`direction.trim()` 读取 undefined；session 测试同时暴露旧请求被错误补了空 `direction`。
 - 方向锚点测试先构造 `source_record_ids`/`fork_origin_progress_id` 可 fork、但 `progress_nodes` 不可 fork 的场景，旧实现会错误选中来源记录。
+- 兄弟分支排序先新增 active 分支和最新 fork 的横坐标断言；旧实现按 `first_round` 排序，active branch 初始失败为 `44 > 366` 不成立。
+- 展开避让先新增左侧方向展开后的右侧兄弟断言；旧布局右侧节点 x 为 `366`，小于展开轮次末端 `580`，测试失败。
 
 ## 绿证据
 
@@ -60,6 +64,8 @@
 - 最新 MCP fork 适配：`messages.dream-evolution.test.ts` 9 passed；`evolution.test.ts` 13 passed；session 定向测试 3 passed；`daemon-client.test.ts` 新增请求形状测试 1 passed；`resources.test.ts` 40 passed；`direction-model.test.ts` 4 passed。
 - `npm run typecheck --workspace=@getpaseo/protocol`、client、server、app -> 全部通过。
 - `npm run lint -- <本改动文件>` -> 0 warnings, 0 errors。
+- 兄弟分支排序：`direction-model.test.ts` 6 passed；`direction-model.test.ts + resources.test.ts` 46 passed。
+- 展开轮次避让：`direction-model.test.ts` 8 passed；三个方向同时展开的 6 个轮次区间无重叠。
 
 ## 变异敏感性
 
@@ -73,6 +79,8 @@
 - 去掉分页合并：分页合并测试失败；去掉同级分支横向间距：同级分支不重叠断言失败；恢复后通过。
 - 将方向 fork 候选改回 `source_record_ids`：`evolution.test.ts` 的 progress 锚点断言失败；恢复为 `progress_nodes` 后通过。
 - 旧 daemon 分支若补发空 `direction`：`session.test.ts` 的 legacy 请求断言失败；恢复条件展开后通过。
+- 删除兄弟分支的 active 排序：`direction-model.test.ts` 的 active-right 断言失败；恢复后通过。
+- 将展开分支的 progress 占位宽度改为 0：`direction-model.test.ts` 的展开避让断言失败；恢复后通过。
 
 ## 浏览器验收
 
