@@ -1,4 +1,25 @@
-const ENGLISH_RELEASE_NOTES = `## 0.14.5 - 2026-12-02
+const ENGLISH_RELEASE_NOTES = `## 0.14.6 - 2026-12-07
+
+Dream evolution direction branches and node forks, project drag ordering, and team-session shortcuts.
+
+### Added
+
+- Added a direction-branch Dream evolution graph with round progress and pagination.
+- Added node-level conversation forking from the evolution graph.
+- Added drag ordering and removal for projects in host settings.
+- Added navigation from team sessions to their agents.
+
+### Improved
+
+- Dream evolution supports the progress-based myAgents MCP contract and falls back to myAgents HTTP when needed.
+- Latest evolution branches stay on the right, and progress labels avoid overlapping.
+- Host groups and the sidebar now honor the configured project order.
+
+### Fixed
+
+- Fixed Dream evolution pagination and branch separation for direction graphs.
+
+## 0.14.5 - 2026-12-02
 
 Dream evolution tabs, agent conversation forking, project ordering, and more accurate team activity.
 
@@ -173,7 +194,28 @@ JianShan branding, QR pairing on HarmonyOS, workspace link tabs, faster startup,
 - Fixed the app sometimes remaining on the splash screen when settings or workspace hydration stalled.
 `;
 
-const CHINESE_RELEASE_NOTES = `## 0.14.5 - 2026-12-02
+const CHINESE_RELEASE_NOTES = `## 0.14.6 - 2026-12-07
+
+筑梦进化图方向分支与节点分叉、项目拖拽排序，以及团队会话跳转 Agent。
+
+### 新增
+
+- 筑梦进化图新增方向分支视图，展示轮次进度并支持分页。
+- 支持从进化图节点直接分叉 Agent 对话。
+- 主机设置支持拖拽调整项目顺序和移除项目。
+- 团队会话可直接跳转到对应 Agent。
+
+### 改进
+
+- 筑梦进化支持基于进度的 myAgents MCP 协议，并在需要时回退到 myAgents HTTP。
+- 最新进化分支保持在右侧，进度标签避免重叠。
+- 主机分组和侧边栏会遵循配置后的项目顺序。
+
+### 修复
+
+- 修复方向进化图的分页与分支分离问题。
+
+## 0.14.5 - 2026-12-02
 
 筑梦进化图标签页、Agent 对话分叉、项目排序，以及更准确的团队活动统计。
 

@@ -1,6 +1,6 @@
 {
   "name": "@getpaseo/desktop",
-  "version": "0.14.5",
+  "version": "0.14.6",
   "private": true,
   "description": "JianShan desktop app (Electron wrapper)",
   "homepage": "https://paseo.sh",
