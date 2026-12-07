@@ -14,6 +14,8 @@ import { CanvasPressTarget } from "@/components/ui/canvas-press-target";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
 import { EditingTextInput as TextInput } from "@/components/ui/text-input";
 import { ZoomableViewport } from "@/components/zoomable-viewport";
+import type { ViewportSize, ViewportTransform } from "@/components/zoomable-viewport/geometry";
+import { isWeb } from "@/constants/platform";
 import { useFetchQuery } from "@/data/query";
 import {
   buildDreamDirectionGraph,
@@ -24,6 +26,7 @@ import {
   type DreamDirectionProgressNode,
   type DreamDirectionTone,
 } from "@/dream-evolution/direction-model";
+import { buildDreamDirectionOverlayPath } from "@/dream-evolution/direction-overlay";
 import { usePaneContext } from "@/panels/pane-context";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
@@ -106,10 +109,18 @@ function phaseLabel(t: (key: string) => string, phase: string): string {
 interface DirectionGraphSvgProps {
   graph: DreamDirectionGraph;
   palette: GraphPalette;
+  showBackground: boolean;
+  showEdges: boolean;
   t: (key: string, options?: Record<string, unknown>) => string;
 }
 
-function DirectionGraphSvg({ graph, palette, t }: DirectionGraphSvgProps) {
+function DirectionGraphSvg({
+  graph,
+  palette,
+  showBackground,
+  showEdges,
+  t,
+}: DirectionGraphSvgProps) {
   return (
     <Svg
       width="100%"
@@ -117,9 +128,75 @@ function DirectionGraphSvg({ graph, palette, t }: DirectionGraphSvgProps) {
       viewBox={`0 0 ${graph.contentSize.width} ${graph.contentSize.height}`}
       accessibilityLabel={t("dreamEvolution.directionGraphLabel")}
     >
+      {showEdges ? (
+        <>
+          <Defs>
+            <Marker
+              id="direction-arrow"
+              viewBox="0 0 10 10"
+              refX={9}
+              refY={5}
+              markerWidth={7}
+              markerHeight={7}
+              orient="auto-start-reverse"
+            >
+              <Path d="M 0 0 L 10 5 L 0 10 z" fill={palette.muted} />
+            </Marker>
+          </Defs>
+          {graph.edges.map((edge) => (
+            <Path
+              key={edge.id}
+              d={edge.path}
+              fill="none"
+              stroke={edge.kind === "progress" ? palette.faint : palette.muted}
+              strokeWidth={edge.kind === "progress" ? 1.2 : 1.4}
+              strokeDasharray={edge.kind === "progress" ? "5 4" : undefined}
+              markerEnd="url(#direction-arrow)"
+              opacity={edge.dimmed ? 0.35 : 0.8}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </>
+      ) : null}
+      {showBackground ? (
+        <Rect
+          x={0}
+          y={0}
+          width={graph.contentSize.width}
+          height={graph.contentSize.height}
+          fill={palette.background}
+        />
+      ) : null}
+      {graph.nodes.map((item) => (
+        <DirectionNodeCard key={item.id} item={item} palette={palette} t={t} />
+      ))}
+    </Svg>
+  );
+}
+
+function DirectionGraphEdgeOverlay({
+  graph,
+  palette,
+  transform,
+  fittedContent,
+  viewport,
+}: {
+  graph: DreamDirectionGraph;
+  palette: GraphPalette;
+  transform: ViewportTransform;
+  fittedContent: ViewportSize;
+  viewport: ViewportSize;
+}) {
+  const camera = { transform, fittedContent, viewport };
+  return (
+    <Svg
+      width={viewport.width}
+      height={viewport.height}
+      viewBox={`0 0 ${viewport.width} ${viewport.height}`}
+    >
       <Defs>
         <Marker
-          id="direction-arrow"
+          id="direction-arrow-overlay"
           viewBox="0 0 10 10"
           refX={9}
           refY={5}
@@ -130,32 +207,23 @@ function DirectionGraphSvg({ graph, palette, t }: DirectionGraphSvgProps) {
           <Path d="M 0 0 L 10 5 L 0 10 z" fill={palette.muted} />
         </Marker>
       </Defs>
-      <Rect
-        x={0}
-        y={0}
-        width={graph.contentSize.width}
-        height={graph.contentSize.height}
-        fill={palette.background}
-      />
       {graph.edges.map((edge) => (
         <Path
           key={edge.id}
-          d={edge.path}
+          d={buildDreamDirectionOverlayPath(edge, camera)}
           fill="none"
           stroke={edge.kind === "progress" ? palette.faint : palette.muted}
           strokeWidth={edge.kind === "progress" ? 1.2 : 1.4}
           strokeDasharray={edge.kind === "progress" ? "5 4" : undefined}
-          markerEnd="url(#direction-arrow)"
+          markerEnd="url(#direction-arrow-overlay)"
           opacity={edge.dimmed ? 0.35 : 0.8}
-          vectorEffect="non-scaling-stroke"
         />
-      ))}
-      {graph.nodes.map((item) => (
-        <DirectionNodeCard key={item.id} item={item} palette={palette} t={t} />
       ))}
     </Svg>
   );
 }
+
+const ThemedDirectionGraphEdgeOverlay = withUnistyles(DirectionGraphEdgeOverlay);
 
 function DirectionNodeCard({
   item,
@@ -695,6 +763,27 @@ function DirectionEvolutionContent({
   onFork: (node: DreamDirectionNode, direction: string) => void;
   onRefresh: () => void;
 }) {
+  const renderGraphOverlay = useMemo(() => {
+    if (!isWeb || !graph) return undefined;
+    return ({
+      transform,
+      fittedContent,
+      viewport,
+    }: {
+      transform: ViewportTransform;
+      fittedContent: ViewportSize;
+      viewport: ViewportSize;
+    }) => (
+      <ThemedDirectionGraphEdgeOverlay
+        graph={graph}
+        transform={transform}
+        fittedContent={fittedContent}
+        viewport={viewport}
+        uniProps={paletteMapping}
+      />
+    );
+  }, [graph]);
+
   if (loading) {
     return (
       <View style={styles.centeredState}>
@@ -751,14 +840,21 @@ function DirectionEvolutionContent({
         contentSize={graph.contentSize}
         fit={wide ? WIDE_FIT : NARROW_FIT}
         initialScale={1}
-        maxScale={4}
+        maxScale={Number.POSITIVE_INFINITY}
         minScale={0.35}
+        renderOverlay={renderGraphOverlay}
         showResetControl
         showZoomControls={false}
         style={styles.graphViewport}
         testID="dream-direction-evolution-graph"
       >
-        <ThemedGraphSvg graph={graph} t={t} uniProps={paletteMapping} />
+        <ThemedGraphSvg
+          graph={graph}
+          showBackground={!isWeb}
+          showEdges={!isWeb}
+          t={t}
+          uniProps={paletteMapping}
+        />
         <DirectionNodeTargets
           graph={graph}
           t={t}

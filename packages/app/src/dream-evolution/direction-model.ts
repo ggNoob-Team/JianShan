@@ -6,6 +6,12 @@ import type {
 import { splitSvgLines } from "@/dream-evolution/model";
 
 export type DreamDirectionTone = "accent" | "success" | "warning" | "danger" | "muted";
+export type DreamDirectionExpansionSide = "left" | "right";
+
+export interface DreamDirectionGraphPoint {
+  x: number;
+  y: number;
+}
 
 export interface DreamDirectionProgressNode {
   id: string;
@@ -27,6 +33,7 @@ export interface DreamDirectionGraphNode {
   height: number;
   selected: boolean;
   expanded: boolean;
+  expansionSide: DreamDirectionExpansionSide;
   dimmed: boolean;
   tone: DreamDirectionTone;
   summaryLines: string[];
@@ -38,6 +45,7 @@ export interface DreamDirectionGraphEdge {
   from: string;
   to: string;
   path: string;
+  points: readonly DreamDirectionGraphPoint[];
   kind: "direction" | "progress";
   dimmed: boolean;
 }
@@ -94,8 +102,8 @@ export function mergeDreamDirectionSnapshots(
 
 const NODE_WIDTH = 258;
 const NODE_HEIGHT = 116;
-const PROGRESS_WIDTH = 214;
-const PROGRESS_HEIGHT = 88;
+const PROGRESS_WIDTH = 210;
+const PROGRESS_HEIGHT = 140;
 const PROGRESS_GAP = 30;
 const COLUMN_GAP = 64;
 const ROW_GAP = 62;
@@ -179,10 +187,18 @@ function groupNodesByDepth(
   return nodesByDepth;
 }
 
-function progressSpanForNode(node: DreamDirectionNode, expanded: ReadonlySet<string>): number {
-  return expanded.has(node.node_id)
-    ? node.progress_nodes.length * (PROGRESS_WIDTH + PROGRESS_GAP)
-    : 0;
+function expansionSideForColumn(column: number, columnCount: number): DreamDirectionExpansionSide {
+  return column < Math.floor(columnCount / 2) ? "left" : "right";
+}
+
+function progressChainSpan(progressCount: number): number {
+  return progressCount === 0
+    ? 0
+    : COLUMN_GAP + progressCount * PROGRESS_WIDTH + (progressCount - 1) * PROGRESS_GAP;
+}
+
+function expansionSpanForNode(node: DreamDirectionNode, expanded: ReadonlySet<string>): number {
+  return expanded.has(node.node_id) ? progressChainSpan(node.progress_nodes.length) : 0;
 }
 
 function groupWidthForNodes(
@@ -190,7 +206,7 @@ function groupWidthForNodes(
   expanded: ReadonlySet<string>,
 ): number {
   const contentWidth = nodes.reduce(
-    (width, node) => width + NODE_WIDTH + progressSpanForNode(node, expanded),
+    (width, node) => width + NODE_WIDTH + expansionSpanForNode(node, expanded),
     0,
   );
   return contentWidth + Math.max(0, nodes.length - 1) * COLUMN_GAP;
@@ -210,25 +226,37 @@ function buildGraphNodes(
       groupWidthForNodes(group, expanded),
     ]),
   );
-  const graphCenter = LEFT_PADDING + Math.max(0, ...groupWidths.values()) / 2;
+  const maxGroupWidth = Math.max(0, ...groupWidths.values());
+  const layouts = new Map<string, { x: number; expansionSide: DreamDirectionExpansionSide }>();
+  for (const [depth, group] of nodesByDepth) {
+    const groupWidth = groupWidths.get(depth) ?? groupWidthForNodes(group, expanded);
+    let laneStart = LEFT_PADDING + (maxGroupWidth - groupWidth) / 2;
+    for (const [column, node] of group.entries()) {
+      const expansionSide = expansionSideForColumn(column, group.length);
+      const span = expansionSpanForNode(node, expanded);
+      const x = laneStart + (expansionSide === "left" ? span : 0);
+      layouts.set(node.node_id, { x, expansionSide });
+      laneStart += NODE_WIDTH + span + COLUMN_GAP;
+    }
+  }
   const graphNodes: DreamDirectionGraphNode[] = [];
   let maxX = LEFT_PADDING + NODE_WIDTH;
 
   for (const node of nodes) {
     const depth = depths.get(node.node_id) ?? 0;
-    const nodesAtDepth = nodesByDepth.get(depth) ?? [node];
-    const column = nodesAtDepth.findIndex((candidate) => candidate.node_id === node.node_id);
-    const groupWidth = groupWidths.get(depth) ?? groupWidthForNodes(nodesAtDepth, expanded);
-    let offset = 0;
-    for (let index = 0; index < column; index += 1) {
-      offset += NODE_WIDTH + progressSpanForNode(nodesAtDepth[index]!, expanded) + COLUMN_GAP;
-    }
-    const x = graphCenter - groupWidth / 2 + offset;
+    const layout = layouts.get(node.node_id) ?? {
+      x: LEFT_PADDING,
+      expansionSide: "right" as const,
+    };
+    const { x, expansionSide } = layout;
     const y = TOP_PADDING + (maxDepth - depth) * (NODE_HEIGHT + ROW_GAP);
     const isExpanded = expanded.has(node.node_id);
     const progressNodes: DreamDirectionProgressNode[] = isExpanded
       ? (node.progress_nodes ?? []).map((event, index) => {
-          const progressX = x + NODE_WIDTH + COLUMN_GAP + index * (PROGRESS_WIDTH + PROGRESS_GAP);
+          const progressX =
+            expansionSide === "left"
+              ? x - COLUMN_GAP - PROGRESS_WIDTH - index * (PROGRESS_WIDTH + PROGRESS_GAP)
+              : x + NODE_WIDTH + COLUMN_GAP + index * (PROGRESS_WIDTH + PROGRESS_GAP);
           maxX = Math.max(maxX, progressX + PROGRESS_WIDTH);
           return {
             id: event.record_id,
@@ -238,7 +266,7 @@ function buildGraphNodes(
             width: PROGRESS_WIDTH,
             height: PROGRESS_HEIGHT,
             selected: event.record_id === options.selectedProgressId,
-            summaryLines: splitSvgLines(event.summary || event.next_action, 18, 2),
+            summaryLines: splitSvgLines(event.summary || event.next_action, 22, 3),
           };
         })
       : [];
@@ -251,6 +279,7 @@ function buildGraphNodes(
       height: NODE_HEIGHT,
       selected: node.node_id === options.selectedNodeId,
       expanded: isExpanded,
+      expansionSide,
       dimmed: node.node_unit === "legacy_event" || node.is_context === true,
       tone: directionTone(node),
       summaryLines: splitSvgLines(node.statement || node.direction, 22, 2),
@@ -276,11 +305,18 @@ function buildDirectionEdges(
     const endX = child.x + child.width / 2;
     const endY = child.y + child.height;
     const curve = Math.max(34, Math.abs(startY - endY) / 2);
+    const points = [
+      { x: startX, y: startY },
+      { x: startX, y: startY - curve },
+      { x: endX, y: endY + curve },
+      { x: endX, y: endY },
+    ];
     edges.push({
       id: `${edge.from_node_id}->${edge.to_node_id}`,
       from: parent.id,
       to: child.id,
       path: `M ${startX} ${startY} C ${startX} ${startY - curve}, ${endX} ${endY + curve}, ${endX} ${endY}`,
+      points,
       kind: "direction",
       dimmed: parent.dimmed || child.dimmed,
     });
@@ -292,20 +328,39 @@ function buildProgressEdges(graphNodes: DreamDirectionGraphNode[]): DreamDirecti
   const edges: DreamDirectionGraphEdge[] = [];
   for (const node of graphNodes) {
     const anchorY = node.y + node.height / 2;
+    const direction = node.expansionSide === "left" ? -1 : 1;
     for (const [index, progress] of node.progressNodes.entries()) {
       const previous = node.progressNodes[index - 1];
-      const startX = previous ? previous.x + previous.width : node.x + node.width;
+      let startX: number;
+      if (previous) {
+        startX = node.expansionSide === "left" ? previous.x : previous.x + previous.width;
+      } else {
+        startX = node.expansionSide === "left" ? node.x : node.x + node.width;
+      }
       const startY = previous ? previous.y + previous.height / 2 : anchorY;
-      const endX = progress.x;
+      const endX = node.expansionSide === "left" ? progress.x + progress.width : progress.x;
       const endY = progress.y + progress.height / 2;
+      const points =
+        index === 0
+          ? [
+              { x: startX, y: startY },
+              { x: startX + 28 * direction, y: startY },
+              { x: endX - 28 * direction, y: endY },
+              { x: endX, y: endY },
+            ]
+          : [
+              { x: startX, y: startY },
+              { x: endX, y: endY },
+            ];
       edges.push({
         id: `${node.id}->${progress.id}`,
         from: node.id,
         to: progress.id,
         path:
           index === 0
-            ? `M ${startX} ${startY} C ${startX + 28} ${startY}, ${endX - 28} ${endY}, ${endX} ${endY}`
+            ? `M ${startX} ${startY} C ${startX + 28 * direction} ${startY}, ${endX - 28 * direction} ${endY}, ${endX} ${endY}`
             : `M ${startX} ${startY} L ${endX} ${endY}`,
+        points,
         kind: "progress",
         dimmed: false,
       });

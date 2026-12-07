@@ -53,6 +53,7 @@ export function ZoomableViewport({
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
   onPressOutsideContent,
+  renderOverlay,
   style,
   testID,
   wheelActivation = "modifier",
@@ -310,6 +311,9 @@ export function ZoomableViewport({
         role={accessibilityLabel ? "img" : undefined}
         style={renderedCanvasStyle}
       >
+        {renderOverlay && fittedContent && viewport ? (
+          <div style={overlayDomStyle}>{renderOverlay({ transform, fittedContent, viewport })}</div>
+        ) : null}
         <div style={renderedContentStyle}>{children}</div>
       </div>
       <div
@@ -353,7 +357,15 @@ const canvasDomStyle: React.CSSProperties = {
 };
 const contentDomStyle: React.CSSProperties = {
   flexShrink: 0,
+  position: "relative",
   transformOrigin: "center center",
+  zIndex: 1,
+};
+const overlayDomStyle: React.CSSProperties = {
+  inset: 0,
+  pointerEvents: "none",
+  position: "absolute",
+  zIndex: 0,
 };
 const toolbarDomStyle: React.CSSProperties = {
   position: "absolute",
