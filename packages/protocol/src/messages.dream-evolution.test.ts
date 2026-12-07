@@ -135,16 +135,18 @@ describe("dream evolution protocol", () => {
         requestId: "request-2",
         workspaceId: "wks_1",
         agentId: "agent-1",
-        nodeId: "node-1",
+        direction: "Keep the graph readable.",
+        progressId: "progress-1",
       }),
-    ).toMatchObject({ nodeId: "node-1" });
+    ).toMatchObject({ direction: "Keep the graph readable.", progressId: "progress-1" });
     expect(
       SessionInboundMessageSchema.parse({
         type: "dream.evolution.fork.request",
         requestId: "request-2",
         workspaceId: "wks_1",
         agentId: "agent-1",
-        nodeId: "node-1",
+        direction: "Keep the graph readable.",
+        progressId: "progress-1",
       }).type,
     ).toBe("dream.evolution.fork.request");
 
@@ -164,6 +166,50 @@ describe("dream evolution protocol", () => {
     });
     expect(response.payload.fork?.new_agent_id).toBe("agent-new");
     expect(SessionOutboundMessageSchema.parse(response).type).toBe("dream.evolution.fork.response");
+  });
+
+  it("accepts legacy node fork requests for daemons without progress fork support", () => {
+    expect(
+      DreamEvolutionForkRequestSchema.parse({
+        type: "dream.evolution.fork.request",
+        requestId: "request-legacy",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        nodeId: "node-1",
+      }),
+    ).toMatchObject({ nodeId: "node-1" });
+  });
+
+  it("rejects mixed or incomplete fork requests", () => {
+    expect(() =>
+      DreamEvolutionForkRequestSchema.parse({
+        type: "dream.evolution.fork.request",
+        requestId: "request-mixed",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        direction: "Keep the graph readable.",
+        progressId: "progress-1",
+        nodeId: "node-1",
+      }),
+    ).toThrow();
+    expect(() =>
+      DreamEvolutionForkRequestSchema.parse({
+        type: "dream.evolution.fork.request",
+        requestId: "request-missing",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        direction: "Keep the graph readable.",
+      }),
+    ).toThrow();
+    expect(() =>
+      SessionInboundMessageSchema.parse({
+        type: "dream.evolution.fork.request",
+        requestId: "request-missing",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        progressId: "progress-1",
+      }),
+    ).toThrow();
   });
 
   it("accepts direction branch snapshots and their progress nodes", () => {
@@ -199,6 +245,9 @@ describe("dream evolution protocol", () => {
           last_decision: "continue",
           forkable: true,
           fork_node_id: "round-1",
+          fork_progress_id: "record-1",
+          fork_origin_node_id: "origin-direction",
+          fork_origin_progress_id: "origin-record",
           progress_nodes: [
             {
               record_id: "record-1",
@@ -216,6 +265,9 @@ describe("dream evolution protocol", () => {
               blocked_reason: "",
               run_id: "run-1",
               occurred_at: "2026-12-01T08:00:00.000Z",
+              direction_node_id: "direction-1",
+              forkable: true,
+              fork_error: "",
             },
           ],
           events: [],
@@ -259,6 +311,12 @@ describe("dream evolution protocol", () => {
         payload: { requestId: "request-3", snapshot: directionSnapshot, error: null },
       }).payload.snapshot?.nodes[0]?.progress_nodes[0]?.record_id,
     ).toBe("record-1");
+    expect(
+      DreamDirectionEvolutionGetResponseSchema.parse({
+        type: "dream.direction.evolution.get.response",
+        payload: { requestId: "request-3", snapshot: directionSnapshot, error: null },
+      }).payload.snapshot?.nodes[0]?.progress_nodes[0],
+    ).toMatchObject({ forkable: true, direction_node_id: "direction-1" });
     expect(
       DreamDirectionEvolutionGetRequestSchema.parse({
         type: "dream.direction.evolution.get.request",

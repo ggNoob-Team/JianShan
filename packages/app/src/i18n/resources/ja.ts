@@ -141,6 +141,8 @@ export const ja: TranslationResources = {
     selectDirectionHint: "Select a direction to inspect its branch and rounds.",
     forkDirectionHint:
       "Creates a new agent branch from the latest available anchor in this direction.",
+    forkDirectionPlaceholder: "分岐後に使う方向を入力してください。",
+    forkDirectionRequired: "分岐する前に新しい方向を入力してください。",
     goal: "最終目標",
     emptyTitle: "進化ノードはまだありません",
     emptyDescription: "この筑夢タスクには有効な進化記録がまだありません。",

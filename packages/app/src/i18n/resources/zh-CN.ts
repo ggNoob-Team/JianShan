@@ -140,6 +140,8 @@ export const zhCN: TranslationResources = {
     occurredAt: "发生时间",
     selectDirectionHint: "选择一个方向节点，查看该分支及其轮次进展。",
     forkDirectionHint: "从该方向内最新的可用消息锚点创建新的 Agent 分支。",
+    forkDirectionPlaceholder: "输入分叉后要采用的新方向",
+    forkDirectionRequired: "请先输入分叉后的新方向。",
     goal: "最终目标",
     emptyTitle: "还没有进化节点",
     emptyDescription: "这个筑梦任务还没有启用后的进化记录。",

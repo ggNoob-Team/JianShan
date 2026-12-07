@@ -91,7 +91,48 @@ describe("DreamEvolutionService", () => {
           pageSize: 50,
           includeHeartbeats: false,
         },
-        "node-1",
+        {
+          direction: "Keep the graph readable.",
+          progressId: "progress-1",
+        },
+      ),
+    ).resolves.toEqual(fork.fork);
+
+    expect(callTool).toHaveBeenCalledWith("dream_fork", {
+      task_id: "DREAM-20261201000000-abcdef12",
+      direction: "Keep the graph readable.",
+      progress_id: "progress-1",
+    });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the legacy node_id contract when no progress id is supplied", async () => {
+    const fork = {
+      task: snapshot.task,
+      fork: {
+        source_node_id: "node-1",
+        branch_id: "DREAM-20261201000000-abcdef12:branch-2",
+        old_agent_id: "agent-run",
+        new_agent_id: "agent-fork",
+        status: "ready",
+      },
+    };
+    const callTool = vi.fn(async () => textResult(fork));
+    const service = new DreamEvolutionService(async () => ({
+      callTool,
+      close: async () => undefined,
+    }));
+
+    await expect(
+      service.fork(
+        {
+          workspaceName: "dream/dream-20261201000000-abcdef12",
+          agentId: "agent-run",
+          page: 0,
+          pageSize: 50,
+          includeHeartbeats: false,
+        },
+        { nodeId: "node-1" },
       ),
     ).resolves.toEqual(fork.fork);
 
@@ -99,10 +140,9 @@ describe("DreamEvolutionService", () => {
       task_id: "DREAM-20261201000000-abcdef12",
       node_id: "node-1",
     });
-    expect(close).toHaveBeenCalledOnce();
   });
 
-  it("loads direction branches and maps direction-level forkability", async () => {
+  it("maps direction forkability from progress nodes, not source record ids or fork origins", async () => {
     const directionNode = {
       node_id: "direction-1",
       parent_node_id: "",
@@ -115,7 +155,7 @@ describe("DreamEvolutionService", () => {
       status: "active",
       confidence: 0.85,
       session_refs: ["run-1"],
-      source_record_ids: ["record-1"],
+      source_record_ids: ["record-1", "record-2", "origin-progress"],
       evidence: ["evidence"],
       next_action: "Continue",
       source: "inferred",
@@ -128,6 +168,8 @@ describe("DreamEvolutionService", () => {
       run_count: 1,
       evidence_count: 1,
       last_decision: "continue",
+      fork_origin_node_id: "old-node",
+      fork_origin_progress_id: "origin-progress",
       progress_nodes: [
         {
           record_id: "record-1",
@@ -145,6 +187,29 @@ describe("DreamEvolutionService", () => {
           blocked_reason: "",
           run_id: "run-1",
           occurred_at: "2026-12-01T08:00:00.000000+00:00",
+          direction_node_id: "direction-1",
+          forkable: false,
+          fork_error: "该进展没有可用的分叉锚点",
+        },
+        {
+          record_id: "record-2",
+          round_id: "round-2",
+          round: 2,
+          phase: "judged",
+          source: "judge",
+          summary: "The latest round made progress.",
+          direction: "Keep the graph readable.",
+          goal_gap: "One step remains.",
+          progress: "improved",
+          decision: "continue",
+          evidence: ["A test passed."],
+          next_action: "Run the next round.",
+          blocked_reason: "",
+          run_id: "run-2",
+          occurred_at: "2026-12-01T08:01:00.000000+00:00",
+          direction_node_id: "direction-1",
+          forkable: true,
+          fork_error: "",
         },
       ],
       events: [],
@@ -152,25 +217,32 @@ describe("DreamEvolutionService", () => {
       created_at: "2026-12-01T08:00:00.000000+00:00",
       updated_at: "2026-12-01T08:00:00.000000+00:00",
     };
+    const directionWithoutProgress = {
+      ...directionNode,
+      node_id: "direction-2",
+      title: "Direction 2",
+      source_record_ids: ["record-1"],
+      progress_nodes: [],
+    };
     const directionSnapshot = {
       mode: "semantic",
       granularity: "direction_branch",
       task: snapshot.task,
-      nodes: [directionNode],
+      nodes: [directionNode, directionWithoutProgress],
       context_nodes: [],
       edges: [],
       pagination: {
         page: 0,
         page_size: 20,
-        total_nodes: 1,
+        total_nodes: 2,
         total_pages: 1,
         start: 0,
-        end: 1,
+        end: 2,
         has_older: false,
         has_newer: false,
       },
       summary: {
-        node_count: 1,
+        node_count: 2,
         curated_count: 0,
         inferred_count: 1,
         by_type: { goal: 1 },
@@ -221,10 +293,15 @@ describe("DreamEvolutionService", () => {
       fork_anchor_status: "available",
       fork_error: "",
     };
+    const originNode = {
+      ...oldNode,
+      node_id: "origin-round",
+      events: [{ ...oldNode.events[0], record_id: "origin-progress" }],
+    };
     const oldSnapshot = {
       ...snapshot,
-      nodes: [oldNode],
-      pagination: { ...snapshot.pagination, total_nodes: 1, total_pages: 1, end: 1 },
+      nodes: [oldNode, originNode],
+      pagination: { ...snapshot.pagination, total_nodes: 2, total_pages: 1, end: 2 },
     };
     const callTool = vi.fn(async (name: string) =>
       textResult(name === "dream_direction_evolution" ? directionSnapshot : oldSnapshot),
@@ -251,7 +328,12 @@ describe("DreamEvolutionService", () => {
     expect(result.nodes[0]).toMatchObject({
       node_id: "direction-1",
       forkable: true,
-      fork_node_id: "round-1",
+      fork_progress_id: "record-2",
+    });
+    expect(result.nodes[1]).toMatchObject({
+      node_id: "direction-2",
+      forkable: false,
+      fork_error: "该方向没有可用的进展锚点",
     });
   });
 

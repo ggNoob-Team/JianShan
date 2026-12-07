@@ -3417,7 +3417,11 @@ export class Session {
           pageSize: 50,
           includeHeartbeats: false,
         },
-        msg.nodeId,
+        {
+          ...(msg.direction ? { direction: msg.direction } : {}),
+          ...(msg.progressId ? { progressId: msg.progressId } : {}),
+          ...(msg.nodeId ? { nodeId: msg.nodeId } : {}),
+        },
       );
       this.emit({
         type: "dream.evolution.fork.response",

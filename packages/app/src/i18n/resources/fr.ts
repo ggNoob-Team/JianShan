@@ -143,6 +143,8 @@ export const fr: TranslationResources = {
     selectDirectionHint: "Select a direction to inspect its branch and rounds.",
     forkDirectionHint:
       "Creates a new agent branch from the latest available anchor in this direction.",
+    forkDirectionPlaceholder: "Saisissez la direction à utiliser après la bifurcation.",
+    forkDirectionRequired: "Saisissez une nouvelle direction avant de bifurquer.",
     goal: "Objectif",
     emptyTitle: "Aucun nœud d’évolution",
     emptyDescription: "Cette tâche Dream n’a pas encore de suivi d’évolution activé.",

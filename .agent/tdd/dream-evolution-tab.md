@@ -2,27 +2,30 @@
 
 ## 行为矩阵
 
-| 场景                   | 期望行为                                                                           | 覆盖                                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 筑梦工作区 agent tab   | 右键菜单出现“进化图”，选择后打开绑定该 agent 会话的新 tab。                        | `workspace-tab-menu.test.ts`、浏览器验收                               |
-| 普通工作区或旧 daemon  | 不出现入口；daemon 未声明 `dreamEvolution` 时不发送新 RPC。                        | `workspace-tab-menu.test.ts`、feature gate、typecheck                  |
-| 协议边界               | `page` 小于 0、`pageSize` 大于 200 被拒绝；请求/响应进入 session union。           | `messages.dream-evolution.test.ts`                                     |
-| 会话到任务映射         | 优先从 workspace branch 取任务 ID；取不到时匹配 `run.agent_id`、`judge_agent_id`。 | `evolution.test.ts`                                                    |
-| MCP 工具缺失或状态陈旧 | MCP 报错时回退到 myAgents HTTP evolution API，避免显示“未知工具动作”。             | `evolution.test.ts`、真实 myAgents 集成验证                            |
-| 无关联任务             | 返回可展示错误，不伪造空任务。                                                     | `evolution.test.ts`                                                    |
-| MCP 结果格式           | 同时接受 `structuredContent` 和 text JSON；无论成功失败都关闭 MCP 连接。           | `evolution.test.ts`                                                    |
-| 图布局                 | 节点按轮次排列，多方向分 lane，上下文节点弱化，过滤只 dim 不删除。                 | `model.test.ts`                                                        |
-| 节点详情               | 点击图中节点后详情显示对应轮次、Judge 判断、目标差距、证据和事件。                 | 浏览器验收                                                             |
-| 节点分叉               | 选择可分叉节点后可创建该节点的新对话分支，并打开新 Agent tab。                     | `evolution.test.ts`、`messages.dream-evolution.test.ts`、myAgents 测试 |
-| 分叉失败反馈           | 缺少锚点、任务终态或 MCP 失败时，按钮不重复提交，详情内显示错误。                  | 面板交互验收、`dream_tools` 测试                                       |
-| 方向分支数据           | 使用 `dream_direction_evolution`，方向节点包含可展开的 `progress_nodes`。          | `evolution.test.ts`、`messages.dream-evolution.test.ts`                |
-| 方向图布局             | 根方向在底部，后续方向向上排列；首屏折叠并按视口适配全部方向节点。                 | `direction-model.test.ts`、浏览器验收                                  |
-| 方向节点展开           | 展开方向后将具体轮次横向展开，轮次不提供 fork 入口。                               | `direction-model.test.ts`、面板交互验收                                |
-| 方向级 fork            | fork 入口只出现在方向详情，使用方向内最新可用的轮次锚点。                          | `evolution.test.ts`、真实 myAgents MCP 验证                            |
-| 大方向图加载           | 自动拉取方向分页并合并节点/边，首屏仍适配全部已加载方向；同级分支横向展开。        | `direction-model.test.ts`、真实参考任务 MCP 验证                       |
-| 大任务浏览             | 分页访问全部节点；heartbeat 开关重新分页。                                         | 浏览器验收                                                             |
-| 缩放与复位             | Ctrl/捏合缩放和复位可用；选中节点不触发缩放。                                      | 浏览器验收、`zoomable-viewport` 回归                                   |
-| 响应式                 | 1440、1024、390 视口均无页面横向溢出，窄屏切换为上下布局并精简分页控件。           | 浏览器验收                                                             |
+| 场景                   | 期望行为                                                                                | 覆盖                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 筑梦工作区 agent tab   | 右键菜单出现“进化图”，选择后打开绑定该 agent 会话的新 tab。                             | `workspace-tab-menu.test.ts`、浏览器验收                               |
+| 普通工作区或旧 daemon  | 不出现入口；daemon 未声明 `dreamEvolution` 时不发送新 RPC。                             | `workspace-tab-menu.test.ts`、feature gate、typecheck                  |
+| 协议边界               | `page` 小于 0、`pageSize` 大于 200 被拒绝；请求/响应进入 session union。                | `messages.dream-evolution.test.ts`                                     |
+| 会话到任务映射         | 优先从 workspace branch 取任务 ID；取不到时匹配 `run.agent_id`、`judge_agent_id`。      | `evolution.test.ts`                                                    |
+| MCP 工具缺失或状态陈旧 | MCP 报错时回退到 myAgents HTTP evolution API，避免显示“未知工具动作”。                  | `evolution.test.ts`、真实 myAgents 集成验证                            |
+| 无关联任务             | 返回可展示错误，不伪造空任务。                                                          | `evolution.test.ts`                                                    |
+| MCP 结果格式           | 同时接受 `structuredContent` 和 text JSON；无论成功失败都关闭 MCP 连接。                | `evolution.test.ts`                                                    |
+| 图布局                 | 节点按轮次排列，多方向分 lane，上下文节点弱化，过滤只 dim 不删除。                      | `model.test.ts`                                                        |
+| 节点详情               | 点击图中节点后详情显示对应轮次、Judge 判断、目标差距、证据和事件。                      | 浏览器验收                                                             |
+| 节点分叉               | 选择可分叉节点后可创建该节点的新对话分支，并打开新 Agent tab。                          | `evolution.test.ts`、`messages.dream-evolution.test.ts`、myAgents 测试 |
+| 分叉失败反馈           | 缺少锚点、任务终态或 MCP 失败时，按钮不重复提交，详情内显示错误。                       | 面板交互验收、`dream_tools` 测试                                       |
+| 方向分支数据           | 使用 `dream_direction_evolution`，方向节点包含可展开的 `progress_nodes`。               | `evolution.test.ts`、`messages.dream-evolution.test.ts`                |
+| 方向图布局             | 根方向在底部，后续方向向上排列；首屏折叠并按视口适配全部方向节点。                      | `direction-model.test.ts`、浏览器验收                                  |
+| 方向节点展开           | 展开方向后将具体轮次横向展开，轮次不提供 fork 入口。                                    | `direction-model.test.ts`、面板交互验收                                |
+| 方向级 fork            | fork 入口只出现在方向详情，先输入新方向，再使用该方向最新可用 progress 锚点。           | `evolution.test.ts`、`messages.dream-evolution.test.ts`、客户端测试    |
+| 进度 fork 契约         | 新 MCP 发送 `task_id + direction + progress_id`；旧 daemon 只发送 `node_id`。           | `evolution.test.ts`、`session.test.ts`、`daemon-client.test.ts`        |
+| fork 锚点来源          | 只使用 `progress_nodes` 中的 forkable 记录，不使用 `source_record_ids` 或 fork origin。 | `evolution.test.ts`                                                    |
+| fork 能力门禁          | 新 daemon 声明 `dreamEvolutionForkProgress`；旧 daemon 仍走旧请求。                     | feature test、typecheck                                                |
+| 大方向图加载           | 自动拉取方向分页并合并节点/边，首屏仍适配全部已加载方向；同级分支横向展开。             | `direction-model.test.ts`、真实参考任务 MCP 验证                       |
+| 大任务浏览             | 分页访问全部节点；heartbeat 开关重新分页。                                              | 浏览器验收                                                             |
+| 缩放与复位             | Ctrl/捏合缩放和复位可用；选中节点不触发缩放。                                           | 浏览器验收、`zoomable-viewport` 回归                                   |
+| 响应式                 | 1440、1024、390 视口均无页面横向溢出，窄屏切换为上下布局并精简分页控件。                | 浏览器验收                                                             |
 
 ## 红证据
 
@@ -38,6 +41,8 @@
 - 分页合并和同级分支横向避让测试先新增；旧实现不能合并多页且分支会重叠，实现后通过。
 - 修复“未知工具动作: dream_evolution”时先新增回退测试，`buildDreamEvolutionHttpUrl is not a function` 和 MCP stale fallback 测试失败；实现后通过。
 - 浏览器迭代中先发现 SVG 节点在超大横向画布中缩得不可读，随后改为分行网格并设置可读初始缩放；又发现 pointer capture 吞掉节点点击，改为移动后再 capture，并用图形上方的透明 Pressable 命中层保证点击、键盘焦点与移动端触摸都可选中节点。
+- 最新 MCP 适配先新增 legacy `node_id` 测试，初始失败：`direction.trim()` 读取 undefined；session 测试同时暴露旧请求被错误补了空 `direction`。
+- 方向锚点测试先构造 `source_record_ids`/`fork_origin_progress_id` 可 fork、但 `progress_nodes` 不可 fork 的场景，旧实现会错误选中来源记录。
 
 ## 绿证据
 
@@ -52,6 +57,9 @@
 - `npm run build --workspace=@getpaseo/server` -> 通过。
 - `npm run lint -- <changed ts/tsx files>` -> 0 warnings, 0 errors。
 - `npm run format` -> 通过。
+- 最新 MCP fork 适配：`messages.dream-evolution.test.ts` 9 passed；`evolution.test.ts` 13 passed；session 定向测试 3 passed；`daemon-client.test.ts` 新增请求形状测试 1 passed；`resources.test.ts` 40 passed；`direction-model.test.ts` 4 passed。
+- `npm run typecheck --workspace=@getpaseo/protocol`、client、server、app -> 全部通过。
+- `npm run lint -- <本改动文件>` -> 0 warnings, 0 errors。
 
 ## 变异敏感性
 
@@ -63,6 +71,8 @@
 - 删除 `DreamEvolutionService.fork` 的 MCP 调用参数：新增 fork 测试失败；恢复后通过。
 - 将方向图根节点移到顶部：`direction-model.test.ts` 的底部根节点断言失败；恢复后通过。
 - 去掉分页合并：分页合并测试失败；去掉同级分支横向间距：同级分支不重叠断言失败；恢复后通过。
+- 将方向 fork 候选改回 `source_record_ids`：`evolution.test.ts` 的 progress 锚点断言失败；恢复为 `progress_nodes` 后通过。
+- 旧 daemon 分支若补发空 `direction`：`session.test.ts` 的 legacy 请求断言失败；恢复条件展开后通过。
 
 ## 浏览器验收
 

@@ -138,6 +138,8 @@ export const en = {
     selectDirectionHint: "Select a direction to inspect its branch and rounds.",
     forkDirectionHint:
       "Creates a new agent branch from the latest available anchor in this direction.",
+    forkDirectionPlaceholder: "Enter the direction to use after forking.",
+    forkDirectionRequired: "Enter a new direction before forking.",
     goal: "Goal",
     emptyTitle: "No evolution nodes yet",
     emptyDescription: "This Dream task has no enabled evolution records yet.",

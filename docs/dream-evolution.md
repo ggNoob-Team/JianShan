@@ -28,16 +28,23 @@ individual rounds. The graph root sits at the bottom and later directions grow u
 loads all direction pages before rendering; sibling branches use separate columns. Initially every
 direction is collapsed and the viewport is fitted to all direction nodes. Expanding a direction lays
 its `progress_nodes` out to the right; each progress node represents a concrete round and can be
-selected for its summary, evidence, gap, next action, and timing.
+selected for its summary, evidence, gap, next action, and timing. The direction node's fork anchor is
+chosen from the latest forkable entry in that direction's `progress_nodes`; `source_record_ids` and
+`fork_origin_progress_id` are provenance data, not fork anchors for the current direction.
 
 ## Forking a node
 
-The direction detail action calls `dream.evolution.fork.request` with the workspace, agent, and the
-latest forkable round id behind that direction. The daemon resolves the task and calls the myAgents
-MCP `dream_fork` tool with only `task_id` and `node_id`. When `new_agent_id` is omitted, myAgents
-creates a new Paseo conversation from the direction's latest available assistant-message anchor,
-then binds that Agent to a new evolution branch. The response includes the new Agent and deep link;
-the app opens the Agent tab. Individual progress nodes never expose a fork action.
+The direction detail action asks for a new direction and calls `dream.evolution.fork.request` with
+the workspace, agent, `direction`, and the latest forkable progress record id behind that direction.
+The daemon resolves the task and calls the myAgents MCP `dream_fork` tool with `task_id`, `direction`,
+and `progress_id`. When `new_agent_id` is omitted, myAgents creates a new Paseo conversation from the
+selected progress node's assistant-message anchor, then binds that Agent to a new evolution branch.
+The response includes the new Agent and deep link; the app opens the Agent tab. Individual progress
+nodes never expose a fork action.
+
+Older daemons still receive the legacy request shape with `node_id`. The new request shape is gated by
+`server_info.features.dreamEvolutionForkProgress`; a new app connects to the legacy path when that
+feature is absent.
 
 The action is available only when the daemon advertises `server_info.features.dreamEvolutionFork`.
 Older daemons keep the read-only graph and do not receive the new RPC.
@@ -62,8 +69,10 @@ when the live myAgents web origin is not `https://myagents.zxyz.app`.
 ## Feature gate
 
 The daemon advertises `server_info.features.dreamEvolution`,
-`server_info.features.dreamEvolutionDirection`, and `server_info.features.dreamEvolutionFork`. The
-context-menu entry and persisted tab are hidden when the connected daemon does not advertise the
-graph feature; the direction projection is hidden unless its feature is advertised. The direction
-fork action is hidden unless the fork feature is advertised. A new app does not send these RPCs to
-an older daemon.
+`server_info.features.dreamEvolutionDirection`, `server_info.features.dreamEvolutionFork`, and
+`server_info.features.dreamEvolutionForkProgress`. The context-menu entry and persisted tab are hidden
+when the connected daemon does not advertise the graph feature; the direction projection is hidden
+unless its feature is advertised. The direction fork action is hidden unless the fork feature is
+advertised. A new app uses the progress-based fork contract only when the progress feature is
+advertised; otherwise it sends the legacy `node_id` request. A new app does not send these RPCs to an
+older daemon.

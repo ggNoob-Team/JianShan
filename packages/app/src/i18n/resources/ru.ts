@@ -142,6 +142,8 @@ export const ru: TranslationResources = {
     selectDirectionHint: "Select a direction to inspect its branch and rounds.",
     forkDirectionHint:
       "Creates a new agent branch from the latest available anchor in this direction.",
+    forkDirectionPlaceholder: "Введите направление, которое будет использоваться после ветвления.",
+    forkDirectionRequired: "Введите новое направление перед ветвлением.",
     goal: "Цель",
     emptyTitle: "Узлов эволюции пока нет",
     emptyDescription: "У этой задачи Dream пока нет включённых записей эволюции.",

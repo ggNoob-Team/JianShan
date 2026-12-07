@@ -12,6 +12,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { CanvasPressTarget } from "@/components/ui/canvas-press-target";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
+import { EditingTextInput as TextInput } from "@/components/ui/text-input";
 import { ZoomableViewport } from "@/components/zoomable-viewport";
 import { useFetchQuery } from "@/data/query";
 import {
@@ -472,6 +473,7 @@ function DirectionDetail({
   locale,
   projectName,
   forkSupported,
+  forkProgressSupported,
   forking,
   forkError,
   t,
@@ -481,12 +483,14 @@ function DirectionDetail({
   locale: string;
   projectName: string;
   forkSupported: boolean;
+  forkProgressSupported: boolean;
   forking: boolean;
   forkError: string | null;
   t: (key: string, options?: Record<string, unknown>) => string;
-  onFork: (node: DreamDirectionNode) => void;
+  onFork: (node: DreamDirectionNode, direction: string) => void;
 }) {
-  const fork = useCallback(() => onFork(node), [node, onFork]);
+  const [forkDirection, setForkDirection] = useState("");
+  const fork = useCallback(() => onFork(node, forkDirection.trim()), [forkDirection, node, onFork]);
   return (
     <View style={styles.detailContent}>
       <View style={styles.badgeRow}>
@@ -547,8 +551,23 @@ function DirectionDetail({
       </View>
       {forkSupported ? (
         <View style={styles.forkSection}>
-          {node.forkable && node.fork_node_id ? (
+          {node.forkable && (node.fork_progress_id || node.fork_node_id) ? (
             <>
+              {forkProgressSupported && node.fork_progress_id ? (
+                <View style={styles.forkField}>
+                  <Text style={styles.forkLabel}>{t("dreamEvolution.direction")}</Text>
+                  <TextInput
+                    initialValue={forkDirection}
+                    onChangeText={setForkDirection}
+                    multiline
+                    placeholder={t("dreamEvolution.forkDirectionPlaceholder")}
+                    placeholderTextColor={styles.forkPlaceholder.color}
+                    style={styles.forkInput}
+                    accessibilityLabel={t("dreamEvolution.forkDirectionPlaceholder")}
+                    testID="dream-direction-fork-direction"
+                  />
+                </View>
+              ) : null}
               <Button
                 size="md"
                 variant="outline"
@@ -641,6 +660,7 @@ function DirectionEvolutionContent({
   locale,
   projectName,
   forkSupported,
+  forkProgressSupported,
   forking,
   forkError,
   t,
@@ -663,6 +683,7 @@ function DirectionEvolutionContent({
   locale: string;
   projectName: string;
   forkSupported: boolean;
+  forkProgressSupported: boolean;
   forking: boolean;
   forkError: string | null;
   t: (key: string, options?: Record<string, unknown>) => string;
@@ -671,7 +692,7 @@ function DirectionEvolutionContent({
   onToggleDirection: (nodeId: string) => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
-  onFork: (node: DreamDirectionNode) => void;
+  onFork: (node: DreamDirectionNode, direction: string) => void;
   onRefresh: () => void;
 }) {
   if (loading) {
@@ -757,10 +778,12 @@ function DirectionEvolutionContent({
   } else if (selectedDirection) {
     detailContent = (
       <DirectionDetail
+        key={selectedDirection.node_id}
         node={selectedDirection}
         locale={locale}
         projectName={projectName}
         forkSupported={forkSupported}
+        forkProgressSupported={forkProgressSupported}
         forking={forking}
         forkError={forkError}
         t={t}
@@ -806,6 +829,7 @@ export function DreamDirectionEvolutionPanel() {
   const client = useHostRuntimeClient(serverId);
   const supported = useHostFeature(serverId, "dreamEvolutionDirection");
   const forkSupported = useHostFeature(serverId, "dreamEvolutionFork");
+  const forkProgressSupported = useHostFeature(serverId, "dreamEvolutionForkProgress");
   const workspace = useWorkspace(serverId, workspaceId);
   const projectName = workspace?.projectDisplayName.trim() || "Paseo";
   const [selectedDirectionId, setSelectedDirectionId] = useState<string | null>(null);
@@ -918,11 +942,16 @@ export function DreamDirectionEvolutionPanel() {
   const handleCollapseAll = useCallback(() => setExpandedNodeIds(new Set()), []);
   const handleRefresh = useCallback(() => void query.refetch(), [query]);
   const handleFork = useCallback(
-    async (node: DreamDirectionNode) => {
-      if (!client || !node.fork_node_id) {
+    async (node: DreamDirectionNode, direction: string) => {
+      const useProgressFork = forkProgressSupported && Boolean(node.fork_progress_id);
+      if (!client || (!useProgressFork && !node.fork_node_id)) {
         setForkError(
           t("dreamEvolution.forkUnavailable", { error: t("dreamEvolution.forkNoAnchor") }),
         );
+        return;
+      }
+      if (useProgressFork && !direction.trim()) {
+        setForkError(t("dreamEvolution.forkDirectionRequired"));
         return;
       }
       setForkError(null);
@@ -931,7 +960,9 @@ export function DreamDirectionEvolutionPanel() {
         const result = await client.forkDreamEvolution({
           workspaceId,
           agentId: target.agentId,
-          nodeId: node.fork_node_id,
+          ...(useProgressFork
+            ? { direction: direction.trim(), progressId: node.fork_progress_id }
+            : { nodeId: node.fork_node_id }),
         });
         if (result.error) throw new Error(result.error);
         if (!result.fork) throw new Error(t("dreamEvolution.forkFailed"));
@@ -943,7 +974,7 @@ export function DreamDirectionEvolutionPanel() {
         setForking(false);
       }
     },
-    [client, openAgentTab, query, t, target.agentId, workspaceId],
+    [client, forkProgressSupported, openAgentTab, query, t, target.agentId, workspaceId],
   );
 
   if (!supported) {
@@ -992,6 +1023,7 @@ export function DreamDirectionEvolutionPanel() {
         locale={i18n.language}
         projectName={projectName}
         forkSupported={forkSupported}
+        forkProgressSupported={forkProgressSupported}
         forking={forking}
         forkError={forkError}
         t={t}
@@ -1138,6 +1170,25 @@ const styles = StyleSheet.create((theme) => ({
     borderTopColor: theme.colors.border,
   },
   forkHint: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm, lineHeight: 19 },
+  forkField: { gap: theme.spacing[1] },
+  forkLabel: {
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.medium,
+  },
+  forkInput: {
+    minHeight: 84,
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[2],
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surface0,
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.sm,
+    textAlignVertical: "top",
+  },
+  forkPlaceholder: { color: theme.colors.foregroundMuted },
   forkUnavailable: {
     color: theme.colors.statusWarning,
     fontSize: theme.fontSize.sm,

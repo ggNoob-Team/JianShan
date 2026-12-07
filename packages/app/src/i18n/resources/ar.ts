@@ -141,6 +141,8 @@ export const ar: TranslationResources = {
     selectDirectionHint: "Select a direction to inspect its branch and rounds.",
     forkDirectionHint:
       "Creates a new agent branch from the latest available anchor in this direction.",
+    forkDirectionPlaceholder: "أدخل الاتجاه الذي تريد استخدامه بعد التفرّع.",
+    forkDirectionRequired: "أدخل اتجاهًا جديدًا قبل التفرّع.",
     goal: "الهدف",
     emptyTitle: "لا توجد عقد تطور بعد",
     emptyDescription: "لا توجد سجلات تطور مفعّلة لهذه المهمة بعد.",

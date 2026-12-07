@@ -6619,9 +6619,18 @@ export class DaemonClient {
   async forkDreamEvolution(options: {
     workspaceId: string;
     agentId: string;
-    nodeId: string;
+    direction?: string;
+    progressId?: string;
+    nodeId?: string;
     requestId?: string;
   }): Promise<{ fork: DreamEvolutionFork | null; error: string | null }> {
+    const direction = options.direction?.trim();
+    if (options.progressId && !direction) {
+      throw new Error("分叉方向不能为空");
+    }
+    if (!options.progressId && !options.nodeId) {
+      throw new Error("分叉必须指定 progressId 或 nodeId");
+    }
     const requestId = this.createRequestId(options.requestId);
     const payload =
       await this.sendNamespacedCorrelatedSessionRequest<"dream.evolution.fork.response">({
@@ -6631,7 +6640,9 @@ export class DaemonClient {
           requestId,
           workspaceId: options.workspaceId,
           agentId: options.agentId,
-          nodeId: options.nodeId,
+          ...(options.progressId
+            ? { direction, progressId: options.progressId }
+            : { nodeId: options.nodeId }),
         },
       });
     return { fork: payload.fork, error: payload.error };

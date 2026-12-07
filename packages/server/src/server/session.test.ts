@@ -515,6 +515,59 @@ test("routes dream evolution fork requests to the MCP reader", async () => {
     requestId: "fork-request-1",
     workspaceId: "wks_1",
     agentId: "agent-1",
+    direction: "Keep the graph readable.",
+    progressId: "progress-1",
+  });
+
+  expect(dreamEvolution.fork).toHaveBeenCalledWith(
+    {
+      workspaceName: "dream/dream-20261201000000-abcdef12",
+      agentId: "agent-1",
+      page: 0,
+      pageSize: 50,
+      includeHeartbeats: false,
+    },
+    {
+      direction: "Keep the graph readable.",
+      progressId: "progress-1",
+    },
+  );
+  expect(messages).toContainEqual({
+    type: "dream.evolution.fork.response",
+    payload: { requestId: "fork-request-1", fork, error: null },
+  });
+});
+
+test("routes legacy dream evolution fork requests without progress fields", async () => {
+  const messages: SessionOutboundMessage[] = [];
+  const fork = {
+    source_node_id: "node-1",
+    branch_id: "branch-2",
+    old_agent_id: "agent-old",
+    new_agent_id: "agent-new",
+    status: "ready",
+  };
+  const dreamEvolution = {
+    get: vi.fn(),
+    getDirection: vi.fn(),
+    fork: vi.fn(async () => fork),
+  };
+  const session = createSessionForTest({
+    messages,
+    dreamEvolution,
+    workspaceRegistry: {
+      get: vi.fn(async () => ({
+        branch: "dream/dream-20261201000000-abcdef12",
+        displayName: "dream/dream-20261201000000-abcdef12",
+      })),
+    },
+  });
+
+  await session.handleMessage({
+    type: "dream.evolution.fork.request",
+    requestId: "fork-request-legacy",
+    workspaceId: "wks_1",
+    agentId: "agent-1",
     nodeId: "node-1",
   });
 
@@ -526,12 +579,8 @@ test("routes dream evolution fork requests to the MCP reader", async () => {
       pageSize: 50,
       includeHeartbeats: false,
     },
-    "node-1",
+    { nodeId: "node-1" },
   );
-  expect(messages).toContainEqual({
-    type: "dream.evolution.fork.response",
-    payload: { requestId: "fork-request-1", fork, error: null },
-  });
 });
 
 test("routes dream direction evolution requests to the MCP reader", async () => {

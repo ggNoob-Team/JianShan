@@ -141,6 +141,8 @@ export const ko: TranslationResources = {
     selectDirectionHint: "Select a direction to inspect its branch and rounds.",
     forkDirectionHint:
       "Creates a new agent branch from the latest available anchor in this direction.",
+    forkDirectionPlaceholder: "분기 후 사용할 방향을 입력하세요.",
+    forkDirectionRequired: "분기하기 전에 새 방향을 입력하세요.",
     goal: "최종 목표",
     emptyTitle: "아직 진화 노드가 없습니다",
     emptyDescription: "이 드림 작업에는 아직 활성화된 진화 기록이 없습니다.",

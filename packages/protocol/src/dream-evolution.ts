@@ -117,6 +117,9 @@ export const DreamDirectionActivitySchema = z.object({
   blocked_reason: z.string(),
   run_id: z.string(),
   occurred_at: z.string(),
+  direction_node_id: z.string().optional(),
+  forkable: z.boolean().optional(),
+  fork_error: z.string().optional(),
 });
 export type DreamDirectionActivity = z.infer<typeof DreamDirectionActivitySchema>;
 
@@ -153,6 +156,9 @@ export const DreamDirectionNodeSchema = z.object({
   is_context: z.boolean().optional(),
   forkable: z.boolean().optional(),
   fork_node_id: z.string().optional(),
+  fork_progress_id: z.string().optional(),
+  fork_origin_node_id: z.string().optional(),
+  fork_origin_progress_id: z.string().optional(),
   fork_error: z.string().optional(),
 });
 export type DreamDirectionNode = z.infer<typeof DreamDirectionNodeSchema>;
@@ -233,6 +239,8 @@ export const DreamEvolutionForkSchema = z.object({
   workspace_id: z.string().optional(),
   server_id: z.string().optional(),
   deep_link: z.string().optional(),
+  source_progress_id: z.string().optional(),
+  source_semantic_node_id: z.string().optional(),
 });
 export type DreamEvolutionFork = z.infer<typeof DreamEvolutionForkSchema>;
 
@@ -265,9 +273,34 @@ export const DreamEvolutionForkRequestSchema = z
     requestId: z.string(),
     workspaceId: z.string(),
     agentId: z.string(),
-    nodeId: z.string(),
+    direction: z.string().min(1).optional(),
+    progressId: z.string().min(1).optional(),
+    nodeId: z.string().min(1).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((message, context) => {
+    if (!message.progressId && !message.nodeId) {
+      context.addIssue({
+        code: "custom",
+        message: "progressId 或 nodeId 必须指定一个",
+        path: ["progressId"],
+      });
+    }
+    if (message.progressId && message.nodeId) {
+      context.addIssue({
+        code: "custom",
+        message: "progressId 与 nodeId 只能指定一个",
+        path: ["progressId"],
+      });
+    }
+    if (message.progressId && !message.direction) {
+      context.addIssue({
+        code: "custom",
+        message: "progressId 必须同时提供 direction",
+        path: ["direction"],
+      });
+    }
+  });
 export type DreamEvolutionForkRequest = z.infer<typeof DreamEvolutionForkRequestSchema>;
 
 export const DreamEvolutionForkResponseSchema = z.object({

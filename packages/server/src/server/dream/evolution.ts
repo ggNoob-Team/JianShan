@@ -26,6 +26,19 @@ export interface DreamDirectionQuery {
   includeInferred: boolean;
 }
 
+export interface DreamEvolutionForkInput {
+  direction?: string;
+  progressId?: string;
+  nodeId?: string;
+}
+
+interface DreamForkMetadata {
+  forkable: boolean;
+  nodeId: string;
+  progressId: string;
+  error: string;
+}
+
 export interface DreamEvolutionMcpConnection {
   callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
   close(): Promise<void>;
@@ -41,7 +54,7 @@ export type DreamEvolutionFallback = (
 export interface DreamEvolutionReader {
   get(query: DreamEvolutionQuery): Promise<DreamEvolutionSnapshot>;
   getDirection(query: DreamDirectionQuery): Promise<DreamDirectionSnapshot>;
-  fork(query: DreamEvolutionQuery, nodeId: string): Promise<DreamEvolutionFork>;
+  fork(query: DreamEvolutionQuery, input: DreamEvolutionForkInput): Promise<DreamEvolutionFork>;
 }
 
 interface DreamTaskIdentity {
@@ -164,16 +177,26 @@ export class DreamEvolutionService implements DreamEvolutionReader {
     }
   }
 
-  async fork(query: DreamEvolutionQuery, nodeId: string): Promise<DreamEvolutionFork> {
+  async fork(
+    query: DreamEvolutionQuery,
+    input: DreamEvolutionForkInput,
+  ): Promise<DreamEvolutionFork> {
+    const direction = input.direction?.trim() ?? "";
+    const progressId = input.progressId?.trim();
+    const nodeId = input.nodeId?.trim();
+    if (progressId && !direction) throw new Error("分叉方向不能为空");
+    if (!progressId && !nodeId) throw new Error("分叉必须指定 progressId 或 nodeId");
     let connection: DreamEvolutionMcpConnection | null = null;
     let taskId = parseDreamTaskIdFromWorkspaceName(query.workspaceName);
     try {
       connection = await this.connect();
       taskId ??= await this.findTaskIdForAgent(connection, query);
-      const result = await connection.callTool("dream_fork", {
-        task_id: taskId,
-        node_id: nodeId,
-      });
+      const result = await connection.callTool(
+        "dream_fork",
+        progressId
+          ? { task_id: taskId, direction, progress_id: progressId }
+          : { task_id: taskId, node_id: nodeId },
+      );
       const payload = readToolJson(result);
       if (!payload || typeof payload !== "object" || !("fork" in payload)) {
         throw new Error("myAgents MCP dream_fork 结果缺少 fork");
@@ -213,8 +236,8 @@ export class DreamEvolutionService implements DreamEvolutionReader {
   private async readForkMetadata(
     connection: DreamEvolutionMcpConnection,
     taskId: string,
-  ): Promise<Map<string, { forkable: boolean; nodeId: string; error: string }>> {
-    const metadata = new Map<string, { forkable: boolean; nodeId: string; error: string }>();
+  ): Promise<Map<string, DreamForkMetadata>> {
+    const metadata = new Map<string, DreamForkMetadata>();
     let page = 0;
     try {
       while (true) {
@@ -233,6 +256,7 @@ export class DreamEvolutionService implements DreamEvolutionReader {
             metadata.set(event.record_id, {
               forkable: node.forkable === true,
               nodeId: node.node_id,
+              progressId: event.record_id,
               error: node.fork_error ?? "",
             });
           }
@@ -248,20 +272,35 @@ export class DreamEvolutionService implements DreamEvolutionReader {
 
   private enrichDirectionForks(
     snapshot: DreamDirectionSnapshot,
-    metadata: Map<string, { forkable: boolean; nodeId: string; error: string }>,
+    metadata: Map<string, DreamForkMetadata>,
   ): DreamDirectionSnapshot {
     const enrich = (node: DreamDirectionNode): DreamDirectionNode => {
-      const candidates = node.source_record_ids
-        .map((recordId) => metadata.get(recordId))
-        .filter((candidate): candidate is { forkable: boolean; nodeId: string; error: string } =>
-          Boolean(candidate),
-        );
-      const fork = candidates.find((candidate) => candidate.forkable);
+      let fork: DreamForkMetadata | null = null;
+      let latestError = "";
+      for (const progress of node.progress_nodes) {
+        const fallback = metadata.get(progress.record_id);
+        const candidate: DreamForkMetadata = {
+          forkable: progress.forkable ?? fallback?.forkable ?? false,
+          nodeId: fallback?.nodeId ?? "",
+          progressId: progress.record_id,
+          error: progress.fork_error ?? fallback?.error ?? "",
+        };
+        if (candidate.error) latestError = candidate.error;
+        if (candidate.forkable) fork = candidate;
+      }
       return {
         ...node,
         forkable: Boolean(fork),
-        ...(fork ? { fork_node_id: fork.nodeId } : {}),
-        fork_error: fork?.error ?? "",
+        ...(fork
+          ? {
+              ...(fork.nodeId ? { fork_node_id: fork.nodeId } : {}),
+              fork_progress_id: fork.progressId,
+            }
+          : {}),
+        fork_error:
+          fork?.error ||
+          latestError ||
+          (node.progress_nodes.length === 0 ? "该方向没有可用的进展锚点" : ""),
       };
     };
     return {

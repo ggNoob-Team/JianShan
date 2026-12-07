@@ -786,6 +786,66 @@ function useHeartbeatClock(): void {
   });
 }
 
+test("sends direction and progress_id for progress forks and keeps legacy node_id shape", async () => {
+  const mock = createMockTransport();
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "clsk_dream_fork_test",
+    logger: createMockLogger(),
+    reconnect: { enabled: false },
+    transportFactory: () => mock.transport,
+  });
+  clients.push(client);
+
+  const connectPromise = client.connect();
+  mock.triggerOpen();
+  await connectPromise;
+
+  const progressFork = client.forkDreamEvolution({
+    workspaceId: "wks_1",
+    agentId: "agent-1",
+    direction: "Take the smaller layout.",
+    progressId: "progress-1",
+  });
+  const progressRequest = parseSentFrame(mock.sent[0]);
+  expect(progressRequest).toMatchObject({
+    type: "dream.evolution.fork.request",
+    workspaceId: "wks_1",
+    agentId: "agent-1",
+    direction: "Take the smaller layout.",
+    progressId: "progress-1",
+  });
+  mock.triggerMessage(
+    wrapSessionMessage({
+      type: "dream.evolution.fork.response",
+      payload: { requestId: progressRequest.requestId, fork: null, error: null },
+    }),
+  );
+  await progressFork;
+
+  const legacyFork = client.forkDreamEvolution({
+    workspaceId: "wks_1",
+    agentId: "agent-1",
+    nodeId: "node-1",
+  });
+  const legacyRequest = parseSentFrame(mock.sent[1]);
+  expect(legacyRequest).toMatchObject({
+    type: "dream.evolution.fork.request",
+    workspaceId: "wks_1",
+    agentId: "agent-1",
+    nodeId: "node-1",
+  });
+  expect(legacyRequest).not.toHaveProperty("direction");
+  expect(legacyRequest).not.toHaveProperty("progressId");
+  mock.triggerMessage(
+    wrapSessionMessage({
+      type: "dream.evolution.fork.response",
+      payload: { requestId: legacyRequest.requestId, fork: null, error: null },
+    }),
+  );
+  await legacyFork;
+});
+
 test("dedupes in-flight checkout status requests per agentId", async () => {
   const logger = createMockLogger();
   const mock = createMockTransport();

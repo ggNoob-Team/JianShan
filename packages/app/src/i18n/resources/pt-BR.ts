@@ -142,6 +142,8 @@ export const ptBR: TranslationResources = {
     selectDirectionHint: "Select a direction to inspect its branch and rounds.",
     forkDirectionHint:
       "Creates a new agent branch from the latest available anchor in this direction.",
+    forkDirectionPlaceholder: "Digite a direção a ser usada após a bifurcação.",
+    forkDirectionRequired: "Digite uma nova direção antes de bifurcar.",
     goal: "Objetivo",
     emptyTitle: "Ainda não há nós de evolução",
     emptyDescription: "Esta tarefa Dream ainda não tem registros de evolução habilitados.",
