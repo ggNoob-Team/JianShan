@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.14.6 - 2026-12-07
+
+Dream evolution direction branches and node forks, project drag ordering, and team-session shortcuts.
+
+### Added
+
+- Added a direction-branch Dream evolution graph with round progress and pagination.
+- Added node-level conversation forking from the evolution graph.
+- Added drag ordering and removal for projects in host settings.
+- Added navigation from team sessions to their agents.
+
+### Improved
+
+- Dream evolution supports the progress-based myAgents MCP contract and falls back to myAgents HTTP when needed.
+- Latest evolution branches stay on the right, and progress labels avoid overlapping.
+- Host groups and the sidebar now honor the configured project order.
+
+### Fixed
+
+- Fixed Dream evolution pagination and branch separation for direction graphs.
+
 ## 0.14.5 - 2026-12-02
 
 Dream evolution tabs, agent conversation forking, project ordering, and more accurate team activity.
