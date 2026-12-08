@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { DreamDirectionSnapshot } from "@getpaseo/protocol/dream-evolution";
-import { buildDreamDirectionGraph, mergeDreamDirectionSnapshots } from "./direction-model";
+import {
+  buildDreamDirectionGraph,
+  mergeDreamDirectionSnapshots,
+  relatedDreamDirectionNodeIds,
+} from "./direction-model";
 
 const task = {
   id: "DREAM-1",
@@ -347,6 +351,12 @@ describe("buildDreamDirectionGraph", () => {
 
     expect(leftEdge?.points[0]?.x).toBeGreaterThan(leftEdge?.points.at(-1)?.x ?? 0);
     expect(rightEdge?.points.at(-1)?.x).toBeGreaterThan(rightEdge?.points[0]?.x ?? 0);
+  });
+
+  it("highlights only the focused node and its direct direction neighbors", () => {
+    const graph = buildDreamDirectionGraph(snapshot);
+
+    expect([...relatedDreamDirectionNodeIds(graph, "child")].sort()).toEqual(["child", "root"]);
   });
 });
 

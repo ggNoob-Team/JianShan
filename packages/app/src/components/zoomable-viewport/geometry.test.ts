@@ -97,6 +97,31 @@ describe("zoomable viewport geometry", () => {
     ).toEqual({ scale: 2, x: 400, y: -100 });
   });
 
+  it("allows unbounded panning when free pan is enabled", () => {
+    expect(
+      panContent({
+        transform: { scale: 2, x: 0, y: 0 },
+        delta: { x: 900, y: -900 },
+        fittedContent,
+        viewport,
+        limits: { minScale: 1, maxScale: 8 },
+        freePan: true,
+      }),
+    ).toEqual({ scale: 2, x: 900, y: -900 });
+  });
+
+  it("keeps zoom translation unbounded when free pan is enabled", () => {
+    expect(
+      clampTransform(
+        { scale: 1, x: 300, y: -200 },
+        fittedContent,
+        viewport,
+        { minScale: 0.35, maxScale: Number.POSITIVE_INFINITY },
+        true,
+      ),
+    ).toEqual({ scale: 1, x: 300, y: -200 });
+  });
+
   it("allows Mermaid consumers to zoom below fit without inventing translation", () => {
     expect(
       clampTransform({ scale: 0.25, x: 100, y: 100 }, fittedContent, viewport, {

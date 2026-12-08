@@ -62,6 +62,20 @@ export interface DreamDirectionGraphOptions {
   expandedNodeIds?: ReadonlySet<string>;
 }
 
+export function relatedDreamDirectionNodeIds(
+  graph: DreamDirectionGraph,
+  focusNodeId: string,
+): ReadonlySet<string> {
+  const related = new Set<string>([focusNodeId]);
+  for (const edge of graph.edges) {
+    if (edge.kind !== "direction") continue;
+    if (edge.from !== focusNodeId && edge.to !== focusNodeId) continue;
+    related.add(edge.from);
+    related.add(edge.to);
+  }
+  return related;
+}
+
 export function mergeDreamDirectionSnapshots(
   snapshots: readonly DreamDirectionSnapshot[],
 ): DreamDirectionSnapshot {
@@ -266,7 +280,7 @@ function buildGraphNodes(
             width: PROGRESS_WIDTH,
             height: PROGRESS_HEIGHT,
             selected: event.record_id === options.selectedProgressId,
-            summaryLines: splitSvgLines(event.summary || event.next_action, 22, 3),
+            summaryLines: splitSvgLines(event.summary || event.next_action, 18, 3),
           };
         })
       : [];
@@ -340,26 +354,18 @@ function buildProgressEdges(graphNodes: DreamDirectionGraphNode[]): DreamDirecti
       const startY = previous ? previous.y + previous.height / 2 : anchorY;
       const endX = node.expansionSide === "left" ? progress.x + progress.width : progress.x;
       const endY = progress.y + progress.height / 2;
-      const points =
-        index === 0
-          ? [
-              { x: startX, y: startY },
-              { x: startX + 28 * direction, y: startY },
-              { x: endX - 28 * direction, y: endY },
-              { x: endX, y: endY },
-            ]
-          : [
-              { x: startX, y: startY },
-              { x: endX, y: endY },
-            ];
+      const controlOffset = index === 0 ? 28 : 18;
+      const points = [
+        { x: startX, y: startY },
+        { x: startX + controlOffset * direction, y: startY },
+        { x: endX - controlOffset * direction, y: endY },
+        { x: endX, y: endY },
+      ];
       edges.push({
         id: `${node.id}->${progress.id}`,
         from: node.id,
         to: progress.id,
-        path:
-          index === 0
-            ? `M ${startX} ${startY} C ${startX + 28 * direction} ${startY}, ${endX - 28 * direction} ${endY}, ${endX} ${endY}`
-            : `M ${startX} ${startY} L ${endX} ${endY}`,
+        path: `M ${startX} ${startY} C ${startX + controlOffset * direction} ${startY}, ${endX - controlOffset * direction} ${endY}, ${endX} ${endY}`,
         points,
         kind: "progress",
         dimmed: false,

@@ -23,6 +23,7 @@ export function ZoomableViewport({
   actions = [],
   accessibilityLabel,
   fit,
+  freePan = false,
   initialScale = 1,
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
@@ -68,12 +69,17 @@ export function ZoomableViewport({
         })
         .onUpdate((event) => {
           if (!fittedContent || !viewport || scale.value <= minScale) return;
-          const maxX = Math.max(0, (fittedContent.width * scale.value - viewport.width) / 2);
-          const maxY = Math.max(0, (fittedContent.height * scale.value - viewport.height) / 2);
-          translateX.value = Math.min(maxX, Math.max(-maxX, startX.value + event.translationX));
-          translateY.value = Math.min(maxY, Math.max(-maxY, startY.value + event.translationY));
+          if (freePan) {
+            translateX.value = startX.value + event.translationX;
+            translateY.value = startY.value + event.translationY;
+          } else {
+            const maxX = Math.max(0, (fittedContent.width * scale.value - viewport.width) / 2);
+            const maxY = Math.max(0, (fittedContent.height * scale.value - viewport.height) / 2);
+            translateX.value = Math.min(maxX, Math.max(-maxX, startX.value + event.translationX));
+            translateY.value = Math.min(maxY, Math.max(-maxY, startY.value + event.translationY));
+          }
         }),
-    [fittedContent, minScale, scale, startX, startY, translateX, translateY, viewport],
+    [fittedContent, freePan, minScale, scale, startX, startY, translateX, translateY, viewport],
   );
 
   const pinchGesture = useMemo(
@@ -109,11 +115,16 @@ export function ZoomableViewport({
           const contentPointY = (pinchFocalY.value - centerY - startY.value) / startScale.value;
           const nextX = event.focalX - centerX - contentPointX * nextScale;
           const nextY = event.focalY - centerY - contentPointY * nextScale;
-          const maxX = Math.max(0, (fittedContent.width * nextScale - viewport.width) / 2);
-          const maxY = Math.max(0, (fittedContent.height * nextScale - viewport.height) / 2);
           scale.value = nextScale;
-          translateX.value = Math.min(maxX, Math.max(-maxX, nextX));
-          translateY.value = Math.min(maxY, Math.max(-maxY, nextY));
+          if (freePan) {
+            translateX.value = nextX;
+            translateY.value = nextY;
+          } else {
+            const maxX = Math.max(0, (fittedContent.width * nextScale - viewport.width) / 2);
+            const maxY = Math.max(0, (fittedContent.height * nextScale - viewport.height) / 2);
+            translateX.value = Math.min(maxX, Math.max(-maxX, nextX));
+            translateY.value = Math.min(maxY, Math.max(-maxY, nextY));
+          }
         })
         .onFinalize(() => {
           pinchTouchCount.value = 0;
@@ -121,6 +132,7 @@ export function ZoomableViewport({
         }),
     [
       fittedContent,
+      freePan,
       maxScale,
       minScale,
       pinchFocalX,
@@ -184,13 +196,14 @@ export function ZoomableViewport({
         fittedContent,
         viewport,
         limits: { minScale, maxScale },
+        freePan,
       });
       scale.value = next.scale;
       translateX.value = next.x;
       translateY.value = next.y;
       setToolbarScale(next.scale);
     },
-    [fittedContent, maxScale, minScale, scale, translateX, translateY, viewport],
+    [fittedContent, freePan, maxScale, minScale, scale, translateX, translateY, viewport],
   );
   const zoomIn = useCallback(() => zoomFromCenter(1.25), [zoomFromCenter]);
   const zoomOut = useCallback(() => zoomFromCenter(0.8), [zoomFromCenter]);
