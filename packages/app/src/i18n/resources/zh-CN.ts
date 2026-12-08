@@ -128,6 +128,7 @@ export const zhCN: TranslationResources = {
     collapseAll: "全部收起",
     roundRange: "轮次 {{start}}–{{end}}",
     progressCount: "{{count}} 个进展轮次",
+    hiddenProgressCount: "另有 {{count}} 轮较早进展，打开方向详情查看",
     humanFork: "人工分叉",
     humanApproved: "人工同意",
     humanRejected: "人工澄清",

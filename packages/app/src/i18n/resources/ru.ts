@@ -129,6 +129,8 @@ export const ru: TranslationResources = {
     collapseAll: "Collapse all",
     roundRange: "Rounds {{start}}–{{end}}",
     progressCount: "{{count}} progress rounds",
+    hiddenProgressCount:
+      "{{count}} earlier rounds hidden — open the direction detail to inspect them",
     humanFork: "Ручное ветвление",
     humanApproved: "Ручное подтверждение",
     humanRejected: "Ручное уточнение",

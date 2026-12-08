@@ -129,6 +129,8 @@ export const es: TranslationResources = {
     collapseAll: "Collapse all",
     roundRange: "Rounds {{start}}–{{end}}",
     progressCount: "{{count}} progress rounds",
+    hiddenProgressCount:
+      "{{count}} earlier rounds hidden — open the direction detail to inspect them",
     humanFork: "Bifurcación humana",
     humanApproved: "Aprobación humana",
     humanRejected: "Aclaración humana",

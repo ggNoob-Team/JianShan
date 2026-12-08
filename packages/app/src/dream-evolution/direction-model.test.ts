@@ -258,19 +258,29 @@ describe("buildDreamDirectionGraph", () => {
       },
       { expandedNodeIds: new Set(["first", "second", "third"]) },
     );
-    const progressIntervals: Array<{ start: number; end: number }> = [];
+    const progressRects: Array<{ x: number; y: number; width: number; height: number }> = [];
     for (const node of graph.nodes) {
       for (const progress of node.progressNodes) {
-        progressIntervals.push({ start: progress.x, end: progress.x + progress.width });
+        progressRects.push({
+          x: progress.x,
+          y: progress.y,
+          width: progress.width,
+          height: progress.height,
+        });
       }
     }
-    progressIntervals.sort((left, right) => left.start - right.start);
-
-    expect(progressIntervals).toHaveLength(6);
-    for (let index = 1; index < progressIntervals.length; index += 1) {
-      expect(progressIntervals[index]?.start).toBeGreaterThanOrEqual(
-        progressIntervals[index - 1]?.end ?? 0,
-      );
+    expect(progressRects).toHaveLength(5);
+    for (let leftIndex = 0; leftIndex < progressRects.length; leftIndex += 1) {
+      for (let rightIndex = leftIndex + 1; rightIndex < progressRects.length; rightIndex += 1) {
+        const left = progressRects[leftIndex]!;
+        const right = progressRects[rightIndex]!;
+        const separated =
+          left.x + left.width <= right.x ||
+          right.x + right.width <= left.x ||
+          left.y + left.height <= right.y ||
+          right.y + right.height <= left.y;
+        expect(separated).toBe(true);
+      }
     }
   });
 
@@ -323,12 +333,37 @@ describe("buildDreamDirectionGraph", () => {
     expect(expandedSiblings.filter((node) => node.expansionSide === "right")).toHaveLength(3);
   });
 
-  it("renders expanded round cards with a 3:2 aspect ratio", () => {
+  it("renders expanded round cards at a compact fixed size", () => {
     const graph = buildDreamDirectionGraph(snapshot, { expandedNodeIds: new Set(["root"]) });
     const progress = graph.nodes.find((node) => node.id === "root")?.progressNodes[0];
 
     expect(progress).toBeDefined();
-    expect((progress?.width ?? 0) / (progress?.height ?? 1)).toBeCloseTo(3 / 2, 5);
+    expect(progress?.width).toBe(240);
+    expect(progress?.height).toBe(88);
+  });
+
+  it("keeps a long expanded direction in a compact recent-progress grid", () => {
+    const progress = Array.from({ length: 61 }, (_, index) =>
+      activity(`round-${index + 1}`, index + 1),
+    );
+    const graph = buildDreamDirectionGraph(
+      {
+        ...snapshot,
+        nodes: [directionNode("root", "", progress)],
+        edges: [],
+        pagination: { ...snapshot.pagination, total_nodes: 1, end: 1 },
+      },
+      { expandedNodeIds: new Set(["root"]) },
+    );
+    const root = graph.nodes.find((node) => node.id === "root");
+    const visible = root?.progressNodes ?? [];
+
+    expect(visible.map((item) => item.id)).toEqual(["round-60", "round-61"]);
+    expect(new Set(visible.map((item) => item.x)).size).toBe(1);
+    expect(root?.hiddenProgressCount).toBe(59);
+    expect(root?.progressOverflow?.count).toBe(59);
+    expect(graph.contentSize.width).toBeLessThan(1_700);
+    expect(graph.contentSize.height).toBeLessThan(1_200);
   });
 
   it("routes progress edges toward the side used by each branch", () => {

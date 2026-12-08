@@ -4,6 +4,7 @@ import { buildDreamDirectionOverlayPath, projectDreamDirectionPoint } from "./di
 
 const camera = {
   transform: { scale: 2, x: 20, y: -10 },
+  contentSize: { width: 400, height: 200 },
   fittedContent: { width: 400, height: 200 },
   viewport: { width: 800, height: 600 },
 };
@@ -32,5 +33,19 @@ describe("dream direction edge overlay", () => {
     expect(buildDreamDirectionOverlayPath(edge, camera)).toBe(
       "M 420 290 C 420 190, 620 390, 620 290",
     );
+  });
+
+  it("projects graph coordinates through the fitted content scale before viewport zoom", () => {
+    expect(
+      projectDreamDirectionPoint(
+        { x: 200, y: 100 },
+        {
+          transform: { scale: 1, x: 0, y: 0 },
+          contentSize: { width: 400, height: 200 },
+          fittedContent: { width: 200, height: 100 },
+          viewport: { width: 800, height: 600 },
+        },
+      ),
+    ).toEqual({ x: 400, y: 300 });
   });
 });

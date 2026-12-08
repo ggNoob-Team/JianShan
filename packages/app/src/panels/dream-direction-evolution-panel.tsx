@@ -262,6 +262,10 @@ function DirectionGraphSvg({
   t,
 }: DirectionGraphSvgProps) {
   const relatedNodeIds = focusNodeId ? relatedDreamDirectionNodeIds(graph, focusNodeId) : null;
+  const root = graph.nodes.find((item) => !item.node.parent_node_id) ?? graph.nodes[0];
+  const axisX = root ? root.x + root.width / 2 : graph.contentSize.width / 2;
+  const axisTop = Math.min(...graph.nodes.map((item) => item.y), graph.contentSize.height) - 28;
+  const axisBottom = Math.max(...graph.nodes.map((item) => item.y + item.height), 0) + 28;
   return (
     <Svg
       width="100%"
@@ -269,6 +273,42 @@ function DirectionGraphSvg({
       viewBox={`0 0 ${graph.contentSize.width} ${graph.contentSize.height}`}
       accessibilityLabel={t("dreamEvolution.directionGraphLabel")}
     >
+      {showBackground ? (
+        <>
+          <Defs>
+            <Pattern
+              id="direction-grid-native"
+              width={30}
+              height={30}
+              patternUnits="userSpaceOnUse"
+            >
+              <Path d="M 30 0 L 0 0 L 0 30" fill="none" stroke={palette.grid} strokeWidth={1} />
+            </Pattern>
+          </Defs>
+          <Rect
+            x={0}
+            y={0}
+            width={graph.contentSize.width}
+            height={graph.contentSize.height}
+            fill={palette.background}
+          />
+          <Rect
+            x={0}
+            y={0}
+            width={graph.contentSize.width}
+            height={graph.contentSize.height}
+            fill="url(#direction-grid-native)"
+          />
+        </>
+      ) : null}
+      <Path
+        d={`M ${axisX} ${axisTop} L ${axisX} ${axisBottom}`}
+        fill="none"
+        stroke={palette.border}
+        strokeWidth={1.4}
+        opacity={0.7}
+        vectorEffect="non-scaling-stroke"
+      />
       {showEdges ? (
         <>
           <Defs>
@@ -309,34 +349,6 @@ function DirectionGraphSvg({
           })}
         </>
       ) : null}
-      {showBackground ? (
-        <>
-          <Defs>
-            <Pattern
-              id="direction-grid-native"
-              width={30}
-              height={30}
-              patternUnits="userSpaceOnUse"
-            >
-              <Path d="M 30 0 L 0 0 L 0 30" fill="none" stroke={palette.grid} strokeWidth={1} />
-            </Pattern>
-          </Defs>
-          <Rect
-            x={0}
-            y={0}
-            width={graph.contentSize.width}
-            height={graph.contentSize.height}
-            fill={palette.background}
-          />
-          <Rect
-            x={0}
-            y={0}
-            width={graph.contentSize.width}
-            height={graph.contentSize.height}
-            fill="url(#direction-grid-native)"
-          />
-        </>
-      ) : null}
       {graph.nodes.map((item) => (
         <DirectionNodeCard
           key={item.id}
@@ -366,7 +378,7 @@ function DirectionGraphEdgeOverlay({
   viewport: ViewportSize;
   focusNodeId: string | null;
 }) {
-  const camera = { transform, fittedContent, viewport };
+  const camera = { transform, contentSize: graph.contentSize, fittedContent, viewport };
   const relatedNodeIds = focusNodeId ? relatedDreamDirectionNodeIds(graph, focusNodeId) : null;
   return (
     <Svg
@@ -453,21 +465,21 @@ function DirectionNodeCard({
         strokeWidth={item.selected || hovered ? 3 : 1.5}
         vectorEffect="non-scaling-stroke"
       />
-      <Circle cx={item.x + 18} cy={item.y + 20} r={4} fill={visual.stroke} />
-      <SvgText x={item.x + 28} y={item.y + 24} fill={visual.stroke} fontSize={9} fontWeight="800">
+      <Circle cx={item.x + 18} cy={item.y + 19} r={4} fill={visual.stroke} />
+      <SvgText x={item.x + 28} y={item.y + 23} fill={visual.stroke} fontSize={9} fontWeight="800">
         {visual.tag}
       </SvgText>
       <VerdictBadge
         x={item.x + item.width - 18}
-        y={item.y + 18}
+        y={item.y + 19}
         verdict={visual.verdict}
         palette={palette}
       />
       <SvgText
         x={item.x + item.width / 2}
-        y={item.y + 45}
+        y={item.y + 43}
         fill={palette.text}
-        fontSize={13}
+        fontSize={14}
         fontWeight="700"
         textAnchor="middle"
       >
@@ -475,7 +487,7 @@ function DirectionNodeCard({
       </SvgText>
       <SvgText
         x={item.x + item.width / 2}
-        y={item.y + 62}
+        y={item.y + 60}
         fill={palette.muted}
         fontSize={9}
         textAnchor="middle"
@@ -491,7 +503,7 @@ function DirectionNodeCard({
         <SvgText
           key={line}
           x={item.x + item.width / 2}
-          y={item.y + 79 + index * 13}
+          y={item.y + 77 + index * 13}
           fill={palette.text}
           fontSize={11}
           textAnchor="middle"
@@ -527,6 +539,43 @@ function DirectionNodeCard({
       {item.progressNodes.map((progress) => (
         <ProgressCard key={progress.id} item={progress} palette={palette} t={t} dimmed={dimmed} />
       ))}
+      {item.progressOverflow ? (
+        <ProgressOverflow item={item.progressOverflow} t={t} palette={palette} />
+      ) : null}
+    </G>
+  );
+}
+
+function ProgressOverflow({
+  item,
+  t,
+  palette,
+}: {
+  item: NonNullable<DreamDirectionGraphNode["progressOverflow"]>;
+  t: (key: string, options?: Record<string, unknown>) => string;
+  palette: GraphPalette;
+}) {
+  return (
+    <G>
+      <Rect
+        x={item.x}
+        y={item.y}
+        width={item.width}
+        height={item.height}
+        rx={item.height / 2}
+        fill={palette.surfaceRaised}
+        stroke={palette.border}
+        vectorEffect="non-scaling-stroke"
+      />
+      <SvgText
+        x={item.x + item.width / 2}
+        y={item.y + 17}
+        fill={palette.muted}
+        fontSize={10}
+        textAnchor="middle"
+      >
+        {t("dreamEvolution.hiddenProgressCount", { count: item.count })}
+      </SvgText>
     </G>
   );
 }
@@ -562,21 +611,21 @@ function ProgressCard({
         verdict={verdict}
         palette={palette}
       />
-      <SvgText x={item.x + 12} y={item.y + 20} fill={palette.accent} fontSize={10} fontWeight="700">
+      <SvgText x={item.x + 12} y={item.y + 17} fill={palette.accent} fontSize={10} fontWeight="700">
         {t("dreamEvolution.round", { round: item.event.round })} · {phaseLabel(t, item.event.phase)}
       </SvgText>
       {item.summaryLines.map((line, index) => (
         <SvgText
           key={line}
           x={item.x + 12}
-          y={item.y + 42 + index * 15}
+          y={item.y + 35 + index * 13}
           fill={palette.text}
           fontSize={10}
         >
           {line}
         </SvgText>
       ))}
-      <SvgText x={item.x + 12} y={item.y + item.height - 14} fill={palette.muted} fontSize={9}>
+      <SvgText x={item.x + 12} y={item.y + item.height - 10} fill={palette.muted} fontSize={9}>
         {labelOrFallback(t, item.event.decision)} · {item.event.progress || "—"}
       </SvgText>
     </G>

@@ -128,6 +128,8 @@ export const ko: TranslationResources = {
     collapseAll: "Collapse all",
     roundRange: "Rounds {{start}}–{{end}}",
     progressCount: "{{count}} progress rounds",
+    hiddenProgressCount:
+      "{{count}} earlier rounds hidden — open the direction detail to inspect them",
     humanFork: "사용자 분기",
     humanApproved: "사용자 승인",
     humanRejected: "사용자 확인",
