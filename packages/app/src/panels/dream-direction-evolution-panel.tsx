@@ -94,6 +94,10 @@ function labelOrFallback(t: (key: string) => string, value: string): string {
   return value || t("dreamEvolution.unknown");
 }
 
+function truncateSvgLabel(value: string, maxLength: number): string {
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
+}
+
 function formatDateTime(value: string | null, locale: string): string {
   if (!value) return "—";
   const date = new Date(value);
@@ -142,25 +146,25 @@ function directionNodeVisual(
   }
   if (verdict === "approved") {
     if (category === "agent" || category === "system") {
-      return { tag, verdict, fill: "#0b3a3c", stroke: "#2dd4bf" };
+      return { tag, verdict, fill: "#0f766e", stroke: "#5eead4" };
     }
-    return { tag, verdict, fill: "#063a2b", stroke: "#22c55e" };
+    return { tag, verdict, fill: "#166534", stroke: "#86efac" };
   }
   if (verdict === "rejected") {
     return {
       tag,
       verdict,
-      fill: category === "human" || category === "fork" ? "#4a270d" : "#3f1d24",
+      fill: category === "human" || category === "fork" ? "#78350f" : "#4c1d24",
       stroke: "#fb7185",
     };
   }
   if (verdict === "blocked") {
-    return { tag, verdict, fill: "#46350f", stroke: "#fbbf24" };
+    return { tag, verdict, fill: "#78350f", stroke: "#fbbf24" };
   }
   return {
     tag,
     verdict,
-    fill: node.direction_source === "human" ? "#3b2b10" : "#0d2238",
+    fill: node.direction_source === "human" ? "#78350f" : "#0e7490",
     stroke: node.direction_source === "human" ? "#fbbf24" : "#263a55",
   };
 }
@@ -178,7 +182,16 @@ function graphEdgeTone(
   edge: DreamDirectionGraph["edges"][number],
   graph: DreamDirectionGraph,
 ): GraphEdgeTone {
-  if (edge.kind === "progress") return "cyan";
+  if (edge.kind === "progress") {
+    const progress = graph.nodes
+      .flatMap((node) => node.progressNodes)
+      .find((item) => item.id === edge.to);
+    const verdict = progress ? resolveProgressVerdict(progress.event) : "neutral";
+    if (verdict === "approved") return "green";
+    if (verdict === "rejected") return "red";
+    if (verdict === "blocked") return "amber";
+    return "cyan";
+  }
   const target = graph.nodes.find((node) => node.id === edge.to)?.node;
   if (!target) return "muted";
   const verdict = resolveDirectionVerdict(target);
@@ -283,7 +296,6 @@ function DirectionGraphSvg({
                 fill="none"
                 stroke={graphEdgeColor(tone, palette)}
                 strokeWidth={edge.kind === "progress" ? 1.6 : 1.8}
-                strokeDasharray={edge.kind === "progress" ? "7 6" : undefined}
                 markerEnd={`url(#direction-arrow-${tone})`}
                 opacity={
                   edge.dimmed ||
@@ -398,7 +410,6 @@ function DirectionGraphEdgeOverlay({
             fill="none"
             stroke={graphEdgeColor(tone, palette)}
             strokeWidth={edge.kind === "progress" ? 1.6 : 1.8}
-            strokeDasharray={edge.kind === "progress" ? "7 6" : undefined}
             markerEnd={`url(#direction-arrow-overlay-${tone})`}
             opacity={
               edge.dimmed ||
@@ -436,19 +447,11 @@ function DirectionNodeCard({
         y={item.y}
         width={item.width}
         height={item.height}
-        rx={14}
+        rx={16}
         fill={visual.fill}
         stroke={stroke}
-        strokeWidth={item.selected || hovered ? 2.8 : 1.3}
+        strokeWidth={item.selected || hovered ? 3 : 1.5}
         vectorEffect="non-scaling-stroke"
-      />
-      <Rect
-        x={item.x + 1}
-        y={item.y + 14}
-        width={4}
-        height={item.height - 28}
-        rx={2}
-        fill={visual.stroke}
       />
       <Circle cx={item.x + 18} cy={item.y + 20} r={4} fill={visual.stroke} />
       <SvgText x={item.x + 28} y={item.y + 24} fill={visual.stroke} fontSize={9} fontWeight="800">
@@ -460,10 +463,23 @@ function DirectionNodeCard({
         verdict={visual.verdict}
         palette={palette}
       />
-      <SvgText x={item.x + 16} y={item.y + 45} fill={palette.text} fontSize={13} fontWeight="700">
-        {item.node.title}
+      <SvgText
+        x={item.x + item.width / 2}
+        y={item.y + 45}
+        fill={palette.text}
+        fontSize={13}
+        fontWeight="700"
+        textAnchor="middle"
+      >
+        {truncateSvgLabel(item.node.title, 18)}
       </SvgText>
-      <SvgText x={item.x + 16} y={item.y + 62} fill={palette.muted} fontSize={9}>
+      <SvgText
+        x={item.x + item.width / 2}
+        y={item.y + 62}
+        fill={palette.muted}
+        fontSize={9}
+        textAnchor="middle"
+      >
         {t("dreamEvolution.roundRange", {
           start: item.node.first_round ?? "—",
           end: item.node.last_round ?? "—",
@@ -474,16 +490,17 @@ function DirectionNodeCard({
       {item.summaryLines.map((line, index) => (
         <SvgText
           key={line}
-          x={item.x + 16}
+          x={item.x + item.width / 2}
           y={item.y + 79 + index * 13}
           fill={palette.text}
           fontSize={11}
+          textAnchor="middle"
         >
           {line}
         </SvgText>
       ))}
       <SvgText x={item.x + 16} y={item.y + item.height - 14} fill={palette.faint} fontSize={9}>
-        {labelOrFallback(t, item.node.last_decision)}
+        {truncateSvgLabel(labelOrFallback(t, item.node.last_decision), 18)}
       </SvgText>
       {item.node.progress_nodes.length > 0 ? (
         <>
@@ -536,7 +553,7 @@ function ProgressCard({
         rx={11}
         fill="#0b1b2c"
         stroke={item.selected ? "#f8fafc" : verdictColor(verdict, palette)}
-        strokeWidth={item.selected ? 2.6 : 1.2}
+        strokeWidth={item.selected ? 3 : 1.8}
         vectorEffect="non-scaling-stroke"
       />
       <VerdictBadge
