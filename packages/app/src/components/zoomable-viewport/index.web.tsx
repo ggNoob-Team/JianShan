@@ -49,6 +49,7 @@ export function ZoomableViewport({
   actions = [],
   accessibilityLabel,
   fit,
+  freePan = false,
   initialScale = 1,
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
@@ -114,10 +115,11 @@ export function ZoomableViewport({
           fittedContent,
           viewport,
           limits,
+          freePan,
         }),
       );
     },
-    [commitTransform, fittedContent, limits, viewport],
+    [commitTransform, fittedContent, freePan, limits, viewport],
   );
   const zoomFromCenter = useCallback(
     (factor: number) => {
@@ -138,7 +140,22 @@ export function ZoomableViewport({
     const activeCanvas = canvas;
     function zoomWithWheel(event: WheelEvent) {
       const hasModifier = event.ctrlKey || event.metaKey;
-      if (wheelActivation === "modifier" && !hasModifier) return;
+      if (wheelActivation === "modifier" && !hasModifier) {
+        const isMac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+        if (!freePan || !isMac || !fittedContent || !viewport) return;
+        event.preventDefault();
+        commitTransform(
+          panContent({
+            transform: transformRef.current,
+            delta: { x: -event.deltaX, y: -event.deltaY },
+            fittedContent,
+            viewport,
+            limits,
+            freePan: true,
+          }),
+        );
+        return;
+      }
       event.preventDefault();
       const bounds = activeCanvas.getBoundingClientRect();
       const factor = Math.min(1.25, Math.max(0.8, Math.exp(-event.deltaY * 0.01)));
@@ -149,10 +166,11 @@ export function ZoomableViewport({
     }
     activeCanvas.addEventListener("wheel", zoomWithWheel, { passive: false });
     return () => activeCanvas.removeEventListener("wheel", zoomWithWheel);
-  }, [wheelActivation, zoomAt]);
+  }, [commitTransform, fittedContent, freePan, limits, viewport, wheelActivation, zoomAt]);
 
   const beginPointer = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (event.target instanceof Element && event.target.closest('[role="button"]')) return;
     if (event.pointerType !== "mouse") setHasTouchInput(true);
     if (pointersRef.current.size === 0) suppressClickRef.current = false;
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -197,6 +215,7 @@ export function ZoomableViewport({
           fittedContent,
           viewport,
           limits,
+          freePan,
         });
         const next = zoomContentAtPoint({
           transform: panned,
@@ -205,6 +224,7 @@ export function ZoomableViewport({
           fittedContent,
           viewport,
           limits,
+          freePan,
         });
         gestureRef.current = { type: "pinch", distance: nextDistance, midpoint: nextMidpoint };
         commitTransform(next);
@@ -226,10 +246,11 @@ export function ZoomableViewport({
           fittedContent,
           viewport,
           limits,
+          freePan,
         }),
       );
     },
-    [commitTransform, fittedContent, limits, viewport],
+    [commitTransform, fittedContent, freePan, limits, viewport],
   );
 
   const endPointer = useCallback((event: React.PointerEvent<HTMLDivElement>) => {

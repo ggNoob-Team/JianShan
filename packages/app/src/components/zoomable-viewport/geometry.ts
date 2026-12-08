@@ -88,8 +88,10 @@ export function clampTransform(
   fittedContent: ViewportSize,
   viewport: ViewportSize,
   limits: ViewportScaleLimits,
+  freePan = false,
 ): ViewportTransform {
   const scale = clampScale(transform.scale, limits);
+  if (freePan) return { scale, x: transform.x, y: transform.y };
   const maxX = Math.max(0, (fittedContent.width * scale - viewport.width) / 2);
   const maxY = Math.max(0, (fittedContent.height * scale - viewport.height) / 2);
   return {
@@ -106,6 +108,7 @@ export function zoomContentAtPoint(input: {
   fittedContent: ViewportSize;
   viewport: ViewportSize;
   limits: ViewportScaleLimits;
+  freePan?: boolean;
 }): ViewportTransform {
   const scale = clampScale(input.scale, input.limits);
   const viewportCenter = {
@@ -125,6 +128,7 @@ export function zoomContentAtPoint(input: {
     input.fittedContent,
     input.viewport,
     input.limits,
+    input.freePan === true,
   );
 }
 
@@ -134,6 +138,7 @@ export function panContent(input: {
   fittedContent: ViewportSize;
   viewport: ViewportSize;
   limits: ViewportScaleLimits;
+  freePan?: boolean;
 }): ViewportTransform {
   return clampTransform(
     {
@@ -144,5 +149,6 @@ export function panContent(input: {
     input.fittedContent,
     input.viewport,
     input.limits,
+    input.freePan === true,
   );
 }

@@ -22,6 +22,9 @@
 | 轮次卡片比例           | 展开的轮次卡片使用 3:2 长宽比。                                                         | `direction-model.test.ts`                                              |
 | 兄弟分支排序           | active 分支稳定在最右；没有 active 时按创建时间把最新分支放在最右。                     | `direction-model.test.ts`                                              |
 | 展开轮次避让           | 每个展开分支按自身轮次宽度占位；三个方向同时展开时轮次卡片互不重叠。                    | `direction-model.test.ts`                                              |
+| 自由平移               | 方向图可无边界拖动到任意位置，拖拽节点命中区不会误触发画布平移。                        | `geometry.test.ts`、`ZoomableViewport.test`                            |
+| 参考视觉               | 深色网格画布、人工同意/分叉绿勾、人工澄清/失败红叉、AI 青色和结果色连线。               | `direction-presentation.test.ts`、浏览器验收                           |
+| 悬浮关联               | 悬浮节点或轮次时，只高亮当前节点、直接关联节点和连线，其余弱化。                        | `direction-model.test.ts`、面板交互验收                                |
 | 方向级 fork            | fork 入口只出现在方向详情，先输入新方向，再使用该方向最新可用 progress 锚点。           | `evolution.test.ts`、`messages.dream-evolution.test.ts`、客户端测试    |
 | 进度 fork 契约         | 新 MCP 发送 `task_id + direction + progress_id`；旧 daemon 只发送 `node_id`。           | `evolution.test.ts`、`session.test.ts`、`daemon-client.test.ts`        |
 | fork 锚点来源          | 只使用 `progress_nodes` 中的 forkable 记录，不使用 `source_record_ids` 或 fork origin。 | `evolution.test.ts`                                                    |
@@ -70,6 +73,7 @@
 - 兄弟分支排序：`direction-model.test.ts` 6 passed；`direction-model.test.ts + resources.test.ts` 46 passed。
 - 展开轮次避让：`direction-model.test.ts` 8 passed；三个方向同时展开的 6 个轮次区间无重叠。
 - 左右展开、无限缩放和固定边线：`direction-model.test.ts` 12 passed、`direction-overlay.test.ts` 2 passed、`geometry.test.ts` 与 i18n 合计 49 passed；当前四文件联合 63 passed。
+- 参考视觉与自由平移：`geometry.test.ts`、`direction-model.test.ts`、`direction-presentation.test.ts`、`direction-overlay.test.ts`、i18n 联合 68 passed；`npm run build:web --workspace=@getpaseo/app` 通过。
 
 ## 变异敏感性
 
@@ -85,6 +89,9 @@
 - 旧 daemon 分支若补发空 `direction`：`session.test.ts` 的 legacy 请求断言失败；恢复条件展开后通过。
 - 删除兄弟分支的 active 排序：`direction-model.test.ts` 的 active-right 断言失败；恢复后通过。
 - 将展开分支的 progress 占位宽度改为 0：`direction-model.test.ts` 的展开避让断言失败；恢复后通过。
+- 关闭 `freePan` 的无边界分支：`geometry.test.ts` 的自由平移断言失败；恢复后通过。
+- 把人工分叉 verdict 改为 neutral：`direction-presentation.test.ts` 的绿勾/红叉逻辑失败；恢复后通过。
+- 去掉悬浮关联邻居：`direction-model.test.ts` 的焦点关联断言失败；恢复后通过。
 - 强制所有兄弟分支向右展开：`direction-model.test.ts` 的左右展开断言失败；恢复后通过。
 - 把轮次卡片比例改回旧的 214×88：`direction-model.test.ts` 的 3:2 断言失败；恢复后通过。
 - 让边线投影忽略缩放倍率：`direction-overlay.test.ts` 的固定屏幕边线路径断言失败；恢复后通过。

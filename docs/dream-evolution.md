@@ -38,6 +38,11 @@ On web and HarmonyOS's web shell, arrows and connector lines render in a viewpor
 the zoomed node layer. They keep their screen size while the graph zooms, and the direction graph has
 no maximum zoom scale.
 
+The direction graph uses a dark grid canvas modeled on the reference evolution tree. Human-approved,
+human-forked, clarification/rejected, and AI nodes use distinct colors; verdicts render as green
+checks, red crosses, or amber warnings. Hovering a node highlights only its direct relationships.
+The canvas supports free panning rather than clamping the graph to the viewport edges.
+
 ## Forking a node
 
 The direction detail action asks for a new direction and calls `dream.evolution.fork.request` with

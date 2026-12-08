@@ -2,8 +2,17 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, ChevronDown, ChevronUp, GitBranch, RefreshCw } from "lucide-react-native";
 import { ActivityIndicator, ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
-import Svg, { Circle, Defs, G, Marker, Path, Rect, Text as SvgText } from "react-native-svg";
-import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import Svg, {
+  Circle,
+  Defs,
+  G,
+  Marker,
+  Path,
+  Pattern,
+  Rect,
+  Text as SvgText,
+} from "react-native-svg";
+import { StyleSheet } from "react-native-unistyles";
 import type {
   DreamDirectionActivity,
   DreamDirectionNode,
@@ -21,24 +30,28 @@ import {
   buildDreamDirectionGraph,
   directionTone,
   mergeDreamDirectionSnapshots,
+  relatedDreamDirectionNodeIds,
   type DreamDirectionGraph,
   type DreamDirectionGraphNode,
   type DreamDirectionProgressNode,
   type DreamDirectionTone,
 } from "@/dream-evolution/direction-model";
 import { buildDreamDirectionOverlayPath } from "@/dream-evolution/direction-overlay";
+import {
+  resolveDirectionCategory,
+  resolveDirectionVerdict,
+  resolveProgressVerdict,
+  type DreamDirectionVerdict,
+} from "@/dream-evolution/direction-presentation";
 import { usePaneContext } from "@/panels/pane-context";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import { useWorkspace } from "@/stores/session-store-hooks";
-import type { Theme } from "@/styles/theme";
 import { toErrorMessage } from "@/utils/error-messages";
 
 const WIDE_FIT = { padding: 22 } as const;
 const NARROW_FIT = { padding: 14 } as const;
 const PAGE_SIZE = 200;
-
-const ThemedGraphSvg = withUnistyles(DirectionGraphSvg);
 
 interface GraphPalette {
   background: string;
@@ -52,31 +65,23 @@ interface GraphPalette {
   success: string;
   warning: string;
   danger: string;
+  grid: string;
 }
 
-const paletteMapping = (theme: Theme): { palette: GraphPalette } => ({
-  palette: {
-    background: theme.colors.surface0,
-    surface: theme.colors.surface1,
-    surfaceRaised: theme.colors.surface2,
-    border: theme.colors.border,
-    text: theme.colors.foreground,
-    muted: theme.colors.foregroundMuted,
-    faint: theme.colors.foregroundExtraMuted,
-    accent: theme.colors.accent,
-    success: theme.colors.statusSuccess,
-    warning: theme.colors.statusWarning,
-    danger: theme.colors.statusDanger,
-  },
-});
-
-function toneColor(tone: DreamDirectionTone, palette: GraphPalette): string {
-  if (tone === "success") return palette.success;
-  if (tone === "warning") return palette.warning;
-  if (tone === "danger") return palette.danger;
-  if (tone === "accent") return palette.accent;
-  return palette.muted;
-}
+const REFERENCE_GRAPH_PALETTE: GraphPalette = {
+  background: "#07111f",
+  surface: "#0b1b2c",
+  surfaceRaised: "#0d2238",
+  border: "#263a55",
+  text: "#e8f1fb",
+  muted: "#8ca3bc",
+  faint: "#526b84",
+  accent: "#22d3ee",
+  success: "#22c55e",
+  warning: "#fbbf24",
+  danger: "#fb7185",
+  grid: "rgba(148,163,184,0.12)",
+};
 
 function toneBadgeVariant(tone: DreamDirectionTone): StatusBadgeVariant {
   if (tone === "success") return "success";
@@ -106,11 +111,131 @@ function phaseLabel(t: (key: string) => string, phase: string): string {
   return t(key) === key ? phase : t(key);
 }
 
+interface NodeVisual {
+  tag: string;
+  verdict: DreamDirectionVerdict;
+  fill: string;
+  stroke: string;
+}
+
+function directionNodeVisual(
+  node: DreamDirectionNode,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): NodeVisual {
+  const verdict = resolveDirectionVerdict(node);
+  const category = resolveDirectionCategory(node);
+  const isFork = category === "fork";
+  let tag: string;
+  if (isFork) {
+    tag = t("dreamEvolution.humanFork");
+  } else if (category === "human") {
+    tag =
+      verdict === "rejected"
+        ? t("dreamEvolution.humanRejected")
+        : t("dreamEvolution.humanApproved");
+  } else if (category === "agent") {
+    tag = t("dreamEvolution.aiExecution");
+  } else if (category === "system") {
+    tag = t("dreamEvolution.goalDirection");
+  } else {
+    tag = labelOrFallback(t, node.direction_source);
+  }
+  if (verdict === "approved") {
+    if (category === "agent" || category === "system") {
+      return { tag, verdict, fill: "#0b3a3c", stroke: "#2dd4bf" };
+    }
+    return { tag, verdict, fill: "#063a2b", stroke: "#22c55e" };
+  }
+  if (verdict === "rejected") {
+    return {
+      tag,
+      verdict,
+      fill: category === "human" || category === "fork" ? "#4a270d" : "#3f1d24",
+      stroke: "#fb7185",
+    };
+  }
+  if (verdict === "blocked") {
+    return { tag, verdict, fill: "#46350f", stroke: "#fbbf24" };
+  }
+  return {
+    tag,
+    verdict,
+    fill: node.direction_source === "human" ? "#3b2b10" : "#0d2238",
+    stroke: node.direction_source === "human" ? "#fbbf24" : "#263a55",
+  };
+}
+
+function verdictColor(verdict: DreamDirectionVerdict, palette: GraphPalette): string {
+  if (verdict === "approved") return palette.success;
+  if (verdict === "rejected") return palette.danger;
+  if (verdict === "blocked") return palette.warning;
+  return palette.muted;
+}
+
+type GraphEdgeTone = "muted" | "green" | "red" | "amber" | "cyan";
+
+function graphEdgeTone(
+  edge: DreamDirectionGraph["edges"][number],
+  graph: DreamDirectionGraph,
+): GraphEdgeTone {
+  if (edge.kind === "progress") return "cyan";
+  const target = graph.nodes.find((node) => node.id === edge.to)?.node;
+  if (!target) return "muted";
+  const verdict = resolveDirectionVerdict(target);
+  if (verdict === "approved") return "green";
+  if (verdict === "rejected") return "red";
+  if (verdict === "blocked") return "amber";
+  return "muted";
+}
+
+function graphEdgeColor(tone: GraphEdgeTone, palette: GraphPalette): string {
+  if (tone === "green") return palette.success;
+  if (tone === "red") return palette.danger;
+  if (tone === "amber") return palette.warning;
+  if (tone === "cyan") return palette.accent;
+  return palette.muted;
+}
+
+function VerdictBadge({
+  x,
+  y,
+  verdict,
+  palette,
+}: {
+  x: number;
+  y: number;
+  verdict: DreamDirectionVerdict;
+  palette: GraphPalette;
+}) {
+  if (verdict === "neutral") return null;
+  const color = verdictColor(verdict, palette);
+  let label = "!";
+  if (verdict === "approved") label = "✓";
+  if (verdict === "rejected") label = "×";
+  return (
+    <G>
+      <Circle cx={x} cy={y} r={10} fill={color} opacity={0.95} />
+      <SvgText
+        x={x}
+        y={y + 4}
+        fill={verdict === "blocked" ? "#111827" : "#ffffff"}
+        fontSize={13}
+        fontWeight="800"
+        textAnchor="middle"
+      >
+        {label}
+      </SvgText>
+    </G>
+  );
+}
+
 interface DirectionGraphSvgProps {
   graph: DreamDirectionGraph;
   palette: GraphPalette;
   showBackground: boolean;
   showEdges: boolean;
+  focusNodeId: string | null;
+  hoveredNodeId: string | null;
   t: (key: string, options?: Record<string, unknown>) => string;
 }
 
@@ -119,8 +244,11 @@ function DirectionGraphSvg({
   palette,
   showBackground,
   showEdges,
+  focusNodeId,
+  hoveredNodeId,
   t,
 }: DirectionGraphSvgProps) {
+  const relatedNodeIds = focusNodeId ? relatedDreamDirectionNodeIds(graph, focusNodeId) : null;
   return (
     <Svg
       width="100%"
@@ -131,44 +259,81 @@ function DirectionGraphSvg({
       {showEdges ? (
         <>
           <Defs>
-            <Marker
-              id="direction-arrow"
-              viewBox="0 0 10 10"
-              refX={9}
-              refY={5}
-              markerWidth={7}
-              markerHeight={7}
-              orient="auto-start-reverse"
-            >
-              <Path d="M 0 0 L 10 5 L 0 10 z" fill={palette.muted} />
-            </Marker>
+            {(["muted", "green", "red", "amber", "cyan"] as const).map((tone) => (
+              <Marker
+                key={tone}
+                id={`direction-arrow-${tone}`}
+                viewBox="0 0 10 10"
+                refX={9}
+                refY={5}
+                markerWidth={7}
+                markerHeight={7}
+                orient="auto-start-reverse"
+              >
+                <Path d="M 0 0 L 10 5 L 0 10 z" fill={graphEdgeColor(tone, palette)} />
+              </Marker>
+            ))}
           </Defs>
-          {graph.edges.map((edge) => (
-            <Path
-              key={edge.id}
-              d={edge.path}
-              fill="none"
-              stroke={edge.kind === "progress" ? palette.faint : palette.muted}
-              strokeWidth={edge.kind === "progress" ? 1.2 : 1.4}
-              strokeDasharray={edge.kind === "progress" ? "5 4" : undefined}
-              markerEnd="url(#direction-arrow)"
-              opacity={edge.dimmed ? 0.35 : 0.8}
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
+          {graph.edges.map((edge) => {
+            const tone = graphEdgeTone(edge, graph);
+            return (
+              <Path
+                key={edge.id}
+                d={edge.path}
+                fill="none"
+                stroke={graphEdgeColor(tone, palette)}
+                strokeWidth={edge.kind === "progress" ? 1.6 : 1.8}
+                strokeDasharray={edge.kind === "progress" ? "7 6" : undefined}
+                markerEnd={`url(#direction-arrow-${tone})`}
+                opacity={
+                  edge.dimmed ||
+                  (relatedNodeIds && !relatedNodeIds.has(edge.from) && !relatedNodeIds.has(edge.to))
+                    ? 0.18
+                    : 0.9
+                }
+                vectorEffect="non-scaling-stroke"
+              />
+            );
+          })}
         </>
       ) : null}
       {showBackground ? (
-        <Rect
-          x={0}
-          y={0}
-          width={graph.contentSize.width}
-          height={graph.contentSize.height}
-          fill={palette.background}
-        />
+        <>
+          <Defs>
+            <Pattern
+              id="direction-grid-native"
+              width={30}
+              height={30}
+              patternUnits="userSpaceOnUse"
+            >
+              <Path d="M 30 0 L 0 0 L 0 30" fill="none" stroke={palette.grid} strokeWidth={1} />
+            </Pattern>
+          </Defs>
+          <Rect
+            x={0}
+            y={0}
+            width={graph.contentSize.width}
+            height={graph.contentSize.height}
+            fill={palette.background}
+          />
+          <Rect
+            x={0}
+            y={0}
+            width={graph.contentSize.width}
+            height={graph.contentSize.height}
+            fill="url(#direction-grid-native)"
+          />
+        </>
       ) : null}
       {graph.nodes.map((item) => (
-        <DirectionNodeCard key={item.id} item={item} palette={palette} t={t} />
+        <DirectionNodeCard
+          key={item.id}
+          item={item}
+          palette={palette}
+          t={t}
+          dimmed={item.dimmed || Boolean(relatedNodeIds && !relatedNodeIds.has(item.id))}
+          hovered={item.id === hoveredNodeId}
+        />
       ))}
     </Svg>
   );
@@ -180,14 +345,17 @@ function DirectionGraphEdgeOverlay({
   transform,
   fittedContent,
   viewport,
+  focusNodeId,
 }: {
   graph: DreamDirectionGraph;
   palette: GraphPalette;
   transform: ViewportTransform;
   fittedContent: ViewportSize;
   viewport: ViewportSize;
+  focusNodeId: string | null;
 }) {
   const camera = { transform, fittedContent, viewport };
+  const relatedNodeIds = focusNodeId ? relatedDreamDirectionNodeIds(graph, focusNodeId) : null;
   return (
     <Svg
       width={viewport.width}
@@ -195,67 +363,107 @@ function DirectionGraphEdgeOverlay({
       viewBox={`0 0 ${viewport.width} ${viewport.height}`}
     >
       <Defs>
-        <Marker
-          id="direction-arrow-overlay"
-          viewBox="0 0 10 10"
-          refX={9}
-          refY={5}
-          markerWidth={7}
-          markerHeight={7}
-          orient="auto-start-reverse"
-        >
-          <Path d="M 0 0 L 10 5 L 0 10 z" fill={palette.muted} />
-        </Marker>
+        <Pattern id="direction-grid-overlay" width={30} height={30} patternUnits="userSpaceOnUse">
+          <Path d="M 30 0 L 0 0 L 0 30" fill="none" stroke={palette.grid} strokeWidth={1} />
+        </Pattern>
+        {(["muted", "green", "red", "amber", "cyan"] as const).map((tone) => (
+          <Marker
+            key={tone}
+            id={`direction-arrow-overlay-${tone}`}
+            viewBox="0 0 10 10"
+            refX={9}
+            refY={5}
+            markerWidth={7}
+            markerHeight={7}
+            orient="auto-start-reverse"
+          >
+            <Path d="M 0 0 L 10 5 L 0 10 z" fill={graphEdgeColor(tone, palette)} />
+          </Marker>
+        ))}
       </Defs>
-      {graph.edges.map((edge) => (
-        <Path
-          key={edge.id}
-          d={buildDreamDirectionOverlayPath(edge, camera)}
-          fill="none"
-          stroke={edge.kind === "progress" ? palette.faint : palette.muted}
-          strokeWidth={edge.kind === "progress" ? 1.2 : 1.4}
-          strokeDasharray={edge.kind === "progress" ? "5 4" : undefined}
-          markerEnd="url(#direction-arrow-overlay)"
-          opacity={edge.dimmed ? 0.35 : 0.8}
-        />
-      ))}
+      <Rect x={0} y={0} width={viewport.width} height={viewport.height} fill={palette.background} />
+      <Rect
+        x={0}
+        y={0}
+        width={viewport.width}
+        height={viewport.height}
+        fill="url(#direction-grid-overlay)"
+      />
+      {graph.edges.map((edge) => {
+        const tone = graphEdgeTone(edge, graph);
+        return (
+          <Path
+            key={edge.id}
+            d={buildDreamDirectionOverlayPath(edge, camera)}
+            fill="none"
+            stroke={graphEdgeColor(tone, palette)}
+            strokeWidth={edge.kind === "progress" ? 1.6 : 1.8}
+            strokeDasharray={edge.kind === "progress" ? "7 6" : undefined}
+            markerEnd={`url(#direction-arrow-overlay-${tone})`}
+            opacity={
+              edge.dimmed ||
+              (relatedNodeIds && !relatedNodeIds.has(edge.from) && !relatedNodeIds.has(edge.to))
+                ? 0.18
+                : 0.9
+            }
+          />
+        );
+      })}
     </Svg>
   );
 }
-
-const ThemedDirectionGraphEdgeOverlay = withUnistyles(DirectionGraphEdgeOverlay);
 
 function DirectionNodeCard({
   item,
   palette,
   t,
+  dimmed,
+  hovered,
 }: {
   item: DreamDirectionGraphNode;
   palette: GraphPalette;
   t: (key: string, options?: Record<string, unknown>) => string;
+  dimmed: boolean;
+  hovered: boolean;
 }) {
-  const accent = toneColor(item.tone, palette);
-  const fill = item.dimmed ? palette.surface : palette.surfaceRaised;
+  const visual = directionNodeVisual(item.node, t);
+  const opacity = dimmed ? 0.16 : 1;
+  const stroke = item.selected || hovered ? "#f8fafc" : visual.stroke;
   return (
-    <G>
+    <G opacity={opacity}>
       <Rect
         x={item.x}
         y={item.y}
         width={item.width}
         height={item.height}
-        rx={16}
-        fill={fill}
-        stroke={item.selected ? palette.accent : palette.border}
-        strokeWidth={item.selected ? 2.4 : 1}
-        opacity={item.dimmed ? 0.55 : 1}
+        rx={14}
+        fill={visual.fill}
+        stroke={stroke}
+        strokeWidth={item.selected || hovered ? 2.8 : 1.3}
         vectorEffect="non-scaling-stroke"
       />
-      <Rect x={item.x} y={item.y + 16} width={4} height={item.height - 32} rx={2} fill={accent} />
-      <Circle cx={item.x + 23} cy={item.y + 22} r={4.5} fill={accent} />
-      <SvgText x={item.x + 35} y={item.y + 26} fill={palette.text} fontSize={12} fontWeight="600">
+      <Rect
+        x={item.x + 1}
+        y={item.y + 14}
+        width={4}
+        height={item.height - 28}
+        rx={2}
+        fill={visual.stroke}
+      />
+      <Circle cx={item.x + 18} cy={item.y + 20} r={4} fill={visual.stroke} />
+      <SvgText x={item.x + 28} y={item.y + 24} fill={visual.stroke} fontSize={9} fontWeight="800">
+        {visual.tag}
+      </SvgText>
+      <VerdictBadge
+        x={item.x + item.width - 18}
+        y={item.y + 18}
+        verdict={visual.verdict}
+        palette={palette}
+      />
+      <SvgText x={item.x + 16} y={item.y + 45} fill={palette.text} fontSize={13} fontWeight="700">
         {item.node.title}
       </SvgText>
-      <SvgText x={item.x + 16} y={item.y + 47} fill={palette.muted} fontSize={10}>
+      <SvgText x={item.x + 16} y={item.y + 62} fill={palette.muted} fontSize={9}>
         {t("dreamEvolution.roundRange", {
           start: item.node.first_round ?? "—",
           end: item.node.last_round ?? "—",
@@ -267,7 +475,7 @@ function DirectionNodeCard({
         <SvgText
           key={line}
           x={item.x + 16}
-          y={item.y + 64 + index * 14}
+          y={item.y + 79 + index * 13}
           fill={palette.text}
           fontSize={11}
         >
@@ -275,7 +483,6 @@ function DirectionNodeCard({
         </SvgText>
       ))}
       <SvgText x={item.x + 16} y={item.y + item.height - 14} fill={palette.faint} fontSize={9}>
-        {labelOrFallback(t, item.node.direction_source)} ·{" "}
         {labelOrFallback(t, item.node.last_decision)}
       </SvgText>
       {item.node.progress_nodes.length > 0 ? (
@@ -287,13 +494,13 @@ function DirectionNodeCard({
             height={18}
             rx={9}
             fill={palette.surface}
-            stroke={palette.border}
+            stroke={visual.stroke}
             vectorEffect="non-scaling-stroke"
           />
           <SvgText
             x={item.x + item.width - 58}
             y={item.y + item.height - 14}
-            fill={palette.muted}
+            fill={visual.stroke}
             fontSize={9}
           >
             {item.expanded ? t("dreamEvolution.collapse") : t("dreamEvolution.expand")}
@@ -301,7 +508,7 @@ function DirectionNodeCard({
         </>
       ) : null}
       {item.progressNodes.map((progress) => (
-        <ProgressCard key={progress.id} item={progress} palette={palette} t={t} />
+        <ProgressCard key={progress.id} item={progress} palette={palette} t={t} dimmed={dimmed} />
       ))}
     </G>
   );
@@ -311,39 +518,48 @@ function ProgressCard({
   item,
   palette,
   t,
+  dimmed,
 }: {
   item: DreamDirectionProgressNode;
   palette: GraphPalette;
   t: (key: string, options?: Record<string, unknown>) => string;
+  dimmed: boolean;
 }) {
+  const verdict = resolveProgressVerdict(item.event);
   return (
-    <G>
+    <G opacity={dimmed ? 0.16 : 1}>
       <Rect
         x={item.x}
         y={item.y}
         width={item.width}
         height={item.height}
         rx={11}
-        fill={palette.surface}
-        stroke={item.selected ? palette.accent : palette.border}
-        strokeWidth={item.selected ? 2 : 1}
+        fill="#0b1b2c"
+        stroke={item.selected ? "#f8fafc" : verdictColor(verdict, palette)}
+        strokeWidth={item.selected ? 2.6 : 1.2}
         vectorEffect="non-scaling-stroke"
       />
-      <SvgText x={item.x + 12} y={item.y + 20} fill={palette.accent} fontSize={10} fontWeight="600">
+      <VerdictBadge
+        x={item.x + item.width - 18}
+        y={item.y + 18}
+        verdict={verdict}
+        palette={palette}
+      />
+      <SvgText x={item.x + 12} y={item.y + 20} fill={palette.accent} fontSize={10} fontWeight="700">
         {t("dreamEvolution.round", { round: item.event.round })} · {phaseLabel(t, item.event.phase)}
       </SvgText>
       {item.summaryLines.map((line, index) => (
         <SvgText
           key={line}
           x={item.x + 12}
-          y={item.y + 38 + index * 13}
+          y={item.y + 42 + index * 15}
           fill={palette.text}
           fontSize={10}
         >
           {line}
         </SvgText>
       ))}
-      <SvgText x={item.x + 12} y={item.y + item.height - 12} fill={palette.muted} fontSize={9}>
+      <SvgText x={item.x + 12} y={item.y + item.height - 14} fill={palette.muted} fontSize={9}>
         {labelOrFallback(t, item.event.decision)} · {item.event.progress || "—"}
       </SvgText>
     </G>
@@ -353,6 +569,7 @@ function ProgressCard({
 interface DirectionNodeTargetsProps {
   graph: DreamDirectionGraph;
   t: (key: string, options?: Record<string, unknown>) => string;
+  onHoverDirection: (nodeId: string | null) => void;
   onSelectDirection: (nodeId: string) => void;
   onSelectProgress: (nodeId: string, recordId: string) => void;
   onToggleDirection: (nodeId: string) => void;
@@ -361,6 +578,7 @@ interface DirectionNodeTargetsProps {
 function DirectionNodeTargets({
   graph,
   t,
+  onHoverDirection,
   onSelectDirection,
   onSelectProgress,
   onToggleDirection,
@@ -381,6 +599,7 @@ function DirectionNodeTargets({
               layerWidth={size.width}
               layerHeight={size.height}
               t={t}
+              onHoverDirection={onHoverDirection}
               onSelectDirection={onSelectDirection}
               onSelectProgress={onSelectProgress}
               onToggleDirection={onToggleDirection}
@@ -397,6 +616,7 @@ function DirectionNodeTarget({
   layerWidth,
   layerHeight,
   t,
+  onHoverDirection,
   onSelectDirection,
   onSelectProgress,
   onToggleDirection,
@@ -406,6 +626,7 @@ function DirectionNodeTarget({
   layerWidth: number;
   layerHeight: number;
   t: (key: string, options?: Record<string, unknown>) => string;
+  onHoverDirection: (nodeId: string | null) => void;
   onSelectDirection: (nodeId: string) => void;
   onSelectProgress: (nodeId: string, recordId: string) => void;
   onToggleDirection: (nodeId: string) => void;
@@ -424,6 +645,8 @@ function DirectionNodeTarget({
     (recordId: string) => onSelectProgress(item.id, recordId),
     [item.id, onSelectProgress],
   );
+  const hoverDirection = useCallback(() => onHoverDirection(item.id), [item.id, onHoverDirection]);
+  const clearHover = useCallback(() => onHoverDirection(null), [onHoverDirection]);
   const nodeStyle = useMemo(
     () => [
       styles.hitTarget,
@@ -458,6 +681,8 @@ function DirectionNodeTarget({
           direction: item.node.direction,
         })}
         onPress={selectDirection}
+        onHoverIn={hoverDirection}
+        onHoverOut={clearHover}
         style={resolveNodeStyle}
         testID={`dream-direction-node-${item.id.slice(-8)}`}
       />
@@ -469,6 +694,8 @@ function DirectionNodeTarget({
               : t("dreamEvolution.expandDirection")
           }
           onPress={toggleDirection}
+          onHoverIn={hoverDirection}
+          onHoverOut={clearHover}
           style={resolveExpandStyle}
           testID={`dream-direction-expand-${item.id.slice(-8)}`}
         />
@@ -477,9 +704,11 @@ function DirectionNodeTarget({
         <ProgressTarget
           key={progress.id}
           progress={progress}
+          nodeId={item.id}
           scaleX={scaleX}
           scaleY={scaleY}
           t={t}
+          onHoverDirection={onHoverDirection}
           onPress={selectProgress}
         />
       ))}
@@ -489,15 +718,19 @@ function DirectionNodeTarget({
 
 function ProgressTarget({
   progress,
+  nodeId,
   scaleX,
   scaleY,
   t,
+  onHoverDirection,
   onPress,
 }: {
   progress: DreamDirectionProgressNode;
+  nodeId: string;
   scaleX: number;
   scaleY: number;
   t: (key: string, options?: Record<string, unknown>) => string;
+  onHoverDirection: (nodeId: string | null) => void;
   onPress: (recordId: string) => void;
 }) {
   const style = useMemo(
@@ -513,6 +746,8 @@ function ProgressTarget({
     [progress.height, progress.width, progress.x, progress.y, scaleX, scaleY],
   );
   const handlePress = useCallback(() => onPress(progress.id), [onPress, progress.id]);
+  const hoverDirection = useCallback(() => onHoverDirection(nodeId), [nodeId, onHoverDirection]);
+  const clearHover = useCallback(() => onHoverDirection(null), [onHoverDirection]);
   const resolveStyle = useCallback(() => style, [style]);
   return (
     <CanvasPressTarget
@@ -521,6 +756,8 @@ function ProgressTarget({
         summary: progress.event.summary,
       })}
       onPress={handlePress}
+      onHoverIn={hoverDirection}
+      onHoverOut={clearHover}
       style={resolveStyle}
       testID={`dream-direction-progress-${progress.id.slice(-8)}`}
     />
@@ -639,6 +876,8 @@ function DirectionDetail({
               <Button
                 size="md"
                 variant="outline"
+                style={styles.detailButton}
+                textStyle={styles.detailButtonText}
                 accessibilityLabel={t("dreamEvolution.forkInWorkspace", { project: projectName })}
                 loading={forking}
                 disabled={forking}
@@ -763,6 +1002,8 @@ function DirectionEvolutionContent({
   onFork: (node: DreamDirectionNode, direction: string) => void;
   onRefresh: () => void;
 }) {
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const focusNodeId = hoveredNodeId;
   const renderGraphOverlay = useMemo(() => {
     if (!isWeb || !graph) return undefined;
     return ({
@@ -774,15 +1015,16 @@ function DirectionEvolutionContent({
       fittedContent: ViewportSize;
       viewport: ViewportSize;
     }) => (
-      <ThemedDirectionGraphEdgeOverlay
+      <DirectionGraphEdgeOverlay
         graph={graph}
         transform={transform}
         fittedContent={fittedContent}
         viewport={viewport}
-        uniProps={paletteMapping}
+        focusNodeId={focusNodeId}
+        palette={REFERENCE_GRAPH_PALETTE}
       />
     );
-  }, [graph]);
+  }, [focusNodeId, graph]);
 
   if (loading) {
     return (
@@ -817,17 +1059,22 @@ function DirectionEvolutionContent({
   const graphCard = (
     <View style={[styles.graphCard, !wide && styles.graphCardNarrow]}>
       <View style={styles.graphHeader}>
-        <Text style={styles.graphHeaderText}>
-          {t("dreamEvolution.directionCount", {
-            count: snapshot.pagination.total_nodes,
-          })}
-        </Text>
+        <View style={styles.graphHeaderMeta}>
+          <Text style={styles.graphHeaderText}>
+            {t("dreamEvolution.directionCount", {
+              count: snapshot.pagination.total_nodes,
+            })}
+          </Text>
+          <Text style={styles.graphStatusPill}>{snapshot.task.status}</Text>
+        </View>
         <View style={styles.graphHeaderActions}>
           <Button
             size="xs"
-            variant="ghost"
+            variant="outline"
             leftIcon={expandedNodeIds.size > 0 ? ChevronUp : ChevronDown}
             onPress={expandedNodeIds.size > 0 ? onCollapseAll : onExpandAll}
+            style={styles.graphHeaderButton}
+            textStyle={styles.graphHeaderButtonText}
           >
             {expandedNodeIds.size > 0
               ? t("dreamEvolution.collapseAll")
@@ -839,6 +1086,7 @@ function DirectionEvolutionContent({
         accessibilityLabel={t("dreamEvolution.directionGraphLabel")}
         contentSize={graph.contentSize}
         fit={wide ? WIDE_FIT : NARROW_FIT}
+        freePan
         initialScale={1}
         maxScale={Number.POSITIVE_INFINITY}
         minScale={0.35}
@@ -848,21 +1096,38 @@ function DirectionEvolutionContent({
         style={styles.graphViewport}
         testID="dream-direction-evolution-graph"
       >
-        <ThemedGraphSvg
+        <DirectionGraphSvg
           graph={graph}
+          focusNodeId={focusNodeId}
+          hoveredNodeId={hoveredNodeId}
+          palette={REFERENCE_GRAPH_PALETTE}
           showBackground={!isWeb}
           showEdges={!isWeb}
           t={t}
-          uniProps={paletteMapping}
         />
         <DirectionNodeTargets
           graph={graph}
           t={t}
+          onHoverDirection={setHoveredNodeId}
           onSelectDirection={onSelectDirection}
           onSelectProgress={onSelectProgress}
           onToggleDirection={onToggleDirection}
         />
       </ZoomableViewport>
+      <View style={styles.graphLegend}>
+        <Text style={styles.legendItem}>
+          <Text style={styles.legendApproved}>✓</Text> {t("dreamEvolution.legendApproved")}
+        </Text>
+        <Text style={styles.legendItem}>
+          <Text style={styles.legendRejected}>×</Text> {t("dreamEvolution.legendRejected")}
+        </Text>
+        <Text style={styles.legendItem}>
+          <Text style={styles.legendHuman}>●</Text> {t("dreamEvolution.legendHuman")}
+        </Text>
+        <Text style={styles.legendItem}>
+          <Text style={styles.legendAi}>●</Text> {t("dreamEvolution.legendAi")}
+        </Text>
+      </View>
     </View>
   );
 
@@ -1170,12 +1435,12 @@ const styles = StyleSheet.create((theme) => ({
     minWidth: 0,
     minHeight: 0,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: "#263a55",
     borderRadius: theme.borderRadius.lg,
     overflow: "hidden",
-    backgroundColor: theme.colors.surface0,
+    backgroundColor: "#07111f",
   },
-  graphCardNarrow: { flex: 0, height: 520, minHeight: 520 },
+  graphCardNarrow: { flex: 0, height: 620, minHeight: 620 },
   graphHeader: {
     minHeight: 38,
     paddingHorizontal: theme.spacing[3],
@@ -1183,42 +1448,69 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-    backgroundColor: theme.colors.surface1,
+    borderBottomColor: "#263a55",
+    backgroundColor: "#0c182a",
   },
-  graphHeaderText: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
+  graphHeaderMeta: { flexDirection: "row", alignItems: "center", gap: theme.spacing[2] },
+  graphHeaderText: { color: "#8ca3bc", fontSize: theme.fontSize.sm },
+  graphStatusPill: {
+    paddingHorizontal: theme.spacing[2],
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(251,191,36,0.3)",
+    color: "#fde68a",
+    fontSize: 10,
+  },
   graphHeaderActions: { flexDirection: "row", alignItems: "center" },
+  graphHeaderButton: { backgroundColor: "#0a1829", borderColor: "#263a55" },
+  graphHeaderButtonText: { color: "#8ca3bc" },
   graphViewport: { flex: 1 },
+  graphLegend: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing[3],
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[2],
+    borderTopWidth: 1,
+    borderTopColor: "#263a55",
+    backgroundColor: "#0c182a",
+  },
+  legendItem: { color: "#8ca3bc", fontSize: 10 },
+  legendApproved: { color: "#22c55e", fontWeight: "800" },
+  legendRejected: { color: "#fb7185", fontWeight: "800" },
+  legendHuman: { color: "#fbbf24", fontWeight: "800" },
+  legendAi: { color: "#22d3ee", fontWeight: "800" },
   detailCard: {
     width: 370,
     minWidth: 300,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: "#263a55",
     borderRadius: theme.borderRadius.lg,
     overflow: "hidden",
-    backgroundColor: theme.colors.surface1,
+    backgroundColor: "#0c182a",
   },
   detailCardNarrow: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: "#263a55",
     borderRadius: theme.borderRadius.lg,
-    backgroundColor: theme.colors.surface1,
+    backgroundColor: "#0c182a",
   },
   detailScrollContent: { padding: theme.spacing[4] },
   detailContent: { gap: theme.spacing[3] },
   detailEyebrow: {
-    color: theme.colors.accent,
+    color: "#22d3ee",
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.medium,
   },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing[1] },
   detailTitle: {
-    color: theme.colors.foreground,
+    color: "#e8f1fb",
     fontSize: theme.fontSize.lg,
     fontWeight: theme.fontWeight.medium,
   },
   detailStatement: {
-    color: theme.colors.foregroundMuted,
+    color: "#8ca3bc",
     fontSize: theme.fontSize.sm,
     lineHeight: 19,
   },
@@ -1227,48 +1519,48 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[1],
     padding: theme.spacing[3],
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: "#263a55",
     borderRadius: theme.borderRadius.md,
-    backgroundColor: theme.colors.surface0,
+    backgroundColor: "#0b1b2c",
   },
   infoLabel: {
-    color: theme.colors.foregroundMuted,
+    color: "#8ca3bc",
     fontSize: theme.fontSize.sm,
     textTransform: "uppercase",
   },
-  infoValue: { color: theme.colors.foreground, fontSize: theme.fontSize.sm, lineHeight: 19 },
+  infoValue: { color: "#e8f1fb", fontSize: theme.fontSize.sm, lineHeight: 19 },
   evidenceSection: { gap: theme.spacing[2] },
   progressSection: { gap: theme.spacing[2] },
   sectionTitle: {
-    color: theme.colors.foreground,
+    color: "#e8f1fb",
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.medium,
   },
-  evidence: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm, lineHeight: 19 },
-  mutedText: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm, lineHeight: 19 },
+  evidence: { color: "#8ca3bc", fontSize: theme.fontSize.sm, lineHeight: 19 },
+  mutedText: { color: "#8ca3bc", fontSize: theme.fontSize.sm, lineHeight: 19 },
   progressRow: {
     gap: 2,
     padding: theme.spacing[2],
     borderLeftWidth: 2,
-    borderLeftColor: theme.colors.accent,
-    backgroundColor: theme.colors.surface0,
+    borderLeftColor: "#22d3ee",
+    backgroundColor: "#0b1b2c",
   },
   progressRound: {
-    color: theme.colors.accent,
+    color: "#22d3ee",
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.medium,
   },
-  progressSummary: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
+  progressSummary: { color: "#8ca3bc", fontSize: theme.fontSize.sm },
   forkSection: {
     gap: theme.spacing[2],
     paddingTop: theme.spacing[3],
     borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
+    borderTopColor: "#263a55",
   },
-  forkHint: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm, lineHeight: 19 },
+  forkHint: { color: "#8ca3bc", fontSize: theme.fontSize.sm, lineHeight: 19 },
   forkField: { gap: theme.spacing[1] },
   forkLabel: {
-    color: theme.colors.foreground,
+    color: "#e8f1fb",
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.medium,
   },
@@ -1277,14 +1569,16 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[3],
     paddingVertical: theme.spacing[2],
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: "#263a55",
     borderRadius: theme.borderRadius.md,
-    backgroundColor: theme.colors.surface0,
-    color: theme.colors.foreground,
+    backgroundColor: "#07111f",
+    color: "#e8f1fb",
     fontSize: theme.fontSize.sm,
     textAlignVertical: "top",
   },
-  forkPlaceholder: { color: theme.colors.foregroundMuted },
+  forkPlaceholder: { color: "#8ca3bc" },
+  detailButton: { borderColor: "#2dd4bf" },
+  detailButtonText: { color: "#e8f1fb" },
   forkUnavailable: {
     color: theme.colors.statusWarning,
     fontSize: theme.fontSize.sm,

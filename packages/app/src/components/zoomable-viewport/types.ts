@@ -21,6 +21,8 @@ export interface ZoomableViewportProps {
   actions?: ZoomableViewportAction[];
   accessibilityLabel?: string;
   fit?: ViewportFitOptions;
+  /** Keep pan offsets unbounded instead of clamping to the scaled content edges. */
+  freePan?: boolean;
   /** Scale restored by reset. Values above 1 open on a readable detail view. */
   initialScale?: number;
   maxScale?: number;
