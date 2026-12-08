@@ -114,11 +114,11 @@ export function mergeDreamDirectionSnapshots(
   };
 }
 
-const NODE_WIDTH = 258;
-const NODE_HEIGHT = 116;
+const NODE_WIDTH = 280;
+const NODE_HEIGHT = 128;
 const PROGRESS_WIDTH = 210;
 const PROGRESS_HEIGHT = 140;
-const PROGRESS_GAP = 30;
+const PROGRESS_GAP = 50;
 const COLUMN_GAP = 64;
 const ROW_GAP = 62;
 const LEFT_PADDING = 44;
@@ -240,15 +240,24 @@ function buildGraphNodes(
       groupWidthForNodes(group, expanded),
     ]),
   );
-  const maxGroupWidth = Math.max(0, ...groupWidths.values());
+  const baseGroupWidths = new Map(
+    [...nodesByDepth.entries()].map(([depth, group]) => [
+      depth,
+      group.length * NODE_WIDTH + Math.max(0, group.length - 1) * COLUMN_GAP,
+    ]),
+  );
+  const baseCenter = LEFT_PADDING + Math.max(0, ...baseGroupWidths.values()) / 2;
   const layouts = new Map<string, { x: number; expansionSide: DreamDirectionExpansionSide }>();
   for (const [depth, group] of nodesByDepth) {
     const groupWidth = groupWidths.get(depth) ?? groupWidthForNodes(group, expanded);
-    let laneStart = LEFT_PADDING + (maxGroupWidth - groupWidth) / 2;
+    let laneStart = baseCenter - groupWidth / 2;
     for (const [column, node] of group.entries()) {
       const expansionSide = expansionSideForColumn(column, group.length);
       const span = expansionSpanForNode(node, expanded);
-      const x = laneStart + (expansionSide === "left" ? span : 0);
+      const x =
+        group.length === 1
+          ? baseCenter - NODE_WIDTH / 2
+          : laneStart + (expansionSide === "left" ? span : 0);
       layouts.set(node.node_id, { x, expansionSide });
       laneStart += NODE_WIDTH + span + COLUMN_GAP;
     }
@@ -301,7 +310,18 @@ function buildGraphNodes(
     });
     maxX = Math.max(maxX, x + NODE_WIDTH);
   }
-  return { nodes: graphNodes, maxX };
+  const minX = Math.min(
+    LEFT_PADDING,
+    ...graphNodes.flatMap((node) => [node.x, ...node.progressNodes.map((progress) => progress.x)]),
+  );
+  const shift = Math.max(0, LEFT_PADDING - minX);
+  if (shift > 0) {
+    for (const node of graphNodes) {
+      node.x += shift;
+      for (const progress of node.progressNodes) progress.x += shift;
+    }
+  }
+  return { nodes: graphNodes, maxX: maxX + shift };
 }
 
 function buildDirectionEdges(

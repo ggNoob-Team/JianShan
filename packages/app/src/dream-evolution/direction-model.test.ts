@@ -358,6 +358,29 @@ describe("buildDreamDirectionGraph", () => {
 
     expect([...relatedDreamDirectionNodeIds(graph, "child")].sort()).toEqual(["child", "root"]);
   });
+
+  it("keeps the main direction spine aligned when progress rows expand", () => {
+    const rootWithOneProgress = directionNode("root", "", [activity("root-r1", 1)]);
+    const childWithThreeProgress = directionNode("child", "root", [
+      activity("child-r2", 2),
+      activity("child-r3", 3),
+      activity("child-r4", 4),
+    ]);
+    const graph = buildDreamDirectionGraph(
+      {
+        ...snapshot,
+        nodes: [rootWithOneProgress, childWithThreeProgress],
+        edges: [{ from_node_id: "root", to_node_id: "child", relation: "branches_from" }],
+      },
+      { expandedNodeIds: new Set(["root", "child"]) },
+    );
+    const root = graph.nodes.find((node) => node.id === "root");
+    const child = graph.nodes.find((node) => node.id === "child");
+    const directionEdge = graph.edges.find((edge) => edge.kind === "direction");
+
+    expect(root?.x).toBe(child?.x);
+    expect(directionEdge?.points[0]?.x).toBe(directionEdge?.points.at(-1)?.x);
+  });
 });
 
 describe("mergeDreamDirectionSnapshots", () => {
