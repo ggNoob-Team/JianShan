@@ -2,43 +2,42 @@
 
 ## 行为矩阵
 
-| 场景                   | 期望行为                                                                                | 覆盖                                                                   |
-| ---------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 筑梦工作区 agent tab   | 右键菜单出现“进化图”，选择后打开绑定该 agent 会话的新 tab。                             | `workspace-tab-menu.test.ts`、浏览器验收                               |
-| 普通工作区或旧 daemon  | 不出现入口；daemon 未声明 `dreamEvolution` 时不发送新 RPC。                             | `workspace-tab-menu.test.ts`、feature gate、typecheck                  |
-| 协议边界               | `page` 小于 0、`pageSize` 大于 200 被拒绝；请求/响应进入 session union。                | `messages.dream-evolution.test.ts`                                     |
-| 会话到任务映射         | 优先从 workspace branch 取任务 ID；取不到时匹配 `run.agent_id`、`judge_agent_id`。      | `evolution.test.ts`                                                    |
-| MCP 工具缺失或状态陈旧 | MCP 报错时回退到 myAgents HTTP evolution API，避免显示“未知工具动作”。                  | `evolution.test.ts`、真实 myAgents 集成验证                            |
-| 无关联任务             | 返回可展示错误，不伪造空任务。                                                          | `evolution.test.ts`                                                    |
-| MCP 结果格式           | 同时接受 `structuredContent` 和 text JSON；无论成功失败都关闭 MCP 连接。                | `evolution.test.ts`                                                    |
-| 图布局                 | 节点按轮次排列，多方向分 lane，上下文节点弱化，过滤只 dim 不删除。                      | `model.test.ts`                                                        |
-| 节点详情               | 点击图中节点后详情显示对应轮次、Judge 判断、目标差距、证据和事件。                      | 浏览器验收                                                             |
-| 节点分叉               | 选择可分叉节点后可创建该节点的新对话分支，并打开新 Agent tab。                          | `evolution.test.ts`、`messages.dream-evolution.test.ts`、myAgents 测试 |
-| 分叉失败反馈           | 缺少锚点、任务终态或 MCP 失败时，按钮不重复提交，详情内显示错误。                       | 面板交互验收、`dream_tools` 测试                                       |
-| 方向分支数据           | 使用 `dream_direction_evolution`，方向节点包含可展开的 `progress_nodes`。               | `evolution.test.ts`、`messages.dream-evolution.test.ts`                |
-| 方向图布局             | 根方向在底部，后续方向向上排列；首屏折叠并按视口适配全部方向节点。                      | `direction-model.test.ts`、浏览器验收                                  |
-| 方向节点展开           | 展开方向后显示最近 2 个具体轮次，纵向排列；更早轮次留在详情中，不横向撑爆画布。         | `direction-model.test.ts`、面板交互验收                                |
-| 展开轮次连线           | 方向节点只连到倒数第二轮，再由倒数第二轮连到最后一轮，不向两张轮次卡分别分叉。          | `direction-model.test.ts`、浏览器截图验证                              |
-| 轮次详情折叠           | 方向进展中每轮始终显示摘要；其余字段默认收起，展开后只显示该轮完整详情与证据。          | `direction-progress-row.test.tsx`、浏览器验收                          |
-| 左右展开方向           | 左侧兄弟分支的轮次向左展开，右侧兄弟分支的轮次向右展开；超过三个分支时左右平衡分配。    | `direction-model.test.ts`                                              |
-| 轮次卡片尺寸           | 展开的轮次卡固定为 240×88，不随轮次数量缩小。                                           | `direction-model.test.ts`                                              |
-| 兄弟分支排序           | active 分支稳定在最右；没有 active 时按创建时间把最新分支放在最右。                     | `direction-model.test.ts`                                              |
-| 展开轮次避让           | 每个展开分支按自身轮次宽度占位；三个方向同时展开时轮次卡片互不重叠。                    | `direction-model.test.ts`                                              |
-| 主干稳定               | 单节点深度展开大量轮次时，主方向节点保持同一条垂直主干，父子方向连线不产生大斜线。      | `direction-model.test.ts`                                              |
-| 自由平移               | 方向图可无边界拖动到任意位置，拖拽节点命中区不会误触发画布平移。                        | `geometry.test.ts`、`ZoomableViewport.test`                            |
-| 参考视觉               | 深色网格、中央轴线、人工同意/分叉绿勾、人工澄清/失败红叉、AI 青色和结果色连线。         | `direction-presentation.test.ts`、浏览器截图对比                       |
-| 活动路线配色           | 只有 active 节点及其祖先链使用绿色/青色；其余分支使用棕橙失败卡和红色叉号。             | `direction-model.test.ts`、浏览器截图验证                              |
-| 顶部分叉入口           | 图头部显示分叉按钮；选择可分叉方向后启用，点击打开统一弹窗输入新方向。                  | 浏览器交互验收                                                         |
-| 详情折叠               | 宽屏右侧详情中部有折叠箭头；收起后图谱扩展至全宽，再次点击恢复。                        | 浏览器交互验收                                                         |
-| 悬浮关联               | 悬浮节点或轮次时，只高亮当前节点、直接关联节点和连线，其余弱化。                        | `direction-model.test.ts`、面板交互验收                                |
-| 方向级 fork            | fork 入口只出现在方向详情，先输入新方向，再使用该方向最新可用 progress 锚点。           | `evolution.test.ts`、`messages.dream-evolution.test.ts`、客户端测试    |
-| 进度 fork 契约         | 新 MCP 发送 `task_id + direction + progress_id`；旧 daemon 只发送 `node_id`。           | `evolution.test.ts`、`session.test.ts`、`daemon-client.test.ts`        |
-| fork 锚点来源          | 只使用 `progress_nodes` 中的 forkable 记录，不使用 `source_record_ids` 或 fork origin。 | `evolution.test.ts`                                                    |
-| fork 能力门禁          | 新 daemon 声明 `dreamEvolutionForkProgress`；旧 daemon 仍走旧请求。                     | feature test、typecheck                                                |
-| 大方向图加载           | 自动拉取方向分页并合并节点/边，首屏适配全部方向；长分支只显示最近轮次和隐藏计数。       | `direction-model.test.ts`、真实 PL 任务验证                            |
-| 大任务浏览             | 分页访问全部节点；heartbeat 开关重新分页。                                              | 浏览器验收                                                             |
-| 缩放与边线             | 箭头和连接线依次经过原始图坐标、适配缩放和视口缩放，固定屏幕尺寸且不跑出卡片。          | `direction-overlay.test.ts`、浏览器截图对比                            |
-| 响应式                 | 1440、1024、390 视口均无页面横向溢出，窄屏切换为上下布局并精简分页控件。                | 浏览器验收                                                             |
+| 场景                   | 期望行为                                                                                                  | 覆盖                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 筑梦工作区 agent tab   | 右键菜单出现“进化图”，选择后打开绑定该 agent 会话的新 tab。                                               | `workspace-tab-menu.test.ts`、浏览器验收                               |
+| 普通工作区或旧 daemon  | 不出现入口；daemon 未声明 `dreamEvolution` 时不发送新 RPC。                                               | `workspace-tab-menu.test.ts`、feature gate、typecheck                  |
+| 协议边界               | `page` 小于 0、`pageSize` 大于 200 被拒绝；请求/响应进入 session union。                                  | `messages.dream-evolution.test.ts`                                     |
+| 会话到任务映射         | 优先从 workspace branch 取任务 ID；取不到时匹配 `run.agent_id`、`judge_agent_id`。                        | `evolution.test.ts`                                                    |
+| MCP 工具缺失或状态陈旧 | MCP 报错时回退到 myAgents HTTP evolution API，避免显示“未知工具动作”。                                    | `evolution.test.ts`、真实 myAgents 集成验证                            |
+| 无关联任务             | 返回可展示错误，不伪造空任务。                                                                            | `evolution.test.ts`                                                    |
+| MCP 结果格式           | 同时接受 `structuredContent` 和 text JSON；无论成功失败都关闭 MCP 连接。                                  | `evolution.test.ts`                                                    |
+| 图布局                 | 节点按轮次排列，多方向分 lane，上下文节点弱化，过滤只 dim 不删除。                                        | `model.test.ts`                                                        |
+| 节点详情               | 点击图中节点后详情显示对应轮次、Judge 判断、目标差距、证据和事件。                                        | 浏览器验收                                                             |
+| 方向重启               | 选择任一方向节点并输入新方向后，复用当前 Agent 和对话历史从该检查点重启。                                 | `evolution.test.ts`、`messages.dream-evolution.test.ts`、myAgents 测试 |
+| 重启失败反馈           | 缺少方向、任务终态或 MCP 失败时，按钮不重复提交，弹窗内显示错误。                                         | 面板交互验收、`dream_tools` 测试                                       |
+| 方向分支数据           | 使用 `dream_direction_evolution`，方向节点包含可展开的 `progress_nodes`。                                 | `evolution.test.ts`、`messages.dream-evolution.test.ts`                |
+| 方向图布局             | 根方向在底部，后续方向向上排列；首屏折叠并按视口适配全部方向节点。                                        | `direction-model.test.ts`、浏览器验收                                  |
+| 方向节点展开           | 展开方向后显示最近 2 个具体轮次，纵向排列；更早轮次留在详情中，不横向撑爆画布。                           | `direction-model.test.ts`、面板交互验收                                |
+| 展开轮次连线           | 方向节点只连到倒数第二轮，再由倒数第二轮连到最后一轮，不向两张轮次卡分别分叉。                            | `direction-model.test.ts`、浏览器截图验证                              |
+| 轮次详情折叠           | 方向进展中每轮始终显示摘要；其余字段默认收起，展开后只显示该轮完整详情与证据。                            | `direction-progress-row.test.tsx`、浏览器验收                          |
+| 左右展开方向           | 左侧兄弟分支的轮次向左展开，右侧兄弟分支的轮次向右展开；超过三个分支时左右平衡分配。                      | `direction-model.test.ts`                                              |
+| 轮次卡片尺寸           | 展开的轮次卡固定为 240×88，不随轮次数量缩小。                                                             | `direction-model.test.ts`                                              |
+| 兄弟分支排序           | active 分支稳定在最右；没有 active 时按创建时间把最新分支放在最右。                                       | `direction-model.test.ts`                                              |
+| 展开轮次避让           | 每个展开分支按自身轮次宽度占位；三个方向同时展开时轮次卡片互不重叠。                                      | `direction-model.test.ts`                                              |
+| 主干稳定               | 单节点深度展开大量轮次时，主方向节点保持同一条垂直主干，父子方向连线不产生大斜线。                        | `direction-model.test.ts`                                              |
+| 自由平移               | 方向图可无边界拖动到任意位置，拖拽节点命中区不会误触发画布平移。                                          | `geometry.test.ts`、`ZoomableViewport.test`                            |
+| 参考视觉               | 深色网格、中央轴线、固定卡片、状态色连线，以及六种方向状态的文字和符号。                                  | `direction-presentation.test.ts`、浏览器截图对比                       |
+| 六种方向状态           | `active/supported/challenged/superseded/verified/rejected` 各有本地化标签、颜色和图标。                   | `direction-presentation.test.ts`、i18n、浏览器截图验证                 |
+| 顶部方向重启入口       | 图头部显示方向重启按钮；选择任一方向后启用，点击打开统一弹窗输入新方向。                                  | 浏览器交互验收                                                         |
+| 详情折叠               | 宽屏右侧详情中部有折叠箭头；收起后图谱扩展至全宽，再次点击恢复。                                          | 浏览器交互验收                                                         |
+| 悬浮关联               | 悬浮节点或轮次时，只高亮当前节点、直接关联节点和连线，其余弱化。                                          | `direction-model.test.ts`、面板交互验收                                |
+| 方向重启协议           | 新请求发送 `directionNodeId + direction`；Daemon 调 MCP `dream_fork` 的 `direction_node_id + direction`。 | `evolution.test.ts`、`session.test.ts`、`daemon-client.test.ts`        |
+| 同 Agent 响应          | 新 MCP 返回 `agent_id + agent_reused`；Daemon 补齐旧协议字段，App 不打开新 Agent tab。                    | `evolution.test.ts`、protocol、浏览器验收                              |
+| 重启能力门禁           | 新 daemon 声明 `dreamEvolutionForkDirectionRestart`；旧 fork 能力标记为 false。                           | feature test、typecheck                                                |
+| 大方向图加载           | 自动拉取方向分页并合并节点/边，首屏适配全部方向；长分支只显示最近轮次和隐藏计数。                         | `direction-model.test.ts`、真实 PL 任务验证                            |
+| 大任务浏览             | 分页访问全部节点；heartbeat 开关重新分页。                                                                | 浏览器验收                                                             |
+| 缩放与边线             | 箭头和连接线依次经过原始图坐标、适配缩放和视口缩放，固定屏幕尺寸且不跑出卡片。                            | `direction-overlay.test.ts`、浏览器截图对比                            |
+| 响应式                 | 1440、1024、390 视口均无页面横向溢出，窄屏切换为上下布局并精简分页控件。                                  | 浏览器验收                                                             |
 
 ## 红证据
 
@@ -54,6 +53,9 @@
 - 连线投影先新增非 1 适配比例测试，初始失败：图坐标 `(200,100)` 被投影到 `(500,350)`，正确应为 `(400,300)`。
 - 活动路线显示先新增 `resolveDirectionDisplayVerdict` 测试，初始失败：helper 不存在；实现后 active route 为绿、非 active route 为红。
 - 轮次详情先新增独立折叠测试，初始失败：组件模块不存在；扩展到“摘要常显、其他字段折叠”后，旧实现无法在收起态显示摘要，实现后通过。
+- 新 MCP 契约先新增 `directionNodeId` 协议测试，初始失败：`Unrecognized key: directionNodeId`；实现后通过。
+- 方向重启服务测试先调用 `directionNodeId + direction`，旧实现仍发送 `progress_id/node_id`，测试失败；改为发送 `direction_node_id + direction` 后通过。
+- 六态显示先新增状态归一化测试，初始失败：`normalizeDirectionStatus is not a function`；实现后覆盖六个状态和未知值。
 - 方向图先新增底部根节点和展开进度测试，布局模型未实现时失败；实现后通过。
 - 分页合并和同级分支横向避让测试先新增；旧实现不能合并多页且分支会重叠，实现后通过。
 - 修复“未知工具动作: dream_evolution”时先新增回退测试，`buildDreamEvolutionHttpUrl is not a function` 和 MCP stale fallback 测试失败；实现后通过。
@@ -87,6 +89,8 @@
 - 紧凑方向展开与投影修复：`model.test.ts`、`direction-model.test.ts`、`direction-overlay.test.ts`、`direction-presentation.test.ts`、`geometry.test.ts`、`resources.test.ts` 共 76 passed。
 - 活动路线、分叉入口、详情折叠和展开轮次链：相关定向测试 63 passed；`npm run typecheck --workspace=@getpaseo/app`、目标 Lint 通过。
 - 轮次详情折叠：进化图相关 5 个定向测试文件联合 65 passed；覆盖摘要常显、其余字段默认收起、单轮独立展开和空证据状态。
+- 最新 MCP 重启契约：protocol 11 passed；server evolution 13 passed；session 定向 2 passed；client 请求形状 1 passed；feature 声明 1 passed。
+- 方向六态：App 相关 5 个定向测试文件联合 64 passed；包含六态识别、i18n、轮次详情和图模型回归。
 - `npm run typecheck --workspace=@getpaseo/app`、目标 Lint、格式检查和 `npm run build:web --workspace=@getpaseo/app` 全部通过。
 
 ## 变异敏感性
@@ -112,6 +116,8 @@
 - 让边线投影忽略 `fittedContent/contentSize` 比例：`direction-overlay.test.ts` 的非 1 适配比例断言失败；恢复后通过。
 - 将最近两轮改回“方向节点分别直连”：`direction-model.test.ts` 的轮次链断言失败；恢复为“方向 → 倒数第二轮 → 最后一轮”后通过。
 - 将每轮详情默认改为展开：`direction-progress-row.test.tsx` 的默认收起断言失败；恢复为默认收起后通过。
+- 从状态集合删除 `verified`：`direction-presentation.test.ts` 的六态断言失败；恢复后通过。
+- 将 MCP 参数从 `direction_node_id` 改回 `node_id`：`evolution.test.ts` 的最新重启契约断言失败；恢复后通过。
 
 ## 浏览器验收
 
@@ -145,6 +151,11 @@
 - 收起态确认每轮摘要可见；展开“第 20 轮”后确认显示 `continue`/`executor`、目标差距、下一步、阻塞原因、发生时间和证据。
 - 中文对照截图：`/tmp/dream-evolution-round-summary-collapsed-zh.png`、`/tmp/dream-evolution-round-summary-expanded-zh.png`。
 - 390×960 中文界面收起态显示摘要，展开“第 20 轮”后 `scrollWidth === innerWidth === 390`；截图 `/tmp/dream-evolution-round-summary-mobile-collapsed.png`、`/tmp/dream-evolution-round-summary-mobile-expanded.png`。
+- 使用最新 myAgents MCP 只读校验：`dream_fork` Schema 只接受 `task_id + direction_node_id + direction`，真实任务返回 8 个方向节点，其中 7 个 `superseded`、1 个 `challenged`。
+- 真实图图例同时显示“进行中 / 有证据 / 待确认 / 已切换 / 已验证 / 已拒绝”；灰色“已切换”卡片不再显示为失败红色，连边为中性色。
+- 顶部按钮显示“重启方向”；弹窗要求输入新方向，并明确“复用当前 Agent 和完整对话历史”，不再创建新 Agent。
+- 最新截图：`/tmp/dream-evolution-six-statuses-zh.png`、`/tmp/dream-evolution-restart-direction-modal-zh-final.png`。
+- 390×960 视口无横向溢出，截图 `/tmp/dream-evolution-six-statuses-mobile.png`。
 
 ## 限制
 

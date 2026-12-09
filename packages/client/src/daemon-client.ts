@@ -6620,16 +6620,32 @@ export class DaemonClient {
     workspaceId: string;
     agentId: string;
     direction?: string;
+    directionNodeId?: string;
     progressId?: string;
     nodeId?: string;
     requestId?: string;
   }): Promise<{ fork: DreamEvolutionFork | null; error: string | null }> {
     const direction = options.direction?.trim();
-    if (options.progressId && !direction) {
-      throw new Error("分叉方向不能为空");
+    const targets = [options.directionNodeId, options.progressId, options.nodeId].filter(Boolean);
+    if ((options.directionNodeId || options.progressId) && !direction) {
+      throw new Error("重启方向不能为空");
     }
-    if (!options.progressId && !options.nodeId) {
-      throw new Error("分叉必须指定 progressId 或 nodeId");
+    if (targets.length === 0) {
+      throw new Error("分叉必须指定 directionNodeId、progressId 或 nodeId");
+    }
+    if (targets.length > 1) {
+      throw new Error("directionNodeId、progressId 与 nodeId 只能指定一个");
+    }
+    let target:
+      | { direction: string; directionNodeId: string }
+      | { direction: string; progressId: string }
+      | { nodeId: string };
+    if (options.directionNodeId) {
+      target = { direction: direction ?? "", directionNodeId: options.directionNodeId };
+    } else if (options.progressId) {
+      target = { direction: direction ?? "", progressId: options.progressId };
+    } else {
+      target = { nodeId: options.nodeId ?? "" };
     }
     const requestId = this.createRequestId(options.requestId);
     const payload =
@@ -6640,9 +6656,7 @@ export class DaemonClient {
           requestId,
           workspaceId: options.workspaceId,
           agentId: options.agentId,
-          ...(options.progressId
-            ? { direction, progressId: options.progressId }
-            : { nodeId: options.nodeId }),
+          ...target,
         },
       });
     return { fork: payload.fork, error: payload.error };

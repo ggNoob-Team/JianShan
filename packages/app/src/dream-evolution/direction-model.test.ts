@@ -474,38 +474,6 @@ describe("buildDreamDirectionGraph", () => {
     expect([...relatedDreamDirectionNodeIds(graph, "child")].sort()).toEqual(["child", "root"]);
   });
 
-  it("marks only the active direction lineage as the active route", () => {
-    const root = directionNode("root", "", [activity("root-r1", 1)]);
-    const branch = directionNode("branch", "root", [activity("branch-r2", 2)]);
-    const active = {
-      ...directionNode("active", "branch", [activity("active-r3", 3)]),
-      status: "active",
-    };
-    const abandoned = {
-      ...directionNode("abandoned", "root", [activity("abandoned-r4", 4)]),
-      status: "superseded",
-    };
-    const graph = buildDreamDirectionGraph({
-      ...snapshot,
-      nodes: [active, abandoned, branch, root],
-      edges: [
-        { from_node_id: "root", to_node_id: "branch", relation: "branches_from" },
-        { from_node_id: "branch", to_node_id: "active", relation: "branches_from" },
-        { from_node_id: "root", to_node_id: "abandoned", relation: "branches_from" },
-      ],
-      pagination: { ...snapshot.pagination, total_nodes: 4, end: 4 },
-    });
-
-    expect(
-      graph.nodes
-        .filter((node) => node.routeActive)
-        .map((node) => node.id)
-        .sort(),
-    ).toEqual(["active", "branch", "root"]);
-    expect(graph.edges.find((edge) => edge.id === "root->branch")?.routeActive).toBe(true);
-    expect(graph.edges.find((edge) => edge.id === "root->abandoned")?.routeActive).toBe(false);
-  });
-
   it("keeps the main direction spine aligned when progress rows expand", () => {
     const rootWithOneProgress = directionNode("root", "", [activity("root-r1", 1)]);
     const childWithThreeProgress = directionNode("child", "root", [

@@ -64,21 +64,18 @@ describe("buildDreamEvolutionHttpUrl", () => {
 });
 
 describe("DreamEvolutionService", () => {
-  it("forks a node through the myAgents MCP dream_fork tool", async () => {
-    const fork = {
+  it("restarts a direction through the latest dream_fork contract", async () => {
+    const mcpFork = {
       task: snapshot.task,
       fork: {
-        source_node_id: "node-1",
+        source_node_id: "direction-1",
         branch_id: "DREAM-20261201000000-abcdef12:branch-2",
-        old_agent_id: "agent-run",
-        new_agent_id: "agent-fork",
-        status: "ready",
-        workspace_id: "workspace-1",
-        server_id: "server-1",
-        deep_link: "paseo://h/server-1/agent/agent-fork",
+        agent_id: "agent-run",
+        agent_reused: true,
+        status: "running",
       },
     };
-    const callTool = vi.fn(async () => textResult(fork));
+    const callTool = vi.fn(async () => textResult(mcpFork));
     const close = vi.fn(async () => undefined);
     const service = new DreamEvolutionService(async () => ({ callTool, close }));
 
@@ -92,57 +89,49 @@ describe("DreamEvolutionService", () => {
           includeHeartbeats: false,
         },
         {
-          direction: "Keep the graph readable.",
-          progressId: "progress-1",
+          direction: "Restart from the checkpoint.",
+          directionNodeId: "direction-1",
         },
       ),
-    ).resolves.toEqual(fork.fork);
+    ).resolves.toMatchObject({
+      source_node_id: "direction-1",
+      old_agent_id: "agent-run",
+      new_agent_id: "agent-run",
+      agent_id: "agent-run",
+      agent_reused: true,
+      status: "running",
+    });
 
     expect(callTool).toHaveBeenCalledWith("dream_fork", {
       task_id: "DREAM-20261201000000-abcdef12",
-      direction: "Keep the graph readable.",
-      progress_id: "progress-1",
+      direction_node_id: "direction-1",
+      direction: "Restart from the checkpoint.",
     });
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it("keeps the legacy node_id contract when no progress id is supplied", async () => {
-    const fork = {
-      task: snapshot.task,
-      fork: {
-        source_node_id: "node-1",
-        branch_id: "DREAM-20261201000000-abcdef12:branch-2",
-        old_agent_id: "agent-run",
-        new_agent_id: "agent-fork",
-        status: "ready",
-      },
-    };
-    const callTool = vi.fn(async () => textResult(fork));
+  it("rejects legacy progress and node fork inputs against the latest MCP", async () => {
+    const callTool = vi.fn(async () => textResult({}));
     const service = new DreamEvolutionService(async () => ({
       callTool,
       close: async () => undefined,
     }));
+    const query = {
+      workspaceName: "dream/dream-20261201000000-abcdef12",
+      agentId: "agent-run",
+      page: 0,
+      pageSize: 50,
+      includeHeartbeats: false,
+    };
 
     await expect(
-      service.fork(
-        {
-          workspaceName: "dream/dream-20261201000000-abcdef12",
-          agentId: "agent-run",
-          page: 0,
-          pageSize: 50,
-          includeHeartbeats: false,
-        },
-        { nodeId: "node-1" },
-      ),
-    ).resolves.toEqual(fork.fork);
-
-    expect(callTool).toHaveBeenCalledWith("dream_fork", {
-      task_id: "DREAM-20261201000000-abcdef12",
-      node_id: "node-1",
-    });
+      service.fork(query, { direction: "Keep the graph readable.", progressId: "progress-1" }),
+    ).rejects.toThrow("directionNodeId");
+    await expect(service.fork(query, { nodeId: "node-1" })).rejects.toThrow("directionNodeId");
+    expect(callTool).not.toHaveBeenCalled();
   });
 
-  it("maps direction forkability from progress nodes, not source record ids or fork origins", async () => {
+  it("reads direction nodes without legacy fork metadata enrichment", async () => {
     const directionNode = {
       node_id: "direction-1",
       parent_node_id: "",
@@ -325,16 +314,11 @@ describe("DreamEvolutionService", () => {
       page_size: 20,
       include_inferred: true,
     });
-    expect(result.nodes[0]).toMatchObject({
-      node_id: "direction-1",
-      forkable: true,
-      fork_progress_id: "record-2",
-    });
-    expect(result.nodes[1]).toMatchObject({
-      node_id: "direction-2",
-      forkable: false,
-      fork_error: "该方向没有可用的进展锚点",
-    });
+    expect(callTool).toHaveBeenCalledOnce();
+    expect(result.nodes[0]).toMatchObject({ node_id: "direction-1", status: "active" });
+    expect(result.nodes[1]).toMatchObject({ node_id: "direction-2", status: "active" });
+    expect(result.nodes[0]?.forkable).toBeUndefined();
+    expect(result.nodes[1]?.forkable).toBeUndefined();
   });
 
   it("uses the workspace task id directly without listing tasks", async () => {

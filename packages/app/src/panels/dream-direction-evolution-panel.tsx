@@ -48,9 +48,11 @@ import { buildDreamDirectionOverlayPath } from "@/dream-evolution/direction-over
 import { ForkDirectionSheet } from "@/dream-evolution/fork-direction-sheet";
 import { DirectionProgressRow } from "@/dream-evolution/direction-progress-row";
 import {
+  directionStatusLabelKey,
+  normalizeDirectionStatus,
   resolveDirectionCategory,
-  resolveDirectionDisplayVerdict,
   resolveProgressVerdict,
+  type DreamDirectionStatus,
   type DreamDirectionVerdict,
 } from "@/dream-evolution/direction-presentation";
 import { usePaneContext } from "@/panels/pane-context";
@@ -93,6 +95,15 @@ const REFERENCE_GRAPH_PALETTE: GraphPalette = {
   grid: "rgba(148,163,184,0.12)",
 };
 
+const DIRECTION_STATUS_ORDER: readonly DreamDirectionStatus[] = [
+  "active",
+  "supported",
+  "challenged",
+  "superseded",
+  "verified",
+  "rejected",
+];
+
 function toneBadgeVariant(tone: DreamDirectionTone): StatusBadgeVariant {
   if (tone === "success") return "success";
   if (tone === "warning") return "warning";
@@ -127,27 +138,51 @@ function phaseLabel(t: (key: string) => string, phase: string): string {
 
 interface NodeVisual {
   tag: string;
-  verdict: DreamDirectionVerdict;
+  status: DreamDirectionStatus | null;
+  statusLabel: string;
+  symbol: string;
   fill: string;
   stroke: string;
+}
+
+interface DirectionStatusVisual {
+  symbol: string;
+  fill: string;
+  stroke: string;
+}
+
+function directionStatusVisual(status: DreamDirectionStatus | null): DirectionStatusVisual {
+  if (status === "active") return { symbol: "●", fill: "#0f766e", stroke: "#22d3ee" };
+  if (status === "supported") return { symbol: "✓", fill: "#115e59", stroke: "#2dd4bf" };
+  if (status === "challenged") return { symbol: "!", fill: "#78350f", stroke: "#fbbf24" };
+  if (status === "superseded") return { symbol: "↷", fill: "#1e293b", stroke: "#94a3b8" };
+  if (status === "verified") return { symbol: "✓", fill: "#166534", stroke: "#86efac" };
+  if (status === "rejected") return { symbol: "×", fill: "#78350f", stroke: "#fb7185" };
+  return { symbol: "•", fill: "#0b1b2c", stroke: "#64748b" };
+}
+
+function directionStatusLabel(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  status: DreamDirectionStatus | null,
+): string {
+  if (!status) return t("dreamEvolution.unknown");
+  const key = directionStatusLabelKey(status);
+  return key ? t(key) : status;
 }
 
 function directionNodeVisual(
   node: DreamDirectionNode,
   t: (key: string, options?: Record<string, unknown>) => string,
-  routeActive: boolean,
 ): NodeVisual {
-  const verdict = resolveDirectionDisplayVerdict(routeActive);
   const category = resolveDirectionCategory(node);
   const isFork = category === "fork";
   let tag: string;
   if (isFork) {
     tag = t("dreamEvolution.humanFork");
   } else if (category === "human") {
-    tag =
-      verdict === "rejected"
-        ? t("dreamEvolution.humanRejected")
-        : t("dreamEvolution.humanApproved");
+    tag = node.title.includes("澄清")
+      ? t("dreamEvolution.humanRejected")
+      : t("dreamEvolution.humanApproved");
   } else if (category === "agent") {
     tag = t("dreamEvolution.aiExecution");
   } else if (category === "system") {
@@ -155,13 +190,16 @@ function directionNodeVisual(
   } else {
     tag = labelOrFallback(t, node.direction_source);
   }
-  if (routeActive) {
-    if (category === "agent" || category === "system") {
-      return { tag, verdict, fill: "#0f766e", stroke: "#5eead4" };
-    }
-    return { tag, verdict, fill: "#166534", stroke: "#86efac" };
-  }
-  return { tag, verdict, fill: "#78350f", stroke: "#fb7185" };
+  const status = normalizeDirectionStatus(node.status);
+  const visual = directionStatusVisual(status);
+  return {
+    tag,
+    status,
+    statusLabel: directionStatusLabel(t, status),
+    symbol: visual.symbol,
+    fill: visual.fill,
+    stroke: visual.stroke,
+  };
 }
 
 function verdictColor(verdict: DreamDirectionVerdict, palette: GraphPalette): string {
@@ -177,7 +215,6 @@ function graphEdgeTone(
   edge: DreamDirectionGraph["edges"][number],
   graph: DreamDirectionGraph,
 ): GraphEdgeTone {
-  if (!edge.routeActive) return "red";
   if (edge.kind === "progress") {
     const progress = graph.nodes
       .flatMap((node) => node.progressNodes)
@@ -188,7 +225,13 @@ function graphEdgeTone(
     if (verdict === "blocked") return "amber";
     return "cyan";
   }
-  return graph.nodes.some((node) => node.id === edge.to) ? "green" : "muted";
+  const child = graph.nodes.find((node) => node.id === edge.to);
+  const status = normalizeDirectionStatus(child?.node.status ?? "");
+  if (status === "active") return "cyan";
+  if (status === "supported" || status === "verified") return "green";
+  if (status === "challenged") return "amber";
+  if (status === "rejected") return "red";
+  return "muted";
 }
 
 function graphEdgeColor(tone: GraphEdgeTone, palette: GraphPalette): string {
@@ -227,6 +270,27 @@ function VerdictBadge({
         textAnchor="middle"
       >
         {label}
+      </SvgText>
+    </G>
+  );
+}
+
+function StatusGlyph({
+  x,
+  y,
+  symbol,
+  color,
+}: {
+  x: number;
+  y: number;
+  symbol: string;
+  color: string;
+}) {
+  return (
+    <G>
+      <Circle cx={x} cy={y} r={10} fill={color} opacity={0.95} />
+      <SvgText x={x} y={y + 4} fill="#ffffff" fontSize={12} fontWeight="800" textAnchor="middle">
+        {symbol}
       </SvgText>
     </G>
   );
@@ -439,7 +503,7 @@ function DirectionNodeCard({
   dimmed: boolean;
   hovered: boolean;
 }) {
-  const visual = directionNodeVisual(item.node, t, item.routeActive);
+  const visual = directionNodeVisual(item.node, t);
   const opacity = dimmed ? 0.16 : 1;
   const stroke = item.selected || hovered ? "#f8fafc" : visual.stroke;
   return (
@@ -457,13 +521,13 @@ function DirectionNodeCard({
       />
       <Circle cx={item.x + 18} cy={item.y + 19} r={4} fill={visual.stroke} />
       <SvgText x={item.x + 28} y={item.y + 23} fill={visual.stroke} fontSize={9} fontWeight="800">
-        {visual.tag}
+        {truncateSvgLabel(`${visual.tag} · ${visual.statusLabel}`, 34)}
       </SvgText>
-      <VerdictBadge
+      <StatusGlyph
         x={item.x + item.width - 18}
         y={item.y + 19}
-        verdict={visual.verdict}
-        palette={palette}
+        symbol={visual.symbol}
+        color={visual.stroke}
       />
       <SvgText
         x={item.x + item.width / 2}
@@ -527,21 +591,14 @@ function DirectionNodeCard({
         </>
       ) : null}
       {item.progressNodes.map((progress) => (
-        <ProgressCard
-          key={progress.id}
-          item={progress}
-          palette={palette}
-          t={t}
-          dimmed={dimmed}
-          routeActive={item.routeActive}
-        />
+        <ProgressCard key={progress.id} item={progress} palette={palette} t={t} dimmed={dimmed} />
       ))}
       {item.progressOverflow ? (
         <ProgressOverflow
           item={item.progressOverflow}
           t={t}
           palette={palette}
-          routeActive={item.routeActive}
+          status={visual.status}
         />
       ) : null}
     </G>
@@ -552,13 +609,14 @@ function ProgressOverflow({
   item,
   t,
   palette,
-  routeActive,
+  status,
 }: {
   item: NonNullable<DreamDirectionGraphNode["progressOverflow"]>;
   t: (key: string, options?: Record<string, unknown>) => string;
   palette: GraphPalette;
-  routeActive: boolean;
+  status: DreamDirectionStatus | null;
 }) {
+  const visual = directionStatusVisual(status);
   return (
     <G>
       <Rect
@@ -568,7 +626,7 @@ function ProgressOverflow({
         height={item.height}
         rx={item.height / 2}
         fill={palette.surfaceRaised}
-        stroke={routeActive ? palette.success : palette.danger}
+        stroke={visual.stroke}
         vectorEffect="non-scaling-stroke"
       />
       <SvgText
@@ -589,15 +647,13 @@ function ProgressCard({
   palette,
   t,
   dimmed,
-  routeActive,
 }: {
   item: DreamDirectionProgressNode;
   palette: GraphPalette;
   t: (key: string, options?: Record<string, unknown>) => string;
   dimmed: boolean;
-  routeActive: boolean;
 }) {
-  const verdict = routeActive ? resolveProgressVerdict(item.event) : "rejected";
+  const verdict = resolveProgressVerdict(item.event);
   return (
     <G opacity={dimmed ? 0.16 : 1}>
       <Rect
@@ -606,7 +662,7 @@ function ProgressCard({
         width={item.width}
         height={item.height}
         rx={11}
-        fill={routeActive ? "#0b1b2c" : "#78350f"}
+        fill="#0b1b2c"
         stroke={item.selected ? "#f8fafc" : verdictColor(verdict, palette)}
         strokeWidth={item.selected ? 3 : 1.8}
         vectorEffect="non-scaling-stroke"
@@ -846,7 +902,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 }
 
 function canForkDirection(node: DreamDirectionNode | null, forkSupported: boolean): boolean {
-  return Boolean(forkSupported && node?.forkable && (node.fork_progress_id || node.fork_node_id));
+  return Boolean(forkSupported && node);
 }
 
 function DirectionDetail({
@@ -862,7 +918,7 @@ function DirectionDetail({
     <View style={styles.detailContent}>
       <View style={styles.badgeRow}>
         <StatusBadge
-          label={node.status}
+          label={directionStatusLabel(t, normalizeDirectionStatus(node.status))}
           variant={toneBadgeVariant(directionTone(node))}
           size="xs"
         />
@@ -1180,18 +1236,15 @@ function DirectionEvolutionContent({
         />
       </ZoomableViewport>
       <View style={styles.graphLegend}>
-        <Text style={styles.legendItem}>
-          <Text style={styles.legendApproved}>✓</Text> {t("dreamEvolution.legendApproved")}
-        </Text>
-        <Text style={styles.legendItem}>
-          <Text style={styles.legendRejected}>×</Text> {t("dreamEvolution.legendRejected")}
-        </Text>
-        <Text style={styles.legendItem}>
-          <Text style={styles.legendHuman}>●</Text> {t("dreamEvolution.legendHuman")}
-        </Text>
-        <Text style={styles.legendItem}>
-          <Text style={styles.legendAi}>●</Text> {t("dreamEvolution.legendAi")}
-        </Text>
+        {DIRECTION_STATUS_ORDER.map((status) => {
+          const visual = directionStatusVisual(status);
+          return (
+            <Text key={status} style={styles.legendItem}>
+              <Text style={[styles.legendSymbol, { color: visual.stroke }]}>{visual.symbol}</Text>{" "}
+              {directionStatusLabel(t, status)}
+            </Text>
+          );
+        })}
       </View>
     </View>
   );
@@ -1245,11 +1298,10 @@ function DirectionEvolutionContent({
 
 export function DreamDirectionEvolutionPanel() {
   const { t, i18n } = useTranslation();
-  const { serverId, workspaceId, target, openAgentTab } = usePaneContext();
+  const { serverId, workspaceId, target } = usePaneContext();
   const client = useHostRuntimeClient(serverId);
   const supported = useHostFeature(serverId, "dreamEvolutionDirection");
-  const forkSupported = useHostFeature(serverId, "dreamEvolutionFork");
-  const forkProgressSupported = useHostFeature(serverId, "dreamEvolutionForkProgress");
+  const forkSupported = useHostFeature(serverId, "dreamEvolutionForkDirectionRestart");
   const workspace = useWorkspace(serverId, workspaceId);
   const projectName = workspace?.projectDisplayName.trim() || "Paseo";
   const [selectedDirectionId, setSelectedDirectionId] = useState<string | null>(null);
@@ -1375,14 +1427,13 @@ export function DreamDirectionEvolutionPanel() {
   }, [forking]);
   const handleFork = useCallback(
     async (node: DreamDirectionNode, direction: string) => {
-      const useProgressFork = forkProgressSupported && Boolean(node.fork_progress_id);
-      if (!client || (!useProgressFork && !node.fork_node_id)) {
+      if (!client) {
         setForkError(
           t("dreamEvolution.forkUnavailable", { error: t("dreamEvolution.forkNoAnchor") }),
         );
         return;
       }
-      if (useProgressFork && !direction.trim()) {
+      if (!direction.trim()) {
         setForkError(t("dreamEvolution.forkDirectionRequired"));
         return;
       }
@@ -1392,13 +1443,11 @@ export function DreamDirectionEvolutionPanel() {
         const result = await client.forkDreamEvolution({
           workspaceId,
           agentId: target.agentId,
-          ...(useProgressFork
-            ? { direction: direction.trim(), progressId: node.fork_progress_id }
-            : { nodeId: node.fork_node_id }),
+          direction: direction.trim(),
+          directionNodeId: node.node_id,
         });
         if (result.error) throw new Error(result.error);
         if (!result.fork) throw new Error(t("dreamEvolution.forkFailed"));
-        openAgentTab?.(result.fork.new_agent_id);
         await query.refetch();
         setForkSheetOpen(false);
       } catch (error) {
@@ -1407,7 +1456,7 @@ export function DreamDirectionEvolutionPanel() {
         setForking(false);
       }
     },
-    [client, forkProgressSupported, openAgentTab, query, t, target.agentId, workspaceId],
+    [client, query, t, target.agentId, workspaceId],
   );
 
   if (!supported) {
@@ -1469,7 +1518,6 @@ export function DreamDirectionEvolutionPanel() {
         visible={forkSheetOpen}
         node={selectedDirection}
         projectName={projectName}
-        forkProgressSupported={forkProgressSupported}
         forking={forking}
         error={forkError}
         onClose={handleCloseFork}
@@ -1560,10 +1608,7 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: "#0c182a",
   },
   legendItem: { color: "#8ca3bc", fontSize: 10 },
-  legendApproved: { color: "#22c55e", fontWeight: "800" },
-  legendRejected: { color: "#fb7185", fontWeight: "800" },
-  legendHuman: { color: "#fbbf24", fontWeight: "800" },
-  legendAi: { color: "#22d3ee", fontWeight: "800" },
+  legendSymbol: { fontWeight: "800" },
   detailCard: {
     width: 370,
     minWidth: 300,

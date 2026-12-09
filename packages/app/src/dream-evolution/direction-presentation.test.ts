@@ -4,9 +4,9 @@ import type {
   DreamDirectionNode,
 } from "@getpaseo/protocol/dream-evolution";
 import {
+  directionStatusLabelKey,
+  normalizeDirectionStatus,
   resolveDirectionCategory,
-  resolveDirectionDisplayVerdict,
-  resolveDirectionVerdict,
   resolveProgressVerdict,
 } from "./direction-presentation";
 
@@ -61,23 +61,19 @@ const activity = {
 } satisfies DreamDirectionActivity;
 
 describe("direction presentation", () => {
-  it("shows human forks as approved and human clarification as rejected", () => {
+  it("categorizes direction sources", () => {
     expect(resolveDirectionCategory(node)).toBe("fork");
-    expect(resolveDirectionVerdict(node)).toBe("approved");
-    expect(
-      resolveDirectionVerdict({
-        ...node,
-        title: "人工澄清",
-        status: "challenged",
-        last_decision: "request_human",
-        fork_origin_progress_id: "",
-      }),
-    ).toBe("rejected");
   });
 
-  it("uses green only for nodes on the active route", () => {
-    expect(resolveDirectionDisplayVerdict(true)).toBe("approved");
-    expect(resolveDirectionDisplayVerdict(false)).toBe("rejected");
+  it("recognizes all direction statuses", () => {
+    expect(
+      ["active", "supported", "challenged", "superseded", "verified", "rejected"].map((status) =>
+        normalizeDirectionStatus(status),
+      ),
+    ).toEqual(["active", "supported", "challenged", "superseded", "verified", "rejected"]);
+    expect(normalizeDirectionStatus("unknown")).toBeNull();
+    expect(directionStatusLabelKey("supported")).toBe("dreamEvolution.status.supported");
+    expect(directionStatusLabelKey("unknown")).toBeNull();
   });
 
   it("maps rejected and successful progress decisions", () => {

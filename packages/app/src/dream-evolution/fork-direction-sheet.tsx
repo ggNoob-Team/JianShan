@@ -11,7 +11,6 @@ interface ForkDirectionSheetProps {
   visible: boolean;
   node: DreamDirectionNode | null;
   projectName: string;
-  forkProgressSupported: boolean;
   forking: boolean;
   error: string | null;
   onClose: () => void;
@@ -22,7 +21,6 @@ export function ForkDirectionSheet({
   visible,
   node,
   projectName,
-  forkProgressSupported,
   forking,
   error,
   onClose,
@@ -30,12 +28,7 @@ export function ForkDirectionSheet({
 }: ForkDirectionSheetProps) {
   const { t } = useTranslation();
   const [direction, setDirection] = useState("");
-  const requiresDirection = Boolean(forkProgressSupported && node?.fork_progress_id);
-  const canSubmit = Boolean(
-    node?.forkable &&
-    (node.fork_progress_id || node.fork_node_id) &&
-    (!requiresDirection || direction.trim()),
-  );
+  const canSubmit = Boolean(node && direction.trim());
 
   useEffect(() => {
     if (visible) setDirection("");
@@ -53,9 +46,15 @@ export function ForkDirectionSheet({
   const header = useMemo<SheetHeader>(
     () => ({
       title: t("dreamEvolution.forkSheetTitle"),
-      subtitle: node
-        ? t("dreamEvolution.forkSheetSubtitle", { title: node.title })
-        : t("dreamEvolution.forkProjectSubtitle", { project: projectName }),
+      subtitle: node ? (
+        <Text style={styles.headerSubtitle}>
+          {t("dreamEvolution.forkSheetSubtitle", { title: node.title })}
+        </Text>
+      ) : (
+        <Text style={styles.headerSubtitle}>
+          {t("dreamEvolution.forkProjectSubtitle", { project: projectName })}
+        </Text>
+      ),
     }),
     [node, projectName, t],
   );
@@ -104,22 +103,18 @@ export function ForkDirectionSheet({
           error={error}
           testID="dream-direction-fork-field"
         >
-          {requiresDirection ? (
-            <FormTextInput
-              initialValue=""
-              resetKey={`${node?.node_id ?? "none"}:${visible}`}
-              onChangeText={setDirection}
-              multiline
-              numberOfLines={3}
-              placeholder={t("dreamEvolution.forkDirectionPlaceholder")}
-              accessibilityLabel={t("dreamEvolution.forkDirectionPlaceholder")}
-              editable={!forking}
-              testID="dream-direction-fork-direction"
-              style={styles.input}
-            />
-          ) : (
-            <Text style={styles.legacyHint}>{t("dreamEvolution.forkNodeHint")}</Text>
-          )}
+          <FormTextInput
+            initialValue=""
+            resetKey={`${node?.node_id ?? "none"}:${visible}`}
+            onChangeText={setDirection}
+            multiline
+            numberOfLines={3}
+            placeholder={t("dreamEvolution.forkDirectionPlaceholder")}
+            accessibilityLabel={t("dreamEvolution.forkDirectionPlaceholder")}
+            editable={!forking}
+            testID="dream-direction-fork-direction"
+            style={styles.input}
+          />
         </Field>
       </View>
     </AdaptiveModalSheet>
@@ -127,17 +122,14 @@ export function ForkDirectionSheet({
 }
 
 const styles = StyleSheet.create((theme) => ({
-  content: { gap: theme.spacing[4] },
-  input: { minHeight: 96, textAlignVertical: "top" },
-  legacyHint: {
-    padding: theme.spacing[3],
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
+  headerSubtitle: {
+    marginTop: 2,
     color: theme.colors.foregroundMuted,
     fontSize: theme.fontSize.sm,
-    lineHeight: 19,
+    lineHeight: 18,
   },
+  content: { gap: theme.spacing[4] },
+  input: { minHeight: 96, textAlignVertical: "top" },
   footer: { width: "100%", flexDirection: "row", gap: theme.spacing[2] },
   footerButton: { flex: 1 },
 }));

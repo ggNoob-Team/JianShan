@@ -516,7 +516,7 @@ test("routes dream evolution fork requests to the MCP reader", async () => {
     workspaceId: "wks_1",
     agentId: "agent-1",
     direction: "Keep the graph readable.",
-    progressId: "progress-1",
+    directionNodeId: "direction-1",
   });
 
   expect(dreamEvolution.fork).toHaveBeenCalledWith(
@@ -529,7 +529,7 @@ test("routes dream evolution fork requests to the MCP reader", async () => {
     },
     {
       direction: "Keep the graph readable.",
-      progressId: "progress-1",
+      directionNodeId: "direction-1",
     },
   );
   expect(messages).toContainEqual({

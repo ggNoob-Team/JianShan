@@ -33,9 +33,7 @@ penultimate round, and that round points to the latest round. Older progress sta
 detail instead of widening the canvas, so a task with dozens of rounds keeps the tree readable. With
 more than three siblings the columns split into a balanced left/right allocation. Each progress node
 represents a concrete round, uses a compact fixed-size card, and can be selected for its summary,
-evidence, gap, next action, and timing. The direction node's fork anchor is chosen from the latest
-forkable entry in that direction's `progress_nodes`; `source_record_ids` and
-`fork_origin_progress_id` are provenance data, not fork anchors for the current direction.
+evidence, gap, next action, and timing.
 
 The direction detail lists each round with its summary visible. The remaining round fields are
 collapsed: expanding one row shows that round's decision and source badges, goal gap, next action,
@@ -47,30 +45,31 @@ On web and HarmonyOS's web shell, arrows and connector lines render in a viewpor
 the zoomed node layer. They keep their screen size while the graph zooms, and the direction graph has
 no maximum zoom scale.
 
-The direction graph uses a dark grid canvas modeled on the reference evolution tree. Only the
-active direction lineage uses green or teal treatment; branches outside that route use the reference
-tree's brown failure card with a red cross. Hovering a node highlights only its direct relationships.
-The canvas supports free panning rather than clamping the graph to the viewport edges. On wide
-screens, the detail panel has a centered edge toggle that collapses it and lets the graph use the
-full width.
+The direction graph uses a dark grid canvas modeled on the reference evolution tree. Direction cards
+show the node's own myAgents status: `active`, `supported`, `challenged`, `superseded`, `verified`, or
+`rejected`. `active` is the current direction, `supported` has evidence, `challenged` needs human or
+judge confirmation, `superseded` was replaced without implying failure, `verified` passed acceptance
+or human merge, and `rejected` is a dead end or terminated route. Each status has its own label, color,
+and symbol. Connector color follows the child direction status. Hovering a node highlights only its
+direct relationships. The canvas supports free panning rather than clamping the graph to the viewport
+edges. On wide screens, the detail panel has a centered edge toggle that collapses it and lets the
+graph use the full width.
 
 ## Forking a node
 
-The graph header's fork action opens an adaptive modal sheet for the selected direction. The sheet
-asks for the new direction and calls `dream.evolution.fork.request` with the workspace, agent,
-`direction`, and the latest forkable progress record id behind that direction.
-The daemon resolves the task and calls the myAgents MCP `dream_fork` tool with `task_id`, `direction`,
-and `progress_id`. When `new_agent_id` is omitted, myAgents creates a new Paseo conversation from the
-selected progress node's assistant-message anchor, then binds that Agent to a new evolution branch.
-The response includes the new Agent and deep link; the app opens the Agent tab. Individual progress
-nodes never expose a fork action.
+The graph header's restart action opens an adaptive modal sheet for the selected direction. The sheet
+requires a new direction and calls `dream.evolution.fork.request` with the workspace, agent,
+`directionNodeId`, and `direction`. The daemon resolves the task and calls the myAgents MCP
+`dream_fork` tool with `task_id`, `direction_node_id`, and `direction`.
 
-Older daemons still receive the legacy request shape with `node_id`. The new request shape is gated by
-`server_info.features.dreamEvolutionForkProgress`; a new app connects to the legacy path when that
-feature is absent.
+The latest myAgents contract reuses the current Agent, workspace, worktree, and conversation history.
+It does not create or replace an Agent, and the app does not open a new Agent tab. The daemon
+normalizes the new MCP response to include the legacy `old_agent_id`/`new_agent_id` fields required by
+older protocol consumers.
 
-The action is available only when the daemon advertises `server_info.features.dreamEvolutionFork`.
-Older daemons keep the read-only graph and do not receive the new RPC.
+The action is available only when the daemon advertises
+`server_info.features.dreamEvolutionForkDirectionRestart`. Older daemons keep their existing
+read-only or legacy fork behavior.
 
 ## Configuration
 

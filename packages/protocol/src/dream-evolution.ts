@@ -235,6 +235,8 @@ export const DreamEvolutionForkSchema = z.object({
   branch_id: z.string(),
   old_agent_id: z.string(),
   new_agent_id: z.string(),
+  agent_id: z.string().optional(),
+  agent_reused: z.boolean().optional(),
   status: z.string(),
   workspace_id: z.string().optional(),
   server_id: z.string().optional(),
@@ -274,29 +276,31 @@ export const DreamEvolutionForkRequestSchema = z
     workspaceId: z.string(),
     agentId: z.string(),
     direction: z.string().min(1).optional(),
+    directionNodeId: z.string().min(1).optional(),
     progressId: z.string().min(1).optional(),
     nodeId: z.string().min(1).optional(),
   })
   .strict()
   .superRefine((message, context) => {
-    if (!message.progressId && !message.nodeId) {
+    const targets = [message.directionNodeId, message.progressId, message.nodeId].filter(Boolean);
+    if (targets.length === 0) {
       context.addIssue({
         code: "custom",
-        message: "progressId 或 nodeId 必须指定一个",
-        path: ["progressId"],
+        message: "directionNodeId、progressId 或 nodeId 必须指定一个",
+        path: ["directionNodeId"],
       });
     }
-    if (message.progressId && message.nodeId) {
+    if (targets.length > 1) {
       context.addIssue({
         code: "custom",
-        message: "progressId 与 nodeId 只能指定一个",
-        path: ["progressId"],
+        message: "directionNodeId、progressId 与 nodeId 只能指定一个",
+        path: ["directionNodeId"],
       });
     }
-    if (message.progressId && !message.direction) {
+    if ((message.directionNodeId || message.progressId) && !message.direction) {
       context.addIssue({
         code: "custom",
-        message: "progressId 必须同时提供 direction",
+        message: "directionNodeId 或 progressId 必须同时提供 direction",
         path: ["direction"],
       });
     }

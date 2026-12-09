@@ -3419,6 +3419,7 @@ export class Session {
         },
         {
           ...(msg.direction ? { direction: msg.direction } : {}),
+          ...(msg.directionNodeId ? { directionNodeId: msg.directionNodeId } : {}),
           ...(msg.progressId ? { progressId: msg.progressId } : {}),
           ...(msg.nodeId ? { nodeId: msg.nodeId } : {}),
         },

@@ -43,7 +43,6 @@ export interface DreamDirectionGraphNode {
   expanded: boolean;
   expansionSide: DreamDirectionExpansionSide;
   dimmed: boolean;
-  routeActive: boolean;
   tone: DreamDirectionTone;
   summaryLines: string[];
   progressNodes: DreamDirectionProgressNode[];
@@ -59,7 +58,6 @@ export interface DreamDirectionGraphEdge {
   points: readonly DreamDirectionGraphPoint[];
   kind: "direction" | "progress";
   dimmed: boolean;
-  routeActive: boolean;
 }
 
 export interface DreamDirectionGraph {
@@ -184,26 +182,6 @@ function collectNodes(snapshot: DreamDirectionSnapshot): DreamDirectionNode[] {
   const byId = new Map<string, DreamDirectionNode>();
   for (const node of [...snapshot.context_nodes, ...snapshot.nodes]) byId.set(node.node_id, node);
   return [...byId.values()].sort(compareNodes);
-}
-
-export function activeDreamDirectionRouteNodeIds(
-  nodes: readonly DreamDirectionNode[],
-): ReadonlySet<string> {
-  const activeNode = [...nodes]
-    .filter((node) => node.status.trim().toLowerCase() === "active")
-    .sort(
-      (left, right) => left.updated_at.localeCompare(right.updated_at) || compareNodes(left, right),
-    )
-    .at(-1);
-  if (!activeNode) return new Set();
-  const byId = new Map(nodes.map((node) => [node.node_id, node]));
-  const route = new Set<string>();
-  let current: DreamDirectionNode | undefined = activeNode;
-  while (current && !route.has(current.node_id)) {
-    route.add(current.node_id);
-    current = current.parent_node_id ? byId.get(current.parent_node_id) : undefined;
-  }
-  return route;
 }
 
 function depthMap(nodes: DreamDirectionNode[]): Map<string, number> {
@@ -369,7 +347,6 @@ function buildGraphNodes(
 ): { nodes: DreamDirectionGraphNode[]; maxX: number } {
   const maxDepth = Math.max(0, ...depths.values());
   const expanded = options.expandedNodeIds ?? new Set<string>();
-  const activeRoute = activeDreamDirectionRouteNodeIds(nodes);
   const groupWidths = new Map(
     [...nodesByDepth.entries()].map(([depth, group]) => [
       depth,
@@ -430,7 +407,6 @@ function buildGraphNodes(
       expanded: isExpanded,
       expansionSide,
       dimmed: node.node_unit === "legacy_event" || node.is_context === true,
-      routeActive: activeRoute.has(node.node_id),
       tone: directionTone(node),
       summaryLines: splitSvgLines(node.statement || node.direction, 22, 2),
       progressNodes: layoutProgress.progressNodes,
@@ -485,7 +461,6 @@ function buildDirectionEdges(
       points,
       kind: "direction",
       dimmed: parent.dimmed || child.dimmed,
-      routeActive: parent.routeActive && child.routeActive,
     });
   }
   return edges;
@@ -541,7 +516,6 @@ function buildProgressEdges(graphNodes: DreamDirectionGraphNode[]): DreamDirecti
         points,
         kind: "progress",
         dimmed: false,
-        routeActive: node.routeActive,
       });
       previousProgress = progress;
     }

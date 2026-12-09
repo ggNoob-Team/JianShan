@@ -5,39 +5,31 @@ import type {
 
 export type DreamDirectionVerdict = "approved" | "rejected" | "blocked" | "neutral";
 export type DreamDirectionCategory = "fork" | "human" | "agent" | "system" | "other";
+export type DreamDirectionStatus =
+  | "active"
+  | "supported"
+  | "challenged"
+  | "superseded"
+  | "verified"
+  | "rejected";
 
-export function resolveDirectionVerdict(node: DreamDirectionNode): DreamDirectionVerdict {
-  const decision = node.last_decision.trim().toLowerCase();
-  const status = node.status.trim().toLowerCase();
-  if (
-    status === "rejected" ||
-    status === "contradicted" ||
-    decision.includes("reject") ||
-    decision === "stop_subdirection" ||
-    decision === "terminal"
-  ) {
-    return "rejected";
-  }
-  if (
-    node.direction_source === "human" &&
-    (status === "challenged" || decision === "request_human")
-  ) {
-    return "rejected";
-  }
-  if (node.fork_origin_progress_id || node.direction_source === "human") return "approved";
-  if (
-    status === "verified" ||
-    status === "supported" ||
-    ["approved", "continue", "deliver", "merge_approved"].includes(decision)
-  ) {
-    return "approved";
-  }
-  if (status === "challenged" || decision === "request_human") return "blocked";
-  return "neutral";
+const DIRECTION_STATUSES = new Set<DreamDirectionStatus>([
+  "active",
+  "supported",
+  "challenged",
+  "superseded",
+  "verified",
+  "rejected",
+]);
+
+export function normalizeDirectionStatus(status: string): DreamDirectionStatus | null {
+  const normalized = status.trim().toLowerCase() as DreamDirectionStatus;
+  return DIRECTION_STATUSES.has(normalized) ? normalized : null;
 }
 
-export function resolveDirectionDisplayVerdict(routeActive: boolean): DreamDirectionVerdict {
-  return routeActive ? "approved" : "rejected";
+export function directionStatusLabelKey(status: string): string | null {
+  const normalized = normalizeDirectionStatus(status);
+  return normalized ? `dreamEvolution.status.${normalized}` : null;
 }
 
 export function resolveProgressVerdict(event: DreamDirectionActivity): DreamDirectionVerdict {

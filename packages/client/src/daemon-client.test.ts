@@ -786,7 +786,7 @@ function useHeartbeatClock(): void {
   });
 }
 
-test("sends direction and progress_id for progress forks and keeps legacy node_id shape", async () => {
+test("sends direction restart by directionNodeId and keeps legacy fork request shapes", async () => {
   const mock = createMockTransport();
   const client = new DaemonClient({
     url: "ws://test",
@@ -801,13 +801,35 @@ test("sends direction and progress_id for progress forks and keeps legacy node_i
   mock.triggerOpen();
   await connectPromise;
 
+  const directionRestart = client.forkDreamEvolution({
+    workspaceId: "wks_1",
+    agentId: "agent-1",
+    direction: "Restart from the direction checkpoint.",
+    directionNodeId: "direction-1",
+  });
+  const directionRequest = parseSentFrame(mock.sent[0]);
+  expect(directionRequest).toMatchObject({
+    type: "dream.evolution.fork.request",
+    workspaceId: "wks_1",
+    agentId: "agent-1",
+    direction: "Restart from the direction checkpoint.",
+    directionNodeId: "direction-1",
+  });
+  mock.triggerMessage(
+    wrapSessionMessage({
+      type: "dream.evolution.fork.response",
+      payload: { requestId: directionRequest.requestId, fork: null, error: null },
+    }),
+  );
+  await directionRestart;
+
   const progressFork = client.forkDreamEvolution({
     workspaceId: "wks_1",
     agentId: "agent-1",
     direction: "Take the smaller layout.",
     progressId: "progress-1",
   });
-  const progressRequest = parseSentFrame(mock.sent[0]);
+  const progressRequest = parseSentFrame(mock.sent[1]);
   expect(progressRequest).toMatchObject({
     type: "dream.evolution.fork.request",
     workspaceId: "wks_1",
@@ -828,7 +850,7 @@ test("sends direction and progress_id for progress forks and keeps legacy node_i
     agentId: "agent-1",
     nodeId: "node-1",
   });
-  const legacyRequest = parseSentFrame(mock.sent[1]);
+  const legacyRequest = parseSentFrame(mock.sent[2]);
   expect(legacyRequest).toMatchObject({
     type: "dream.evolution.fork.request",
     workspaceId: "wks_1",

@@ -168,6 +168,54 @@ describe("dream evolution protocol", () => {
     expect(SessionOutboundMessageSchema.parse(response).type).toBe("dream.evolution.fork.response");
   });
 
+  it("accepts direction restart fork requests", () => {
+    expect(
+      DreamEvolutionForkRequestSchema.parse({
+        type: "dream.evolution.fork.request",
+        requestId: "request-direction-restart",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        directionNodeId: "direction-1",
+        direction: "Restart from the checkpoint.",
+      }),
+    ).toMatchObject({
+      directionNodeId: "direction-1",
+      direction: "Restart from the checkpoint.",
+    });
+    expect(
+      SessionInboundMessageSchema.parse({
+        type: "dream.evolution.fork.request",
+        requestId: "request-direction-restart",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        directionNodeId: "direction-1",
+        direction: "Restart from the checkpoint.",
+      }).type,
+    ).toBe("dream.evolution.fork.request");
+  });
+
+  it("keeps normalized restart metadata in fork responses", () => {
+    const parsed = DreamEvolutionForkResponseSchema.parse({
+      type: "dream.evolution.fork.response",
+      payload: {
+        requestId: "request-2",
+        fork: {
+          source_node_id: "direction-1",
+          branch_id: "branch-2",
+          old_agent_id: "agent-run",
+          new_agent_id: "agent-run",
+          agent_id: "agent-run",
+          agent_reused: true,
+          status: "running",
+        },
+        error: null,
+      },
+    });
+
+    expect(parsed.payload.fork?.agent_id).toBe("agent-run");
+    expect(parsed.payload.fork?.agent_reused).toBe(true);
+  });
+
   it("accepts legacy node fork requests for daemons without progress fork support", () => {
     expect(
       DreamEvolutionForkRequestSchema.parse({
@@ -188,6 +236,7 @@ describe("dream evolution protocol", () => {
         workspaceId: "wks_1",
         agentId: "agent-1",
         direction: "Keep the graph readable.",
+        directionNodeId: "direction-1",
         progressId: "progress-1",
         nodeId: "node-1",
       }),
@@ -208,6 +257,15 @@ describe("dream evolution protocol", () => {
         workspaceId: "wks_1",
         agentId: "agent-1",
         progressId: "progress-1",
+      }),
+    ).toThrow();
+    expect(() =>
+      DreamEvolutionForkRequestSchema.parse({
+        type: "dream.evolution.fork.request",
+        requestId: "request-direction-without-text",
+        workspaceId: "wks_1",
+        agentId: "agent-1",
+        directionNodeId: "direction-1",
       }),
     ).toThrow();
   });
