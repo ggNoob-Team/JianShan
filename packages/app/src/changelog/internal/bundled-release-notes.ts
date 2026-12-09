@@ -1,4 +1,24 @@
-const ENGLISH_RELEASE_NOTES = `## 0.14.6 - 2026-12-07
+const ENGLISH_RELEASE_NOTES = `## 0.14.7 - 2026-12-09
+
+Reference-style Dream direction graphs, compact round details, stable graph interaction, and direction-level forks.
+
+### Added
+
+- Added a direction-level fork sheet that creates a new branch from the latest forkable round.
+- Added always-visible round summaries with expandable decision, evidence, timing, gap, and next-action details.
+- Added balanced left and right branch expansion for compact latest-round chains.
+
+### Improved
+
+- Dream direction graphs now use the reference dark-grid layout, active-lineage coloring, fixed-screen connector overlays, free panning, and no maximum zoom limit.
+- All direction pages load before rendering, with responsive layouts for desktop, tablet, and phone widths.
+- The direction detail panel can collapse to give the graph the full width.
+
+### Fixed
+
+- Fixed expanded-round overlap, main-trunk alignment, branch allocation, round-chain connectors, and progress summary visibility.
+
+## 0.14.6 - 2026-12-07
 
 Dream evolution direction branches and node forks, project drag ordering, and team-session shortcuts.
 
@@ -194,7 +214,27 @@ JianShan branding, QR pairing on HarmonyOS, workspace link tabs, faster startup,
 - Fixed the app sometimes remaining on the splash screen when settings or workspace hydration stalled.
 `;
 
-const CHINESE_RELEASE_NOTES = `## 0.14.6 - 2026-12-07
+const CHINESE_RELEASE_NOTES = `## 0.14.7 - 2026-12-09
+
+参考样式筑梦方向进化图、紧凑轮次详情、稳定的图谱交互，以及方向级分叉。
+
+### 新增
+
+- 新增方向级分叉弹窗，使用最新可分叉轮次创建新分支。
+- 轮次列表始终显示摘要，并可展开查看决策、证据、时间、目标差距和下一步。
+- 左右两侧分支采用平衡展开，只展示最近轮次的紧凑链路。
+
+### 改进
+
+- 筑梦方向图采用参考样式的深色网格布局、活动路线配色、固定屏幕尺寸连线覆盖层、自由平移和无最大缩放限制。
+- 渲染前加载全部方向分页，并适配桌面、平板和手机宽度。
+- 方向详情面板可收起，让图谱使用完整宽度。
+
+### 修复
+
+- 修复展开轮次重叠、主干对齐、分支分配、轮次链路连线和摘要显示问题。
+
+## 0.14.6 - 2026-12-07
 
 筑梦进化图方向分支与节点分叉、项目拖拽排序，以及团队会话跳转 Agent。
 

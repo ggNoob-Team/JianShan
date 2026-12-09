@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.14.7 - 2026-12-09
+
+Reference-style Dream direction graphs, compact round details, stable graph interaction, and direction-level forks.
+
+### Added
+
+- Added a direction-level fork sheet that creates a new branch from the latest forkable round.
+- Added always-visible round summaries with expandable decision, evidence, timing, gap, and next-action details.
+- Added balanced left and right branch expansion for compact latest-round chains.
+
+### Improved
+
+- Dream direction graphs now use the reference dark-grid layout, active-lineage coloring, fixed-screen connector overlays, free panning, and no maximum zoom limit.
+- All direction pages load before rendering, with responsive layouts for desktop, tablet, and phone widths.
+- The direction detail panel can collapse to give the graph the full width.
+
+### Fixed
+
+- Fixed expanded-round overlap, main-trunk alignment, branch allocation, round-chain connectors, and progress summary visibility.
+
 ## 0.14.6 - 2026-12-07
 
 Dream evolution direction branches and node forks, project drag ordering, and team-session shortcuts.
