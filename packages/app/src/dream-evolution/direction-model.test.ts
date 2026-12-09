@@ -4,6 +4,10 @@ import {
   buildDreamDirectionGraph,
   mergeDreamDirectionSnapshots,
   relatedDreamDirectionNodeIds,
+  type DreamDirectionGraph,
+  type DreamDirectionGraphEdge,
+  type DreamDirectionGraphNode,
+  type DreamDirectionProgressNode,
 } from "./direction-model";
 
 const task = {
@@ -77,6 +81,24 @@ function directionNode(
     forkable: false,
     fork_error: "",
   };
+}
+
+function requireNode(graph: DreamDirectionGraph, nodeId: string): DreamDirectionGraphNode {
+  const node = graph.nodes.find((item) => item.id === nodeId);
+  if (!node) throw new Error(`Missing graph node: ${nodeId}`);
+  return node;
+}
+
+function requireEdge(graph: DreamDirectionGraph, edgeId: string): DreamDirectionGraphEdge {
+  const edge = graph.edges.find((item) => item.id === edgeId);
+  if (!edge) throw new Error(`Missing graph edge: ${edgeId}`);
+  return edge;
+}
+
+function requireProgress(node: DreamDirectionGraphNode, index: number): DreamDirectionProgressNode {
+  const progress = node.progressNodes[index];
+  if (!progress) throw new Error(`Missing progress node ${index} on ${node.id}`);
+  return progress;
 }
 
 const snapshot: DreamDirectionSnapshot = {
@@ -367,8 +389,11 @@ describe("buildDreamDirectionGraph", () => {
   });
 
   it("routes progress edges toward the side used by each branch", () => {
-    const left = directionNode("left", "root", [activity("left-r2", 2)]);
-    const right = directionNode("right", "root", [activity("right-r3", 3)]);
+    const left = directionNode("left", "root", [activity("left-r2", 2), activity("left-r3", 3)]);
+    const right = directionNode("right", "root", [
+      activity("right-r3", 3),
+      activity("right-r4", 4),
+    ]);
     const graph = buildDreamDirectionGraph(
       {
         ...snapshot,
@@ -381,17 +406,104 @@ describe("buildDreamDirectionGraph", () => {
       },
       { expandedNodeIds: new Set(["left", "right"]) },
     );
-    const leftEdge = graph.edges.find((edge) => edge.id === "left->left-r2");
-    const rightEdge = graph.edges.find((edge) => edge.id === "right->right-r3");
+    const leftProgress = requireProgress(requireNode(graph, "left"), 0);
+    const rightProgress = requireProgress(requireNode(graph, "right"), 0);
+    const leftEdge = requireEdge(graph, "left->left-r2");
+    const leftChain = requireEdge(graph, "left-r2->left-r3");
+    const rightEdge = requireEdge(graph, "right->right-r3");
+    const rightChain = requireEdge(graph, "right-r3->right-r4");
+    const leftOuterX = leftProgress.x + leftProgress.width;
+    const rightOuterX = rightProgress.x;
 
-    expect(leftEdge?.points[0]?.x).toBeGreaterThan(leftEdge?.points.at(-1)?.x ?? 0);
-    expect(rightEdge?.points.at(-1)?.x).toBeGreaterThan(rightEdge?.points[0]?.x ?? 0);
+    expect(leftEdge.points[0]!.x).toBeGreaterThan(leftEdge.points.at(-1)!.x);
+    expect(leftChain.points[0]!.x).toBeLessThan(leftOuterX);
+    expect(leftChain.points[1]!.x).toBeLessThan(leftOuterX);
+    expect(leftChain.points[2]!.x).toBeLessThan(leftOuterX);
+    expect(rightEdge.points.at(-1)!.x).toBeGreaterThan(rightEdge.points[0]!.x);
+    expect(rightChain.points[0]!.x).toBeGreaterThan(rightOuterX);
+    expect(rightChain.points[1]!.x).toBeGreaterThan(rightOuterX);
+    expect(rightChain.points[2]!.x).toBeGreaterThan(rightOuterX);
+  });
+
+  it("chains visible progress from the direction to the penultimate and latest round", () => {
+    const root = directionNode("root", "", [
+      activity("round-1", 1),
+      activity("round-2", 2),
+      activity("round-3", 3),
+    ]);
+    const graph = buildDreamDirectionGraph(
+      {
+        ...snapshot,
+        nodes: [root],
+        edges: [],
+        pagination: { ...snapshot.pagination, total_nodes: 1, end: 1 },
+      },
+      { expandedNodeIds: new Set(["root"]) },
+    );
+    const rootGraphNode = requireNode(graph, "root");
+    const penultimate = requireProgress(rootGraphNode, 0);
+    const latest = requireProgress(rootGraphNode, 1);
+    const incomingEdge = requireEdge(graph, `root->${penultimate.id}`);
+    const chainedEdge = requireEdge(graph, `${penultimate.id}->${latest.id}`);
+
+    expect(penultimate.id).toBe("round-2");
+    expect(latest.id).toBe("round-3");
+    expect(incomingEdge).toMatchObject({
+      from: "root",
+      to: "round-2",
+      kind: "progress",
+    });
+    expect(chainedEdge).toMatchObject({
+      from: "round-2",
+      to: "round-3",
+      kind: "progress",
+    });
+    expect(graph.edges.some((edge) => edge.id === "root->round-3")).toBe(false);
+    const outerX = penultimate.x + penultimate.width;
+
+    expect(chainedEdge.points[0]!.x).toBe(outerX);
+    expect(chainedEdge.points[1]!.x).toBeGreaterThan(outerX);
+    expect(chainedEdge.points[2]!.x).toBeGreaterThan(outerX);
+    expect(chainedEdge.points[3]!.x).toBe(outerX);
+    expect(chainedEdge.points[0]!.y).toBeGreaterThan(chainedEdge.points.at(-1)!.y);
   });
 
   it("highlights only the focused node and its direct direction neighbors", () => {
     const graph = buildDreamDirectionGraph(snapshot);
 
     expect([...relatedDreamDirectionNodeIds(graph, "child")].sort()).toEqual(["child", "root"]);
+  });
+
+  it("marks only the active direction lineage as the active route", () => {
+    const root = directionNode("root", "", [activity("root-r1", 1)]);
+    const branch = directionNode("branch", "root", [activity("branch-r2", 2)]);
+    const active = {
+      ...directionNode("active", "branch", [activity("active-r3", 3)]),
+      status: "active",
+    };
+    const abandoned = {
+      ...directionNode("abandoned", "root", [activity("abandoned-r4", 4)]),
+      status: "superseded",
+    };
+    const graph = buildDreamDirectionGraph({
+      ...snapshot,
+      nodes: [active, abandoned, branch, root],
+      edges: [
+        { from_node_id: "root", to_node_id: "branch", relation: "branches_from" },
+        { from_node_id: "branch", to_node_id: "active", relation: "branches_from" },
+        { from_node_id: "root", to_node_id: "abandoned", relation: "branches_from" },
+      ],
+      pagination: { ...snapshot.pagination, total_nodes: 4, end: 4 },
+    });
+
+    expect(
+      graph.nodes
+        .filter((node) => node.routeActive)
+        .map((node) => node.id)
+        .sort(),
+    ).toEqual(["active", "branch", "root"]);
+    expect(graph.edges.find((edge) => edge.id === "root->branch")?.routeActive).toBe(true);
+    expect(graph.edges.find((edge) => edge.id === "root->abandoned")?.routeActive).toBe(false);
   });
 
   it("keeps the main direction spine aligned when progress rows expand", () => {

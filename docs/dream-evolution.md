@@ -28,27 +28,31 @@ individual rounds. The graph root sits at the bottom and later directions grow u
 loads all direction pages before rendering; sibling branches use separate columns. Initially every
 direction is collapsed and the viewport is fitted to all direction nodes. Expanding a direction lays
 the latest two `progress_nodes` in a compact side stack: left-side branches grow left and right-side
-branches grow right. Older progress stays in the direction detail instead of widening the canvas, so
-a task with dozens of rounds keeps the tree readable. With more than three siblings the columns split
-into a balanced left/right allocation. Each progress node represents a concrete round, uses a compact
-fixed-size card, and can be selected for its summary, evidence, gap, next action, and timing. The
-direction node's fork anchor is chosen from the latest forkable entry in that direction's
-`progress_nodes`; `source_record_ids` and
+branches grow right. When two rounds are visible they form one chain: the direction points to the
+penultimate round, and that round points to the latest round. Older progress stays in the direction
+detail instead of widening the canvas, so a task with dozens of rounds keeps the tree readable. With
+more than three siblings the columns split into a balanced left/right allocation. Each progress node
+represents a concrete round, uses a compact fixed-size card, and can be selected for its summary,
+evidence, gap, next action, and timing. The direction node's fork anchor is chosen from the latest
+forkable entry in that direction's `progress_nodes`; `source_record_ids` and
 `fork_origin_progress_id` are provenance data, not fork anchors for the current direction.
 
 On web and HarmonyOS's web shell, arrows and connector lines render in a viewport overlay instead of
 the zoomed node layer. They keep their screen size while the graph zooms, and the direction graph has
 no maximum zoom scale.
 
-The direction graph uses a dark grid canvas modeled on the reference evolution tree. Human-approved,
-human-forked, clarification/rejected, and AI nodes use distinct colors; verdicts render as green
-checks, red crosses, or amber warnings. Hovering a node highlights only its direct relationships.
-The canvas supports free panning rather than clamping the graph to the viewport edges.
+The direction graph uses a dark grid canvas modeled on the reference evolution tree. Only the
+active direction lineage uses green or teal treatment; branches outside that route use the reference
+tree's brown failure card with a red cross. Hovering a node highlights only its direct relationships.
+The canvas supports free panning rather than clamping the graph to the viewport edges. On wide
+screens, the detail panel has a centered edge toggle that collapses it and lets the graph use the
+full width.
 
 ## Forking a node
 
-The direction detail action asks for a new direction and calls `dream.evolution.fork.request` with
-the workspace, agent, `direction`, and the latest forkable progress record id behind that direction.
+The graph header's fork action opens an adaptive modal sheet for the selected direction. The sheet
+asks for the new direction and calls `dream.evolution.fork.request` with the workspace, agent,
+`direction`, and the latest forkable progress record id behind that direction.
 The daemon resolves the task and calls the myAgents MCP `dream_fork` tool with `task_id`, `direction`,
 and `progress_id`. When `new_agent_id` is omitted, myAgents creates a new Paseo conversation from the
 selected progress node's assistant-message anchor, then binds that Agent to a new evolution branch.

@@ -18,6 +18,7 @@
 | 方向分支数据           | 使用 `dream_direction_evolution`，方向节点包含可展开的 `progress_nodes`。               | `evolution.test.ts`、`messages.dream-evolution.test.ts`                |
 | 方向图布局             | 根方向在底部，后续方向向上排列；首屏折叠并按视口适配全部方向节点。                      | `direction-model.test.ts`、浏览器验收                                  |
 | 方向节点展开           | 展开方向后显示最近 2 个具体轮次，纵向排列；更早轮次留在详情中，不横向撑爆画布。         | `direction-model.test.ts`、面板交互验收                                |
+| 展开轮次连线           | 方向节点只连到倒数第二轮，再由倒数第二轮连到最后一轮，不向两张轮次卡分别分叉。          | `direction-model.test.ts`、浏览器截图验证                              |
 | 左右展开方向           | 左侧兄弟分支的轮次向左展开，右侧兄弟分支的轮次向右展开；超过三个分支时左右平衡分配。    | `direction-model.test.ts`                                              |
 | 轮次卡片尺寸           | 展开的轮次卡固定为 240×88，不随轮次数量缩小。                                           | `direction-model.test.ts`                                              |
 | 兄弟分支排序           | active 分支稳定在最右；没有 active 时按创建时间把最新分支放在最右。                     | `direction-model.test.ts`                                              |
@@ -25,6 +26,9 @@
 | 主干稳定               | 单节点深度展开大量轮次时，主方向节点保持同一条垂直主干，父子方向连线不产生大斜线。      | `direction-model.test.ts`                                              |
 | 自由平移               | 方向图可无边界拖动到任意位置，拖拽节点命中区不会误触发画布平移。                        | `geometry.test.ts`、`ZoomableViewport.test`                            |
 | 参考视觉               | 深色网格、中央轴线、人工同意/分叉绿勾、人工澄清/失败红叉、AI 青色和结果色连线。         | `direction-presentation.test.ts`、浏览器截图对比                       |
+| 活动路线配色           | 只有 active 节点及其祖先链使用绿色/青色；其余分支使用棕橙失败卡和红色叉号。             | `direction-model.test.ts`、浏览器截图验证                              |
+| 顶部分叉入口           | 图头部显示分叉按钮；选择可分叉方向后启用，点击打开统一弹窗输入新方向。                  | 浏览器交互验收                                                         |
+| 详情折叠               | 宽屏右侧详情中部有折叠箭头；收起后图谱扩展至全宽，再次点击恢复。                        | 浏览器交互验收                                                         |
 | 悬浮关联               | 悬浮节点或轮次时，只高亮当前节点、直接关联节点和连线，其余弱化。                        | `direction-model.test.ts`、面板交互验收                                |
 | 方向级 fork            | fork 入口只出现在方向详情，先输入新方向，再使用该方向最新可用 progress 锚点。           | `evolution.test.ts`、`messages.dream-evolution.test.ts`、客户端测试    |
 | 进度 fork 契约         | 新 MCP 发送 `task_id + direction + progress_id`；旧 daemon 只发送 `node_id`。           | `evolution.test.ts`、`session.test.ts`、`daemon-client.test.ts`        |
@@ -47,6 +51,7 @@
 - 方向分支数据先新增 `DreamEvolutionService.getDirection` 测试，初始失败：`service.getDirection is not a function`；实现后通过。
 - 长方向展开先新增“最近 2 条 + 紧凑堆叠”测试，初始失败：实际返回 `round-1..round-61`，画布随轮次横向增长。
 - 连线投影先新增非 1 适配比例测试，初始失败：图坐标 `(200,100)` 被投影到 `(500,350)`，正确应为 `(400,300)`。
+- 活动路线显示先新增 `resolveDirectionDisplayVerdict` 测试，初始失败：helper 不存在；实现后 active route 为绿、非 active route 为红。
 - 方向图先新增底部根节点和展开进度测试，布局模型未实现时失败；实现后通过。
 - 分页合并和同级分支横向避让测试先新增；旧实现不能合并多页且分支会重叠，实现后通过。
 - 修复“未知工具动作: dream_evolution”时先新增回退测试，`buildDreamEvolutionHttpUrl is not a function` 和 MCP stale fallback 测试失败；实现后通过。
@@ -78,6 +83,7 @@
 - 左右展开、无限缩放和固定边线：`direction-model.test.ts` 12 passed、`direction-overlay.test.ts` 2 passed、`geometry.test.ts` 与 i18n 合计 49 passed；当前四文件联合 63 passed。
 - 参考视觉与自由平移：`geometry.test.ts`、`direction-model.test.ts`、`direction-presentation.test.ts`、`direction-overlay.test.ts`、i18n 联合 69 passed；`npm run build:web --workspace=@getpaseo/app` 通过。
 - 紧凑方向展开与投影修复：`model.test.ts`、`direction-model.test.ts`、`direction-overlay.test.ts`、`direction-presentation.test.ts`、`geometry.test.ts`、`resources.test.ts` 共 76 passed。
+- 活动路线、分叉入口、详情折叠和展开轮次链：相关定向测试 63 passed；`npm run typecheck --workspace=@getpaseo/app`、目标 Lint 通过。
 - `npm run typecheck --workspace=@getpaseo/app`、目标 Lint、格式检查和 `npm run build:web --workspace=@getpaseo/app` 全部通过。
 
 ## 变异敏感性
@@ -101,6 +107,7 @@
 - 强制所有兄弟分支向右展开：`direction-model.test.ts` 的左右展开断言失败；恢复后通过。
 - 把展开轮次从“最近 2 条”改回全部 61 条：`direction-model.test.ts` 的紧凑画布断言失败；恢复后通过。
 - 让边线投影忽略 `fittedContent/contentSize` 比例：`direction-overlay.test.ts` 的非 1 适配比例断言失败；恢复后通过。
+- 将最近两轮改回“方向节点分别直连”：`direction-model.test.ts` 的轮次链断言失败；恢复为“方向 → 倒数第二轮 → 最后一轮”后通过。
 
 ## 浏览器验收
 
@@ -125,6 +132,11 @@
 - 最新视觉截图：`/tmp/pl-evolution-collapsed-final.png`、`/tmp/pl-evolution-expanded-final.png`、`/tmp/pl-evolution-page-final.png`。
 - 参考样张截图 `/tmp/reference-tree-card.png` 与当前展开态并排对比：`/tmp/pl-evolution-comparison-final.png`。
 - 390×960 视口：`scrollWidth === innerWidth === 390`；截图 `/tmp/pl-evolution-mobile-collapsed.png`、`/tmp/pl-evolution-mobile-expanded.png`。
+- 最新真实浏览器验收：活动路线 3 个绿/青节点、4 个棕橙失败节点；选择“方向 3”后顶部分叉按钮启用，弹窗输入和提交按钮状态正常；收起详情后图谱宽度从 1116 增至 1494。
+- 最新截图：`/tmp/dream-evolution-route-colors-final.png`、`/tmp/dream-evolution-pending-selected-final.png`、`/tmp/dream-evolution-fork-modal-final.png`、`/tmp/dream-evolution-detail-collapsed-final.png`。
+- 参考对照：`/tmp/dream-evolution-comparison-final.png`；移动端：`/tmp/dream-evolution-mobile-final.png`，390px 无横向溢出。
+- 展开“人工分叉”后确认轮次链为“方向节点 → Round 177 → Round 178”；箭头先进入倒数第二轮，再从倒数第二轮外侧弯到最后一轮，未再直连两张卡。
+- 轮次连线截图：`/tmp/dream-evolution-progress-chain.png`。
 
 ## 限制
 

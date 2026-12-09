@@ -21,6 +21,7 @@ describe("dream direction edge overlay", () => {
       to: "b",
       kind: "direction",
       dimmed: false,
+      routeActive: true,
       path: "",
       points: [
         { x: 200, y: 100 },

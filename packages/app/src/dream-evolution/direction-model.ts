@@ -43,6 +43,7 @@ export interface DreamDirectionGraphNode {
   expanded: boolean;
   expansionSide: DreamDirectionExpansionSide;
   dimmed: boolean;
+  routeActive: boolean;
   tone: DreamDirectionTone;
   summaryLines: string[];
   progressNodes: DreamDirectionProgressNode[];
@@ -58,6 +59,7 @@ export interface DreamDirectionGraphEdge {
   points: readonly DreamDirectionGraphPoint[];
   kind: "direction" | "progress";
   dimmed: boolean;
+  routeActive: boolean;
 }
 
 export interface DreamDirectionGraph {
@@ -182,6 +184,26 @@ function collectNodes(snapshot: DreamDirectionSnapshot): DreamDirectionNode[] {
   const byId = new Map<string, DreamDirectionNode>();
   for (const node of [...snapshot.context_nodes, ...snapshot.nodes]) byId.set(node.node_id, node);
   return [...byId.values()].sort(compareNodes);
+}
+
+export function activeDreamDirectionRouteNodeIds(
+  nodes: readonly DreamDirectionNode[],
+): ReadonlySet<string> {
+  const activeNode = [...nodes]
+    .filter((node) => node.status.trim().toLowerCase() === "active")
+    .sort(
+      (left, right) => left.updated_at.localeCompare(right.updated_at) || compareNodes(left, right),
+    )
+    .at(-1);
+  if (!activeNode) return new Set();
+  const byId = new Map(nodes.map((node) => [node.node_id, node]));
+  const route = new Set<string>();
+  let current: DreamDirectionNode | undefined = activeNode;
+  while (current && !route.has(current.node_id)) {
+    route.add(current.node_id);
+    current = current.parent_node_id ? byId.get(current.parent_node_id) : undefined;
+  }
+  return route;
 }
 
 function depthMap(nodes: DreamDirectionNode[]): Map<string, number> {
@@ -347,6 +369,7 @@ function buildGraphNodes(
 ): { nodes: DreamDirectionGraphNode[]; maxX: number } {
   const maxDepth = Math.max(0, ...depths.values());
   const expanded = options.expandedNodeIds ?? new Set<string>();
+  const activeRoute = activeDreamDirectionRouteNodeIds(nodes);
   const groupWidths = new Map(
     [...nodesByDepth.entries()].map(([depth, group]) => [
       depth,
@@ -407,6 +430,7 @@ function buildGraphNodes(
       expanded: isExpanded,
       expansionSide,
       dimmed: node.node_unit === "legacy_event" || node.is_context === true,
+      routeActive: activeRoute.has(node.node_id),
       tone: directionTone(node),
       summaryLines: splitSvgLines(node.statement || node.direction, 22, 2),
       progressNodes: layoutProgress.progressNodes,
@@ -461,36 +485,65 @@ function buildDirectionEdges(
       points,
       kind: "direction",
       dimmed: parent.dimmed || child.dimmed,
+      routeActive: parent.routeActive && child.routeActive,
     });
   }
   return edges;
+}
+
+function progressOuterEdgeX(
+  progress: DreamDirectionProgressNode,
+  side: DreamDirectionExpansionSide,
+): number {
+  return side === "left" ? progress.x : progress.x + progress.width;
+}
+
+function progressInnerEdgeX(
+  progress: DreamDirectionProgressNode,
+  side: DreamDirectionExpansionSide,
+): number {
+  return side === "left" ? progress.x + progress.width : progress.x;
 }
 
 function buildProgressEdges(graphNodes: DreamDirectionGraphNode[]): DreamDirectionGraphEdge[] {
   const edges: DreamDirectionGraphEdge[] = [];
   for (const node of graphNodes) {
     const direction = node.expansionSide === "left" ? -1 : 1;
-    const startX = node.expansionSide === "left" ? node.x : node.x + node.width;
-    const startY = node.y + node.height / 2;
+    const directionStartX = node.expansionSide === "left" ? node.x : node.x + node.width;
+    const directionStartY = node.y + node.height / 2;
+    let previousProgress: DreamDirectionProgressNode | undefined;
     for (const progress of node.progressNodes) {
-      const endX = node.expansionSide === "left" ? progress.x + progress.width : progress.x;
+      const isChained = previousProgress !== undefined;
+      const startX = previousProgress
+        ? progressOuterEdgeX(previousProgress, node.expansionSide)
+        : directionStartX;
+      const startY = previousProgress
+        ? previousProgress.y + previousProgress.height / 2
+        : directionStartY;
+      const endX = isChained
+        ? progressOuterEdgeX(progress, node.expansionSide)
+        : progressInnerEdgeX(progress, node.expansionSide);
       const endY = progress.y + progress.height / 2;
       const controlOffset = Math.max(28, Math.abs(endY - startY) * 0.35);
+      const secondControlX = endX + (isChained ? 1 : -1) * controlOffset * direction;
       const points = [
         { x: startX, y: startY },
         { x: startX + controlOffset * direction, y: startY },
-        { x: endX - controlOffset * direction, y: endY },
+        { x: secondControlX, y: endY },
         { x: endX, y: endY },
       ];
+      const from = previousProgress?.id ?? node.id;
       edges.push({
-        id: `${node.id}->${progress.id}`,
-        from: node.id,
+        id: `${from}->${progress.id}`,
+        from,
         to: progress.id,
-        path: `M ${startX} ${startY} C ${startX + controlOffset * direction} ${startY}, ${endX - controlOffset * direction} ${endY}, ${endX} ${endY}`,
+        path: `M ${startX} ${startY} C ${startX + controlOffset * direction} ${startY}, ${secondControlX} ${endY}, ${endX} ${endY}`,
         points,
         kind: "progress",
         dimmed: false,
+        routeActive: node.routeActive,
       });
+      previousProgress = progress;
     }
   }
   return edges;

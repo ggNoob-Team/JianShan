@@ -36,6 +36,10 @@ export function resolveDirectionVerdict(node: DreamDirectionNode): DreamDirectio
   return "neutral";
 }
 
+export function resolveDirectionDisplayVerdict(routeActive: boolean): DreamDirectionVerdict {
+  return routeActive ? "approved" : "rejected";
+}
+
 export function resolveProgressVerdict(event: DreamDirectionActivity): DreamDirectionVerdict {
   const decision = event.decision.trim().toLowerCase();
   const progress = event.progress.trim().toLowerCase();

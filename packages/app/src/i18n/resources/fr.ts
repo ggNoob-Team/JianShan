@@ -112,6 +112,12 @@ export const fr: TranslationResources = {
     selectNodeHint:
       "Sélectionnez un nœud pour voir le jugement, les preuves et la prochaine action.",
     forkInWorkspace: "Bifurquer dans {{project}}",
+    fork: "Créer une branche",
+    forkSheetTitle: "Créer une branche de direction",
+    forkSheetSubtitle: "Créer une branche depuis « {{title}} »",
+    forkProjectSubtitle: "Créer une branche dans {{project}}",
+    forkSubmit: "Créer la branche",
+    forkNodeHint: "Le dernier point d’ancrage disponible de cette direction sera utilisé.",
     forkHint:
       "Crée une nouvelle branche de conversation depuis le dernier message assistant de ce tour.",
     forkUnavailable: "Ce nœud ne peut pas encore être bifurqué : {{error}}",
@@ -126,6 +132,8 @@ export const fr: TranslationResources = {
     collapse: "Collapse",
     expandDirection: "Expand direction",
     collapseDirection: "Collapse direction",
+    collapseDetail: "Masquer les détails",
+    expandDetail: "Afficher les détails",
     expandAll: "Expand all",
     collapseAll: "Collapse all",
     roundRange: "Rounds {{start}}–{{end}}",

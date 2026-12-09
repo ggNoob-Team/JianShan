@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, ChevronDown, ChevronUp, GitBranch, RefreshCw } from "lucide-react-native";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  GitBranch,
+  RefreshCw,
+} from "lucide-react-native";
 import { ActivityIndicator, ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
 import Svg, {
   Circle,
@@ -20,8 +28,8 @@ import type {
 } from "@getpaseo/protocol/dream-evolution";
 import { Button } from "@/components/ui/button";
 import { CanvasPressTarget } from "@/components/ui/canvas-press-target";
+import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
-import { EditingTextInput as TextInput } from "@/components/ui/text-input";
 import { ZoomableViewport } from "@/components/zoomable-viewport";
 import type { ViewportSize, ViewportTransform } from "@/components/zoomable-viewport/geometry";
 import { isWeb } from "@/constants/platform";
@@ -37,9 +45,10 @@ import {
   type DreamDirectionTone,
 } from "@/dream-evolution/direction-model";
 import { buildDreamDirectionOverlayPath } from "@/dream-evolution/direction-overlay";
+import { ForkDirectionSheet } from "@/dream-evolution/fork-direction-sheet";
 import {
   resolveDirectionCategory,
-  resolveDirectionVerdict,
+  resolveDirectionDisplayVerdict,
   resolveProgressVerdict,
   type DreamDirectionVerdict,
 } from "@/dream-evolution/direction-presentation";
@@ -125,8 +134,9 @@ interface NodeVisual {
 function directionNodeVisual(
   node: DreamDirectionNode,
   t: (key: string, options?: Record<string, unknown>) => string,
+  routeActive: boolean,
 ): NodeVisual {
-  const verdict = resolveDirectionVerdict(node);
+  const verdict = resolveDirectionDisplayVerdict(routeActive);
   const category = resolveDirectionCategory(node);
   const isFork = category === "fork";
   let tag: string;
@@ -144,29 +154,13 @@ function directionNodeVisual(
   } else {
     tag = labelOrFallback(t, node.direction_source);
   }
-  if (verdict === "approved") {
+  if (routeActive) {
     if (category === "agent" || category === "system") {
       return { tag, verdict, fill: "#0f766e", stroke: "#5eead4" };
     }
     return { tag, verdict, fill: "#166534", stroke: "#86efac" };
   }
-  if (verdict === "rejected") {
-    return {
-      tag,
-      verdict,
-      fill: category === "human" || category === "fork" ? "#78350f" : "#4c1d24",
-      stroke: "#fb7185",
-    };
-  }
-  if (verdict === "blocked") {
-    return { tag, verdict, fill: "#78350f", stroke: "#fbbf24" };
-  }
-  return {
-    tag,
-    verdict,
-    fill: node.direction_source === "human" ? "#78350f" : "#0e7490",
-    stroke: node.direction_source === "human" ? "#fbbf24" : "#263a55",
-  };
+  return { tag, verdict, fill: "#78350f", stroke: "#fb7185" };
 }
 
 function verdictColor(verdict: DreamDirectionVerdict, palette: GraphPalette): string {
@@ -182,6 +176,7 @@ function graphEdgeTone(
   edge: DreamDirectionGraph["edges"][number],
   graph: DreamDirectionGraph,
 ): GraphEdgeTone {
+  if (!edge.routeActive) return "red";
   if (edge.kind === "progress") {
     const progress = graph.nodes
       .flatMap((node) => node.progressNodes)
@@ -192,13 +187,7 @@ function graphEdgeTone(
     if (verdict === "blocked") return "amber";
     return "cyan";
   }
-  const target = graph.nodes.find((node) => node.id === edge.to)?.node;
-  if (!target) return "muted";
-  const verdict = resolveDirectionVerdict(target);
-  if (verdict === "approved") return "green";
-  if (verdict === "rejected") return "red";
-  if (verdict === "blocked") return "amber";
-  return "muted";
+  return graph.nodes.some((node) => node.id === edge.to) ? "green" : "muted";
 }
 
 function graphEdgeColor(tone: GraphEdgeTone, palette: GraphPalette): string {
@@ -449,7 +438,7 @@ function DirectionNodeCard({
   dimmed: boolean;
   hovered: boolean;
 }) {
-  const visual = directionNodeVisual(item.node, t);
+  const visual = directionNodeVisual(item.node, t, item.routeActive);
   const opacity = dimmed ? 0.16 : 1;
   const stroke = item.selected || hovered ? "#f8fafc" : visual.stroke;
   return (
@@ -537,10 +526,22 @@ function DirectionNodeCard({
         </>
       ) : null}
       {item.progressNodes.map((progress) => (
-        <ProgressCard key={progress.id} item={progress} palette={palette} t={t} dimmed={dimmed} />
+        <ProgressCard
+          key={progress.id}
+          item={progress}
+          palette={palette}
+          t={t}
+          dimmed={dimmed}
+          routeActive={item.routeActive}
+        />
       ))}
       {item.progressOverflow ? (
-        <ProgressOverflow item={item.progressOverflow} t={t} palette={palette} />
+        <ProgressOverflow
+          item={item.progressOverflow}
+          t={t}
+          palette={palette}
+          routeActive={item.routeActive}
+        />
       ) : null}
     </G>
   );
@@ -550,10 +551,12 @@ function ProgressOverflow({
   item,
   t,
   palette,
+  routeActive,
 }: {
   item: NonNullable<DreamDirectionGraphNode["progressOverflow"]>;
   t: (key: string, options?: Record<string, unknown>) => string;
   palette: GraphPalette;
+  routeActive: boolean;
 }) {
   return (
     <G>
@@ -564,7 +567,7 @@ function ProgressOverflow({
         height={item.height}
         rx={item.height / 2}
         fill={palette.surfaceRaised}
-        stroke={palette.border}
+        stroke={routeActive ? palette.success : palette.danger}
         vectorEffect="non-scaling-stroke"
       />
       <SvgText
@@ -585,13 +588,15 @@ function ProgressCard({
   palette,
   t,
   dimmed,
+  routeActive,
 }: {
   item: DreamDirectionProgressNode;
   palette: GraphPalette;
   t: (key: string, options?: Record<string, unknown>) => string;
   dimmed: boolean;
+  routeActive: boolean;
 }) {
-  const verdict = resolveProgressVerdict(item.event);
+  const verdict = routeActive ? resolveProgressVerdict(item.event) : "rejected";
   return (
     <G opacity={dimmed ? 0.16 : 1}>
       <Rect
@@ -600,7 +605,7 @@ function ProgressCard({
         width={item.width}
         height={item.height}
         rx={11}
-        fill="#0b1b2c"
+        fill={routeActive ? "#0b1b2c" : "#78350f"}
         stroke={item.selected ? "#f8fafc" : verdictColor(verdict, palette)}
         strokeWidth={item.selected ? 3 : 1.8}
         vectorEffect="non-scaling-stroke"
@@ -839,29 +844,19 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function canForkDirection(node: DreamDirectionNode | null, forkSupported: boolean): boolean {
+  return Boolean(forkSupported && node?.forkable && (node.fork_progress_id || node.fork_node_id));
+}
+
 function DirectionDetail({
   node,
   locale,
-  projectName,
-  forkSupported,
-  forkProgressSupported,
-  forking,
-  forkError,
   t,
-  onFork,
 }: {
   node: DreamDirectionNode;
   locale: string;
-  projectName: string;
-  forkSupported: boolean;
-  forkProgressSupported: boolean;
-  forking: boolean;
-  forkError: string | null;
   t: (key: string, options?: Record<string, unknown>) => string;
-  onFork: (node: DreamDirectionNode, direction: string) => void;
 }) {
-  const [forkDirection, setForkDirection] = useState("");
-  const fork = useCallback(() => onFork(node, forkDirection.trim()), [forkDirection, node, onFork]);
   return (
     <View style={styles.detailContent}>
       <View style={styles.badgeRow}>
@@ -920,54 +915,6 @@ function DirectionDetail({
           <Text style={styles.mutedText}>{t("dreamEvolution.noProgress")}</Text>
         )}
       </View>
-      {forkSupported ? (
-        <View style={styles.forkSection}>
-          {node.forkable && (node.fork_progress_id || node.fork_node_id) ? (
-            <>
-              {forkProgressSupported && node.fork_progress_id ? (
-                <View style={styles.forkField}>
-                  <Text style={styles.forkLabel}>{t("dreamEvolution.direction")}</Text>
-                  <TextInput
-                    initialValue={forkDirection}
-                    onChangeText={setForkDirection}
-                    multiline
-                    placeholder={t("dreamEvolution.forkDirectionPlaceholder")}
-                    placeholderTextColor={styles.forkPlaceholder.color}
-                    style={styles.forkInput}
-                    accessibilityLabel={t("dreamEvolution.forkDirectionPlaceholder")}
-                    testID="dream-direction-fork-direction"
-                  />
-                </View>
-              ) : null}
-              <Button
-                size="md"
-                variant="outline"
-                style={styles.detailButton}
-                textStyle={styles.detailButtonText}
-                accessibilityLabel={t("dreamEvolution.forkInWorkspace", { project: projectName })}
-                loading={forking}
-                disabled={forking}
-                onPress={fork}
-                testID="dream-direction-fork"
-              >
-                {t("dreamEvolution.forkInWorkspace", { project: projectName })}
-              </Button>
-              <Text style={styles.forkHint}>{t("dreamEvolution.forkDirectionHint")}</Text>
-            </>
-          ) : (
-            <Text style={styles.forkUnavailable}>
-              {t("dreamEvolution.forkUnavailable", {
-                error: node.fork_error || t("dreamEvolution.forkNoAnchor"),
-              })}
-            </Text>
-          )}
-          {forkError ? (
-            <Text accessibilityRole="alert" style={styles.forkError}>
-              {forkError}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -1021,6 +968,53 @@ function ProgressDetail({
   );
 }
 
+function DirectionDetailPanel({
+  wide,
+  selectedDirection,
+  selectedProgress,
+  snapshot,
+  locale,
+  t,
+}: {
+  wide: boolean;
+  selectedDirection: DreamDirectionNode | null;
+  selectedProgress: DreamDirectionActivity | null;
+  snapshot: DreamDirectionSnapshot;
+  locale: string;
+  t: (key: string, options?: Record<string, unknown>) => string;
+}) {
+  let content: ReactNode;
+  if (selectedProgress && selectedDirection) {
+    content = (
+      <ProgressDetail node={selectedDirection} event={selectedProgress} locale={locale} t={t} />
+    );
+  } else if (selectedDirection) {
+    content = (
+      <DirectionDetail
+        key={selectedDirection.node_id}
+        node={selectedDirection}
+        locale={locale}
+        t={t}
+      />
+    );
+  } else {
+    content = (
+      <View style={styles.emptyDetail}>
+        <Text style={styles.detailTitle}>{t("dreamEvolution.selectDirectionHint")}</Text>
+        <Text style={styles.mutedText}>{snapshot.history_note}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={wide ? styles.detailCard : styles.detailCardNarrow}>
+      <ScrollView contentContainerStyle={styles.detailScrollContent} showsVerticalScrollIndicator>
+        {content}
+      </ScrollView>
+    </View>
+  );
+}
+
 function DirectionEvolutionContent({
   snapshot,
   graph,
@@ -1031,18 +1025,15 @@ function DirectionEvolutionContent({
   selectedProgress,
   expandedNodeIds,
   locale,
-  projectName,
   forkSupported,
-  forkProgressSupported,
   forking,
-  forkError,
   t,
   onSelectDirection,
   onSelectProgress,
   onToggleDirection,
   onExpandAll,
   onCollapseAll,
-  onFork,
+  onOpenFork,
   onRefresh,
 }: {
   snapshot: DreamDirectionSnapshot | null;
@@ -1054,22 +1045,24 @@ function DirectionEvolutionContent({
   selectedProgress: DreamDirectionActivity | null;
   expandedNodeIds: ReadonlySet<string>;
   locale: string;
-  projectName: string;
   forkSupported: boolean;
-  forkProgressSupported: boolean;
   forking: boolean;
-  forkError: string | null;
   t: (key: string, options?: Record<string, unknown>) => string;
   onSelectDirection: (nodeId: string) => void;
   onSelectProgress: (nodeId: string, recordId: string) => void;
   onToggleDirection: (nodeId: string) => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
-  onFork: (node: DreamDirectionNode, direction: string) => void;
+  onOpenFork: () => void;
   onRefresh: () => void;
 }) {
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [detailCollapsed, setDetailCollapsed] = useState(false);
+  const toggleDetail = useCallback(() => {
+    setDetailCollapsed((current) => !current);
+  }, []);
   const focusNodeId = hoveredNodeId;
+  const canForkSelected = canForkDirection(selectedDirection, forkSupported);
   const renderGraphOverlay = useMemo(() => {
     if (!isWeb || !graph) return undefined;
     return ({
@@ -1134,6 +1127,21 @@ function DirectionEvolutionContent({
           <Text style={styles.graphStatusPill}>{snapshot.task.status}</Text>
         </View>
         <View style={styles.graphHeaderActions}>
+          {forkSupported ? (
+            <Button
+              size="xs"
+              variant="outline"
+              leftIcon={GitBranch}
+              disabled={!canForkSelected || forking}
+              loading={forking}
+              onPress={onOpenFork}
+              style={styles.graphHeaderButton}
+              textStyle={styles.graphHeaderButtonText}
+              testID="dream-direction-fork-open"
+            >
+              {t("dreamEvolution.fork")}
+            </Button>
+          ) : null}
           <Button
             size="xs"
             variant="outline"
@@ -1197,40 +1205,33 @@ function DirectionEvolutionContent({
     </View>
   );
 
-  let detailContent: ReactNode;
-  if (selectedProgress && selectedDirection) {
-    detailContent = (
-      <ProgressDetail node={selectedDirection} event={selectedProgress} locale={locale} t={t} />
-    );
-  } else if (selectedDirection) {
-    detailContent = (
-      <DirectionDetail
-        key={selectedDirection.node_id}
-        node={selectedDirection}
-        locale={locale}
-        projectName={projectName}
-        forkSupported={forkSupported}
-        forkProgressSupported={forkProgressSupported}
-        forking={forking}
-        forkError={forkError}
-        t={t}
-        onFork={onFork}
-      />
-    );
-  } else {
-    detailContent = (
-      <View style={styles.emptyDetail}>
-        <Text style={styles.detailTitle}>{t("dreamEvolution.selectDirectionHint")}</Text>
-        <Text style={styles.mutedText}>{snapshot.history_note}</Text>
-      </View>
-    );
-  }
-
   const detail = (
-    <View style={wide ? styles.detailCard : styles.detailCardNarrow}>
-      <ScrollView contentContainerStyle={styles.detailScrollContent} showsVerticalScrollIndicator>
-        {detailContent}
-      </ScrollView>
+    <DirectionDetailPanel
+      wide={wide}
+      selectedDirection={selectedDirection}
+      selectedProgress={selectedProgress}
+      snapshot={snapshot}
+      locale={locale}
+      t={t}
+    />
+  );
+
+  const detailToggle = (
+    <View style={styles.detailToggleRail}>
+      <ToolbarButton
+        label={
+          detailCollapsed ? t("dreamEvolution.expandDetail") : t("dreamEvolution.collapseDetail")
+        }
+        onPress={toggleDetail}
+        style={styles.detailToggleButton}
+        testID="dream-direction-detail-toggle"
+      >
+        {detailCollapsed ? (
+          <ChevronLeft size={16} color={styles.detailToggleIcon.color} />
+        ) : (
+          <ChevronRight size={16} color={styles.detailToggleIcon.color} />
+        )}
+      </ToolbarButton>
     </View>
   );
 
@@ -1238,7 +1239,8 @@ function DirectionEvolutionContent({
     return (
       <View style={styles.bodyWide}>
         {graphCard}
-        {detail}
+        {detailToggle}
+        {detailCollapsed ? null : detail}
       </View>
     );
   }
@@ -1263,6 +1265,7 @@ export function DreamDirectionEvolutionPanel() {
   const [selectedProgressId, setSelectedProgressId] = useState<string | null>(null);
   const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(new Set());
   const [containerWidth, setContainerWidth] = useState(0);
+  const [forkSheetOpen, setForkSheetOpen] = useState(false);
   const [forking, setForking] = useState(false);
   const [forkError, setForkError] = useState<string | null>(null);
   const wide = containerWidth >= 840;
@@ -1339,15 +1342,18 @@ export function DreamDirectionEvolutionPanel() {
   }, []);
   const handleSelectDirection = useCallback((nodeId: string) => {
     setForkError(null);
+    setForkSheetOpen(false);
     setSelectedDirectionId(nodeId || null);
     setSelectedProgressId(null);
   }, []);
   const handleSelectProgress = useCallback((nodeId: string, recordId: string) => {
     setForkError(null);
+    setForkSheetOpen(false);
     setSelectedDirectionId(nodeId);
     setSelectedProgressId(recordId);
   }, []);
   const handleToggleDirection = useCallback((nodeId: string) => {
+    setForkSheetOpen(false);
     if (!nodeId) {
       setExpandedNodeIds(new Set());
       return;
@@ -1368,6 +1374,14 @@ export function DreamDirectionEvolutionPanel() {
   }, [nodes]);
   const handleCollapseAll = useCallback(() => setExpandedNodeIds(new Set()), []);
   const handleRefresh = useCallback(() => void query.refetch(), [query]);
+  const handleOpenFork = useCallback(() => {
+    setForkError(null);
+    setForkSheetOpen(true);
+  }, []);
+  const handleCloseFork = useCallback(() => {
+    if (forking) return;
+    setForkSheetOpen(false);
+  }, [forking]);
   const handleFork = useCallback(
     async (node: DreamDirectionNode, direction: string) => {
       const useProgressFork = forkProgressSupported && Boolean(node.fork_progress_id);
@@ -1395,6 +1409,7 @@ export function DreamDirectionEvolutionPanel() {
         if (!result.fork) throw new Error(t("dreamEvolution.forkFailed"));
         openAgentTab?.(result.fork.new_agent_id);
         await query.refetch();
+        setForkSheetOpen(false);
       } catch (error) {
         setForkError(toErrorMessage(error) || t("dreamEvolution.forkFailed"));
       } finally {
@@ -1448,19 +1463,26 @@ export function DreamDirectionEvolutionPanel() {
         selectedProgress={selectedProgress}
         expandedNodeIds={expandedNodeIds}
         locale={i18n.language}
-        projectName={projectName}
         forkSupported={forkSupported}
-        forkProgressSupported={forkProgressSupported}
         forking={forking}
-        forkError={forkError}
         t={t}
         onSelectDirection={handleSelectDirection}
         onSelectProgress={handleSelectProgress}
         onToggleDirection={handleToggleDirection}
         onExpandAll={handleExpandAll}
         onCollapseAll={handleCollapseAll}
-        onFork={handleFork}
+        onOpenFork={handleOpenFork}
         onRefresh={handleRefresh}
+      />
+      <ForkDirectionSheet
+        visible={forkSheetOpen}
+        node={selectedDirection}
+        projectName={projectName}
+        forkProgressSupported={forkProgressSupported}
+        forking={forking}
+        error={forkError}
+        onClose={handleCloseFork}
+        onSubmit={handleFork}
       />
     </View>
   );
@@ -1491,7 +1513,7 @@ const styles = StyleSheet.create((theme) => ({
   bodyWide: {
     flex: 1,
     flexDirection: "row",
-    gap: theme.spacing[3],
+    gap: theme.spacing[2],
     padding: theme.spacing[3],
     minHeight: 0,
   },
@@ -1528,7 +1550,11 @@ const styles = StyleSheet.create((theme) => ({
     color: "#fde68a",
     fontSize: 10,
   },
-  graphHeaderActions: { flexDirection: "row", alignItems: "center" },
+  graphHeaderActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[1],
+  },
   graphHeaderButton: { backgroundColor: "#0a1829", borderColor: "#263a55" },
   graphHeaderButtonText: { color: "#8ca3bc" },
   graphViewport: { flex: 1 },
@@ -1562,6 +1588,18 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: theme.borderRadius.lg,
     backgroundColor: "#0c182a",
   },
+  detailToggleRail: { width: 20, alignItems: "center", justifyContent: "center" },
+  detailToggleButton: {
+    width: 28,
+    height: 44,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#263a55",
+    backgroundColor: "#0c182a",
+  },
+  detailToggleIcon: { color: "#8ca3bc" },
   detailScrollContent: { padding: theme.spacing[4] },
   detailContent: { gap: theme.spacing[3] },
   detailEyebrow: {
@@ -1617,40 +1655,6 @@ const styles = StyleSheet.create((theme) => ({
     fontWeight: theme.fontWeight.medium,
   },
   progressSummary: { color: "#8ca3bc", fontSize: theme.fontSize.sm },
-  forkSection: {
-    gap: theme.spacing[2],
-    paddingTop: theme.spacing[3],
-    borderTopWidth: 1,
-    borderTopColor: "#263a55",
-  },
-  forkHint: { color: "#8ca3bc", fontSize: theme.fontSize.sm, lineHeight: 19 },
-  forkField: { gap: theme.spacing[1] },
-  forkLabel: {
-    color: "#e8f1fb",
-    fontSize: theme.fontSize.sm,
-    fontWeight: theme.fontWeight.medium,
-  },
-  forkInput: {
-    minHeight: 84,
-    paddingHorizontal: theme.spacing[3],
-    paddingVertical: theme.spacing[2],
-    borderWidth: 1,
-    borderColor: "#263a55",
-    borderRadius: theme.borderRadius.md,
-    backgroundColor: "#07111f",
-    color: "#e8f1fb",
-    fontSize: theme.fontSize.sm,
-    textAlignVertical: "top",
-  },
-  forkPlaceholder: { color: "#8ca3bc" },
-  detailButton: { borderColor: "#2dd4bf" },
-  detailButtonText: { color: "#e8f1fb" },
-  forkUnavailable: {
-    color: theme.colors.statusWarning,
-    fontSize: theme.fontSize.sm,
-    lineHeight: 19,
-  },
-  forkError: { color: theme.colors.statusDanger, fontSize: theme.fontSize.sm, lineHeight: 19 },
   emptyDetail: { gap: theme.spacing[2] },
   centeredState: {
     flex: 1,

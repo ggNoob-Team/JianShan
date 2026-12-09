@@ -5,6 +5,7 @@ import type {
 } from "@getpaseo/protocol/dream-evolution";
 import {
   resolveDirectionCategory,
+  resolveDirectionDisplayVerdict,
   resolveDirectionVerdict,
   resolveProgressVerdict,
 } from "./direction-presentation";
@@ -72,6 +73,11 @@ describe("direction presentation", () => {
         fork_origin_progress_id: "",
       }),
     ).toBe("rejected");
+  });
+
+  it("uses green only for nodes on the active route", () => {
+    expect(resolveDirectionDisplayVerdict(true)).toBe("approved");
+    expect(resolveDirectionDisplayVerdict(false)).toBe("rejected");
   });
 
   it("maps rejected and successful progress decisions", () => {
