@@ -37,6 +37,12 @@ evidence, gap, next action, and timing. The direction node's fork anchor is chos
 forkable entry in that direction's `progress_nodes`; `source_record_ids` and
 `fork_origin_progress_id` are provenance data, not fork anchors for the current direction.
 
+The direction detail lists each round with its summary visible. The remaining round fields are
+collapsed: expanding one row shows that round's decision and source badges, goal gap, next action,
+blocked reason, occurrence time, and evidence. Expansion is local to the row, so opening one round
+does not expose the others. The direction detail does not aggregate round evidence into a separate
+section.
+
 On web and HarmonyOS's web shell, arrows and connector lines render in a viewport overlay instead of
 the zoomed node layer. They keep their screen size while the graph zooms, and the direction graph has
 no maximum zoom scale.

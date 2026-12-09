@@ -19,6 +19,7 @@
 | 方向图布局             | 根方向在底部，后续方向向上排列；首屏折叠并按视口适配全部方向节点。                      | `direction-model.test.ts`、浏览器验收                                  |
 | 方向节点展开           | 展开方向后显示最近 2 个具体轮次，纵向排列；更早轮次留在详情中，不横向撑爆画布。         | `direction-model.test.ts`、面板交互验收                                |
 | 展开轮次连线           | 方向节点只连到倒数第二轮，再由倒数第二轮连到最后一轮，不向两张轮次卡分别分叉。          | `direction-model.test.ts`、浏览器截图验证                              |
+| 轮次详情折叠           | 方向进展中每轮始终显示摘要；其余字段默认收起，展开后只显示该轮完整详情与证据。          | `direction-progress-row.test.tsx`、浏览器验收                          |
 | 左右展开方向           | 左侧兄弟分支的轮次向左展开，右侧兄弟分支的轮次向右展开；超过三个分支时左右平衡分配。    | `direction-model.test.ts`                                              |
 | 轮次卡片尺寸           | 展开的轮次卡固定为 240×88，不随轮次数量缩小。                                           | `direction-model.test.ts`                                              |
 | 兄弟分支排序           | active 分支稳定在最右；没有 active 时按创建时间把最新分支放在最右。                     | `direction-model.test.ts`                                              |
@@ -52,6 +53,7 @@
 - 长方向展开先新增“最近 2 条 + 紧凑堆叠”测试，初始失败：实际返回 `round-1..round-61`，画布随轮次横向增长。
 - 连线投影先新增非 1 适配比例测试，初始失败：图坐标 `(200,100)` 被投影到 `(500,350)`，正确应为 `(400,300)`。
 - 活动路线显示先新增 `resolveDirectionDisplayVerdict` 测试，初始失败：helper 不存在；实现后 active route 为绿、非 active route 为红。
+- 轮次详情先新增独立折叠测试，初始失败：组件模块不存在；扩展到“摘要常显、其他字段折叠”后，旧实现无法在收起态显示摘要，实现后通过。
 - 方向图先新增底部根节点和展开进度测试，布局模型未实现时失败；实现后通过。
 - 分页合并和同级分支横向避让测试先新增；旧实现不能合并多页且分支会重叠，实现后通过。
 - 修复“未知工具动作: dream_evolution”时先新增回退测试，`buildDreamEvolutionHttpUrl is not a function` 和 MCP stale fallback 测试失败；实现后通过。
@@ -84,6 +86,7 @@
 - 参考视觉与自由平移：`geometry.test.ts`、`direction-model.test.ts`、`direction-presentation.test.ts`、`direction-overlay.test.ts`、i18n 联合 69 passed；`npm run build:web --workspace=@getpaseo/app` 通过。
 - 紧凑方向展开与投影修复：`model.test.ts`、`direction-model.test.ts`、`direction-overlay.test.ts`、`direction-presentation.test.ts`、`geometry.test.ts`、`resources.test.ts` 共 76 passed。
 - 活动路线、分叉入口、详情折叠和展开轮次链：相关定向测试 63 passed；`npm run typecheck --workspace=@getpaseo/app`、目标 Lint 通过。
+- 轮次详情折叠：进化图相关 5 个定向测试文件联合 65 passed；覆盖摘要常显、其余字段默认收起、单轮独立展开和空证据状态。
 - `npm run typecheck --workspace=@getpaseo/app`、目标 Lint、格式检查和 `npm run build:web --workspace=@getpaseo/app` 全部通过。
 
 ## 变异敏感性
@@ -108,6 +111,7 @@
 - 把展开轮次从“最近 2 条”改回全部 61 条：`direction-model.test.ts` 的紧凑画布断言失败；恢复后通过。
 - 让边线投影忽略 `fittedContent/contentSize` 比例：`direction-overlay.test.ts` 的非 1 适配比例断言失败；恢复后通过。
 - 将最近两轮改回“方向节点分别直连”：`direction-model.test.ts` 的轮次链断言失败；恢复为“方向 → 倒数第二轮 → 最后一轮”后通过。
+- 将每轮详情默认改为展开：`direction-progress-row.test.tsx` 的默认收起断言失败；恢复为默认收起后通过。
 
 ## 浏览器验收
 
@@ -137,6 +141,10 @@
 - 参考对照：`/tmp/dream-evolution-comparison-final.png`；移动端：`/tmp/dream-evolution-mobile-final.png`，390px 无横向溢出。
 - 展开“人工分叉”后确认轮次链为“方向节点 → Round 177 → Round 178”；箭头先进入倒数第二轮，再从倒数第二轮外侧弯到最后一轮，未再直连两张卡。
 - 轮次连线截图：`/tmp/dream-evolution-progress-chain.png`。
+- 真实 PL 方向详情显示 145 个轮次；初始展开内容数为 0，展开“第 20 轮”后展开内容数为 1，其他轮次保持收起。
+- 收起态确认每轮摘要可见；展开“第 20 轮”后确认显示 `continue`/`executor`、目标差距、下一步、阻塞原因、发生时间和证据。
+- 中文对照截图：`/tmp/dream-evolution-round-summary-collapsed-zh.png`、`/tmp/dream-evolution-round-summary-expanded-zh.png`。
+- 390×960 中文界面收起态显示摘要，展开“第 20 轮”后 `scrollWidth === innerWidth === 390`；截图 `/tmp/dream-evolution-round-summary-mobile-collapsed.png`、`/tmp/dream-evolution-round-summary-mobile-expanded.png`。
 
 ## 限制
 

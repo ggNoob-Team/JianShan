@@ -46,6 +46,7 @@ import {
 } from "@/dream-evolution/direction-model";
 import { buildDreamDirectionOverlayPath } from "@/dream-evolution/direction-overlay";
 import { ForkDirectionSheet } from "@/dream-evolution/fork-direction-sheet";
+import { DirectionProgressRow } from "@/dream-evolution/direction-progress-row";
 import {
   resolveDirectionCategory,
   resolveDirectionDisplayVerdict,
@@ -888,28 +889,18 @@ function DirectionDetail({
           value={formatDateTime(node.updated_at, locale)}
         />
       </View>
-      <View style={styles.evidenceSection}>
-        <Text style={styles.sectionTitle}>{t("dreamEvolution.evidence")}</Text>
-        {node.evidence.length > 0 ? (
-          node.evidence.map((item) => (
-            <Text key={`${node.node_id}-${item}`} style={styles.evidence}>
-              • {item}
-            </Text>
-          ))
-        ) : (
-          <Text style={styles.mutedText}>{t("dreamEvolution.noEvidence")}</Text>
-        )}
-      </View>
       <View style={styles.progressSection}>
         <Text style={styles.sectionTitle}>{t("dreamEvolution.directionProgress")}</Text>
         {node.progress_nodes.length > 0 ? (
           node.progress_nodes.map((event) => (
-            <View key={event.record_id} style={styles.progressRow}>
-              <Text style={styles.progressRound}>
-                {t("dreamEvolution.round", { round: event.round })} · {phaseLabel(t, event.phase)}
-              </Text>
-              <Text style={styles.progressSummary}>{event.summary || "—"}</Text>
-            </View>
+            <DirectionProgressRow
+              key={event.record_id}
+              event={event}
+              phaseLabel={phaseLabel(t, event.phase)}
+              occurredAt={formatDateTime(event.occurred_at, locale)}
+              t={t}
+              testID={`dream-direction-detail-round-${event.record_id.slice(-8)}`}
+            />
           ))
         ) : (
           <Text style={styles.mutedText}>{t("dreamEvolution.noProgress")}</Text>
@@ -1642,19 +1633,6 @@ const styles = StyleSheet.create((theme) => ({
   },
   evidence: { color: "#8ca3bc", fontSize: theme.fontSize.sm, lineHeight: 19 },
   mutedText: { color: "#8ca3bc", fontSize: theme.fontSize.sm, lineHeight: 19 },
-  progressRow: {
-    gap: 2,
-    padding: theme.spacing[2],
-    borderLeftWidth: 2,
-    borderLeftColor: "#22d3ee",
-    backgroundColor: "#0b1b2c",
-  },
-  progressRound: {
-    color: "#22d3ee",
-    fontSize: theme.fontSize.sm,
-    fontWeight: theme.fontWeight.medium,
-  },
-  progressSummary: { color: "#8ca3bc", fontSize: theme.fontSize.sm },
   emptyDetail: { gap: theme.spacing[2] },
   centeredState: {
     flex: 1,
