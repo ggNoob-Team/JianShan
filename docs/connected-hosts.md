@@ -44,6 +44,16 @@ opt-in. If local relay is disabled, enabling sharing first presents the same rel
 device pairing; only after confirmation does the client enable relay and grant the remote host
 access.
 
+Local sharing can be restricted to the same user. The switch defaults on for a remote host paired
+with a `clientName` (the `--name` value of `paseo daemon pair`). With the restriction on, the
+remote host records the `clientName` of the client that created the local-device registration and
+requires every routed caller to forward the same name; another name or an unnamed caller receives
+`permission_denied`. Turning the switch off removes that check while keeping the registration's
+existing source isolation. A remote host paired without `--name` has no identity to match, so the
+client keeps the switch off and the registration unrestricted. This is a routing policy on
+self-reported `clientName`, not credential binding; the pairing credential remains the
+authentication boundary.
+
 The remote host's **Settings → Devices** page lists the inbound registrations created by that
 switch. It filters for `metadata.autoRegistered = "local"` and reports the reverse link status, so
 an offline device remains visible after its daemon stops. **Online** means the reverse daemon link

@@ -9,6 +9,7 @@ import {
   resolveHostClientName,
   resolveHostRole,
   resolveLocalServerIdFromHosts,
+  resolveRemoteLocalHostOnlySameUser,
   upsertHostConnectionInProfiles,
   type HostConnection,
   type HostProfile,
@@ -102,6 +103,35 @@ describe("resolveLocalServerIdFromHosts", () => {
   });
 });
 
+describe("resolveRemoteLocalHostOnlySameUser", () => {
+  it("defaults on for a named remote host", () => {
+    expect(
+      resolveRemoteLocalHostOnlySameUser({
+        clientName: "Alice",
+        remoteLocalHost: { enabled: true, localServerId: "srv_local" },
+      }),
+    ).toBe(true);
+  });
+
+  it("preserves an explicit off setting", () => {
+    expect(
+      resolveRemoteLocalHostOnlySameUser({
+        clientName: "Alice",
+        remoteLocalHost: { enabled: true, localServerId: "srv_local", onlySameUser: false },
+      }),
+    ).toBe(false);
+  });
+
+  it("stays off when the remote pairing link has no clientName", () => {
+    expect(
+      resolveRemoteLocalHostOnlySameUser({
+        clientName: undefined,
+        remoteLocalHost: { enabled: true, localServerId: "srv_local" },
+      }),
+    ).toBe(false);
+  });
+});
+
 describe("normalizeStoredHostProfile", () => {
   it("normalizes the paired client name", () => {
     const profile = normalizeStoredHostProfile({
@@ -111,6 +141,21 @@ describe("normalizeStoredHostProfile", () => {
     });
 
     expect(profile?.clientName).toBe("Harmony Emulator");
+  });
+
+  it("preserves the same-user local-host setting", () => {
+    const profile = normalizeStoredHostProfile({
+      serverId: "srv_named",
+      clientName: "Alice",
+      remoteLocalHost: { enabled: true, localServerId: "srv_local", onlySameUser: false },
+      connections: [{ type: "directTcp", endpoint: "localhost:6767" }],
+    });
+
+    expect(profile?.remoteLocalHost).toEqual({
+      enabled: true,
+      localServerId: "srv_local",
+      onlySameUser: false,
+    });
   });
 
   it("preserves the paired admin role and treats legacy hosts as members", () => {

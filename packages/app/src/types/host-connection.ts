@@ -88,6 +88,8 @@ export interface HostProfile {
   remoteLocalHost?: {
     enabled: boolean;
     localServerId: string;
+    /** Only allow callers with the sharing client's clientName. Defaults to on. */
+    onlySameUser?: boolean;
   };
   connections: HostConnection[];
   preferredConnectionId: string | null;
@@ -103,6 +105,12 @@ export function resolveHostClientName(
 
 export function resolveHostRole(profile: Pick<HostProfile, "role">): PairingRole {
   return resolvePairingRole(profile.role);
+}
+
+export function resolveRemoteLocalHostOnlySameUser(
+  profile: Pick<HostProfile, "clientName" | "remoteLocalHost">,
+): boolean {
+  return Boolean(resolveHostClientName(profile)) && profile.remoteLocalHost?.onlySameUser !== false;
 }
 
 export function findCachedClientName(
@@ -551,6 +559,7 @@ const StoredHostProfileSchema = z.strictObject({
     .strictObject({
       enabled: z.boolean(),
       localServerId: z.string().trim().min(1),
+      onlySameUser: z.boolean().optional(),
     })
     .optional(),
   connections: z.array(StoredHostConnectionSchema).min(1),

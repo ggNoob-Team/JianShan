@@ -21,6 +21,7 @@ import {
   type HostAdd,
   type HostUpdate,
 } from "@getpaseo/protocol/hosts";
+import { normalizeClientName } from "@getpaseo/protocol/agent-actor";
 import type { DaemonPermission, WSHelloMessage } from "@getpaseo/protocol/messages";
 
 export class HostError extends Error {
@@ -32,11 +33,16 @@ export class HostError extends Error {
     super(message);
   }
 }
-const SavedSchema = HostSummarySchema.extend({ connection: z.string() });
+const SavedSchema = HostSummarySchema.extend({
+  connection: z.string(),
+  /** Remote clientName that created the local-sharing registration. */
+  sharedClientName: z.string().nullable().optional(),
+});
 type Saved = z.infer<typeof SavedSchema>;
 export interface HostActor {
   sourceId: string;
   manageSources: boolean;
+  clientName?: string;
   originServerId?: string | null;
 }
 interface Live {
@@ -86,7 +92,9 @@ export class ConnectedHosts {
     await this.ready;
     return {
       self: { ...this.self },
-      hosts: this.rows.map(({ connection: _secret, ...row }) => structuredClone(row)),
+      hosts: this.rows.map(({ connection: _secret, sharedClientName: _sharedClientName, ...row }) =>
+        structuredClone(row),
+      ),
     };
   }
   async listFor(actor: HostActor): Promise<HostDirectory> {
@@ -99,7 +107,10 @@ export class ConnectedHosts {
       : undefined;
     return {
       self: { ...this.self },
-      hosts: visibleRows.map(({ connection: _secret, ...row }) => structuredClone(row)),
+      hosts: visibleRows.map(
+        ({ connection: _secret, sharedClientName: _sharedClientName, ...row }) =>
+          structuredClone(row),
+      ),
       ...(actor.originServerId
         ? {
             current: {
@@ -203,7 +214,7 @@ export class ConnectedHosts {
     return result;
   }
   private summary(row: Saved): HostSummary {
-    const { connection: _secret, ...summary } = row;
+    const { connection: _secret, sharedClientName: _sharedClientName, ...summary } = row;
     return structuredClone(summary);
   }
   add(input: HostAdd, actor: HostActor): Promise<HostSummary> {
@@ -242,6 +253,10 @@ export class ConnectedHosts {
         lastOnlineAt: null,
         nextRetryAt: null,
         error: null,
+        sharedClientName:
+          input.metadata?.autoRegistered === "local" && input.metadata.onlySameUser === "true"
+            ? (normalizeClientName(actor.clientName) ?? null)
+            : null,
       };
       await this.persist([...this.rows, row]);
       this.rows.push(row);
@@ -274,6 +289,12 @@ export class ConnectedHosts {
         ...(patch.metadata !== undefined ? { metadata: patch.metadata } : {}),
         ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
       };
+      row.sharedClientName = nextSharedClientName({
+        metadata: row.metadata,
+        metadataChanged: patch.metadata !== undefined,
+        previous,
+        actor,
+      });
       if (patch.connection !== undefined) {
         row.connection = patch.connection;
         row.targetDescription = parseHostTarget(patch.connection).description;
@@ -451,6 +472,7 @@ export class ConnectedHosts {
     scopeId: string;
     sourceId: string;
     manageSources: boolean;
+    clientName?: string;
     originSessionId: string;
     permissions: readonly DaemonPermission[];
     signal: AbortSignal;
@@ -458,16 +480,25 @@ export class ConnectedHosts {
     ended(code: string, message: string): void;
   }): Promise<{ send(data: string | Uint8Array): void; close(): void }> {
     await this.ready;
-    const row = this.rows.find(
+    const candidates = this.rows.filter(
       (entry) =>
         entry.serverId === input.serverId &&
         (input.manageSources || entry.source.id === input.sourceId),
     );
-    if (!row) throw new HostError("host_unknown", `Unknown host ${input.serverId}`, input.serverId);
-    if (!row.enabled)
+    if (candidates.length === 0)
+      throw new HostError("host_unknown", `Unknown host ${input.serverId}`, input.serverId);
+    const enabledCandidates = candidates.filter((entry) => entry.enabled);
+    if (enabledCandidates.length === 0)
       throw new HostError(
         "host_disabled",
         `Enable host ${input.serverId} before using it`,
+        input.serverId,
+      );
+    const row = enabledCandidates.find((entry) => this.allowsSameUser(entry, input.clientName));
+    if (!row)
+      throw new HostError(
+        "permission_denied",
+        "Only the same user can control this local host",
         input.serverId,
       );
     if (row.status !== "online")
@@ -626,6 +657,30 @@ export class ConnectedHosts {
     for (const route of this.routes) route.close();
     this.listeners.clear();
   }
+  private allowsSameUser(row: Saved, clientName: string | undefined): boolean {
+    if (row.metadata.autoRegistered !== "local" || row.metadata.onlySameUser !== "true")
+      return true;
+    const expected = normalizeClientName(row.sharedClientName);
+    const actual = normalizeClientName(clientName);
+    return Boolean(expected && actual && expected === actual);
+  }
+}
+
+function nextSharedClientName(input: {
+  metadata: Saved["metadata"];
+  metadataChanged: boolean;
+  previous: Saved;
+  actor: HostActor;
+}): string | null {
+  if (!input.metadataChanged) return input.previous.sharedClientName ?? null;
+  const sameUserOnly =
+    input.metadata.autoRegistered === "local" && input.metadata.onlySameUser === "true";
+  if (!sameUserOnly) return null;
+  const callerName =
+    input.actor.sourceId === input.previous.source.id
+      ? normalizeClientName(input.actor.clientName)
+      : undefined;
+  return callerName ?? input.previous.sharedClientName ?? null;
 }
 
 function connectionFailure(error: unknown, authenticationFailed: boolean): HostSummary["error"] {

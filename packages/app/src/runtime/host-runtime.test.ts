@@ -1885,8 +1885,34 @@ describe("HostRuntimeStore", () => {
     const remoteClient = new FakeDaemonClient("srv_remote");
     localClient.setConnectionState({ status: "connected" });
     remoteClient.setConnectionState({ status: "connected" });
+    const storage = createMemoryHostRuntimeStorage({
+      "@paseo:daemon-registry": JSON.stringify([
+        makeHost({
+          serverId: "srv_local",
+          label: "MacBook",
+          connections: [
+            { id: "direct:localhost:6767", type: "directTcp", endpoint: "localhost:6767" },
+          ],
+          preferredConnectionId: "direct:localhost:6767",
+        }),
+        makeHost({
+          serverId: "srv_remote",
+          label: "Fujie",
+          clientName: "Alice",
+          connections: [
+            {
+              id: "direct:remote.example:6767",
+              type: "directTcp",
+              endpoint: "remote.example:6767",
+            },
+          ],
+          preferredConnectionId: "direct:remote.example:6767",
+        }),
+      ]),
+      "@paseo:e2e": "1",
+    });
     const store = new HostRuntimeStore({
-      storage: createMemoryHostRuntimeStorage(),
+      storage,
       deps: {
         createClient: ({ host }) =>
           (host.serverId === "srv_local" ? localClient : remoteClient) as unknown as DaemonClient,
@@ -1900,17 +1926,8 @@ describe("HostRuntimeStore", () => {
         getClientId: async () => "cid_auto_host",
       },
     });
+    await store.boot();
     try {
-      await store.upsertDirectConnection({
-        serverId: "srv_local",
-        endpoint: "localhost:6767",
-        label: "MacBook",
-      });
-      await store.upsertDirectConnection({
-        serverId: "srv_remote",
-        endpoint: "remote.example:6767",
-        label: "Fujie",
-      });
       await waitForHostOnline(store, "srv_local");
       await waitForHostOnline(store, "srv_remote");
 
@@ -1920,19 +1937,103 @@ describe("HostRuntimeStore", () => {
         {
           connection: "https://app.example/#offer=auto",
           label: "MacBook",
-          metadata: { autoRegistered: "local" },
+          metadata: { autoRegistered: "local", onlySameUser: "true" },
           sourceKey: "srv_local",
         },
       ]);
       expect(
         store.getHosts().find((host) => host.serverId === "srv_remote")?.remoteLocalHost,
-      ).toEqual({ enabled: true, localServerId: "srv_local" });
+      ).toEqual({ enabled: true, localServerId: "srv_local", onlySameUser: true });
 
       await store.setRemoteLocalHostAccess("srv_remote", false);
       expect(remoteClient.removedHosts).toEqual(["hst_auto"]);
       expect(
         store.getHosts().find((host) => host.serverId === "srv_remote")?.remoteLocalHost,
-      ).toEqual({ enabled: false, localServerId: "srv_local" });
+      ).toEqual({ enabled: false, localServerId: "srv_local", onlySameUser: true });
+    } finally {
+      store.syncHosts([]);
+    }
+  });
+
+  it("syncs local-host same-user control changes with the remote registration", async () => {
+    const localClient = new FakeDaemonClient("srv_local");
+    const remoteClient = new FakeDaemonClient("srv_remote");
+    localClient.setConnectionState({ status: "connected" });
+    remoteClient.setConnectionState({ status: "connected" });
+    const storage = createMemoryHostRuntimeStorage({
+      "@paseo:daemon-registry": JSON.stringify([
+        makeHost({
+          serverId: "srv_local",
+          label: "MacBook",
+          connections: [
+            { id: "direct:localhost:6767", type: "directTcp", endpoint: "localhost:6767" },
+          ],
+          preferredConnectionId: "direct:localhost:6767",
+        }),
+        makeHost({
+          serverId: "srv_remote",
+          label: "Fujie",
+          clientName: "Alice",
+          connections: [
+            {
+              id: "direct:remote.example:6767",
+              type: "directTcp",
+              endpoint: "remote.example:6767",
+            },
+          ],
+          preferredConnectionId: "direct:remote.example:6767",
+        }),
+      ]),
+      "@paseo:e2e": "1",
+    });
+    const store = new HostRuntimeStore({
+      storage,
+      deps: {
+        createClient: ({ host }) =>
+          (host.serverId === "srv_local" ? localClient : remoteClient) as unknown as DaemonClient,
+        connectToDaemon: async ({ host }) => ({
+          client: (host.serverId === "srv_local"
+            ? localClient
+            : remoteClient) as unknown as DaemonClient,
+          serverId: host.serverId,
+          hostname: host.label,
+        }),
+        getClientId: async () => "cid_same_user_host",
+      },
+    });
+    await store.boot();
+    try {
+      await waitForHostOnline(store, "srv_local");
+      await waitForHostOnline(store, "srv_remote");
+
+      await store.setRemoteLocalHostSameUserOnly("srv_remote", false);
+      expect(remoteClient.addedHosts).toEqual([]);
+      expect(
+        store.getHosts().find((host) => host.serverId === "srv_remote")?.remoteLocalHost,
+      ).toEqual({ enabled: false, localServerId: "srv_local", onlySameUser: false });
+
+      await store.setRemoteLocalHostAccess("srv_remote", true);
+      expect(remoteClient.addedHosts).toEqual([
+        {
+          connection: "https://app.example/#offer=auto",
+          label: "MacBook",
+          metadata: { autoRegistered: "local", onlySameUser: "false" },
+          sourceKey: "srv_local",
+        },
+      ]);
+
+      await store.setRemoteLocalHostSameUserOnly("srv_remote", true);
+      expect(remoteClient.updatedHosts).toEqual([
+        {
+          registrationId: "hst_auto",
+          patch: {
+            metadata: { autoRegistered: "local", onlySameUser: "true" },
+          },
+        },
+      ]);
+      expect(
+        store.getHosts().find((host) => host.serverId === "srv_remote")?.remoteLocalHost,
+      ).toEqual({ enabled: true, localServerId: "srv_local", onlySameUser: true });
     } finally {
       store.syncHosts([]);
     }

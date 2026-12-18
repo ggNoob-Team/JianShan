@@ -47,14 +47,26 @@ export interface HostOperations {
 }
 export interface ToolHosts {
   directory(): Promise<HostDirectory>;
-  use<T>(serverId: string, action: (client: DaemonClient) => Promise<T>): Promise<T>;
+  use<T>(
+    serverId: string,
+    action: (client: DaemonClient) => Promise<T>,
+    clientName?: string,
+  ): Promise<T>;
+}
+
+export function withHostClientName(hosts: ToolHosts, clientName: string | undefined): ToolHosts {
+  if (!clientName) return hosts;
+  return {
+    ...hosts,
+    use: (serverId, action) => hosts.use(serverId, action, clientName),
+  };
 }
 
 /** Daemon MCP has the daemon's authority, bounded by the destination's admission of its link. */
 export function createToolHosts(hosts: ConnectedHosts): ToolHosts {
   return {
     directory: () => hosts.listAll(),
-    async use(serverId, action) {
+    async use(serverId, action, clientName) {
       const lifetime = new AbortController();
       const transportFactory: DaemonTransportFactory = () => {
         const opens = new Set<() => void>();
@@ -69,6 +81,7 @@ export function createToolHosts(hosts: ConnectedHosts): ToolHosts {
             scopeId: randomUUID(),
             sourceId: "mcp",
             manageSources: true,
+            clientName,
             originSessionId: "mcp",
             permissions: OWNER_PERMISSIONS,
             signal: lifetime.signal,

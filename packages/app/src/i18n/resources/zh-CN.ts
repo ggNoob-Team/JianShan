@@ -3094,6 +3094,13 @@ export const zhCN: TranslationResources = {
         offline: "此远程 Host 和本地 daemon 都需要在线才能修改。",
         accessibilityLabel: "允许此远程 Host 使用这台设备",
         failed: "无法更新本机 Host 共享",
+        sameUserOnly: {
+          toggle: "只允许同用户控制",
+          hint: "开启后，只有 clientName 与打开共享的用户相同的客户端才能控制这台设备。clientName 由生成配对链接时的 --name 指定。",
+          accessibilityLabel: "只允许同用户控制",
+          nameRequired:
+            "此远程 Host 的配对链接未指定名称。请使用 paseo daemon pair --name 重新配对后再启用此限制。",
+        },
         relayPrompt: {
           title: "启用中继",
           description: "需要先在这台设备上启用中继，远程 Host 才能使用它。中继流量采用端到端加密。",

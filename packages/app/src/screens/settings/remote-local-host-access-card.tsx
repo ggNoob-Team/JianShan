@@ -14,10 +14,81 @@ import {
   useHostRuntimeIsConnected,
 } from "@/runtime/host-runtime";
 import { settingsStyles } from "@/styles/settings";
-import type { HostProfile } from "@/types/host-connection";
+import {
+  resolveHostClientName,
+  resolveRemoteLocalHostOnlySameUser,
+  type HostProfile,
+} from "@/types/host-connection";
 
 const RELAY_DOCS_URL = "https://paseo.sh/docs/security";
 const RELAY_PROMPT_SNAP_POINTS = ["72%", "92%"];
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+function resolveAccessSwitchDisabled(input: {
+  isSaving: boolean;
+  isEnablingRelay: boolean;
+  isRelayPromptOpen: boolean;
+  isConfigLoading: boolean;
+  offline: boolean;
+}): boolean {
+  return (
+    input.isSaving ||
+    input.isEnablingRelay ||
+    input.isRelayPromptOpen ||
+    input.isConfigLoading ||
+    input.offline
+  );
+}
+
+function resolveSameUserSwitchDisabled(input: {
+  isSaving: boolean;
+  isEnablingRelay: boolean;
+  isRelayPromptOpen: boolean;
+  hasRemoteClientName: boolean;
+  enabled: boolean;
+  offline: boolean;
+}): boolean {
+  return (
+    input.isSaving ||
+    input.isEnablingRelay ||
+    input.isRelayPromptOpen ||
+    !input.hasRemoteClientName ||
+    (input.enabled && input.offline)
+  );
+}
+
+function RemoteLocalHostSameUserRow(input: {
+  value: boolean;
+  hasRemoteClientName: boolean;
+  disabled: boolean;
+  onValueChange: (next: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
+      <View style={settingsStyles.rowContent}>
+        <Text style={settingsStyles.rowTitle}>
+          {t("settings.host.remoteLocalHost.sameUserOnly.toggle")}
+        </Text>
+        <Text style={settingsStyles.rowHint}>
+          {input.hasRemoteClientName
+            ? t("settings.host.remoteLocalHost.sameUserOnly.hint")
+            : t("settings.host.remoteLocalHost.sameUserOnly.nameRequired")}
+        </Text>
+      </View>
+      <Switch
+        value={input.value}
+        disabled={input.disabled}
+        onValueChange={input.onValueChange}
+        accessibilityLabel={t("settings.host.remoteLocalHost.sameUserOnly.accessibilityLabel")}
+        testID="host-page-remote-local-host-same-user-switch"
+      />
+    </View>
+  );
+}
 
 export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
   const { t } = useTranslation();
@@ -26,7 +97,7 @@ export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
   const remoteConnected = useHostRuntimeIsConnected(host.serverId);
   const localConnected = useHostRuntimeIsConnected(localServerId ?? "");
   const { config, isLoading: isConfigLoading, patchConfig } = useDaemonConfig(localServerId);
-  const { setRemoteLocalHostAccess } = useHostMutations();
+  const { setRemoteLocalHostAccess, setRemoteLocalHostSameUserOnly } = useHostMutations();
   const [isSaving, setIsSaving] = useState(false);
   const [isEnablingRelay, setIsEnablingRelay] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,24 +106,44 @@ export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
   const canConfigureRelay = localClient?.getLastServerInfoMessage()?.features?.relayConfig === true;
   const enabled =
     host.remoteLocalHost?.enabled === true && host.remoteLocalHost.localServerId === localServerId;
+  const hasRemoteClientName = resolveHostClientName(host) !== undefined;
+  const onlySameUser = resolveRemoteLocalHostOnlySameUser(host);
+  const offline = !remoteConnected || !localConnected;
+  const accessDisabled = resolveAccessSwitchDisabled({
+    isSaving,
+    isEnablingRelay,
+    isRelayPromptOpen,
+    isConfigLoading,
+    offline,
+  });
+  const sameUserDisabled = resolveSameUserSwitchDisabled({
+    isSaving,
+    isEnablingRelay,
+    isRelayPromptOpen,
+    hasRemoteClientName,
+    enabled,
+    offline,
+  });
   const relayPromptHeader = useMemo<SheetHeader>(
     () => ({ title: t("settings.host.remoteLocalHost.relayPrompt.title") }),
     [t],
   );
 
+  const save = useCallback(async (mutation: () => Promise<void>) => {
+    setIsSaving(true);
+    setError(null);
+    try {
+      await mutation();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setIsSaving(false);
+    }
+  }, []);
+
   const updateAccess = useCallback(
-    async (next: boolean) => {
-      setIsSaving(true);
-      setError(null);
-      try {
-        await setRemoteLocalHostAccess(host.serverId, next);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setIsSaving(false);
-      }
-    },
-    [host.serverId, setRemoteLocalHostAccess],
+    (next: boolean) => save(() => setRemoteLocalHostAccess(host.serverId, next)),
+    [host.serverId, save, setRemoteLocalHostAccess],
   );
 
   const handleValueChange = useCallback(
@@ -65,6 +156,13 @@ export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
       setIsRelayPromptOpen(true);
     },
     [config?.relay?.enabled, updateAccess],
+  );
+
+  const handleSameUserOnlyChange = useCallback(
+    (next: boolean) => {
+      void save(() => setRemoteLocalHostSameUserOnly(host.serverId, next));
+    },
+    [host.serverId, save, setRemoteLocalHostSameUserOnly],
   );
 
   const closeRelayPrompt = useCallback(() => {
@@ -84,7 +182,7 @@ export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
         return undefined;
       })
       .catch((cause) => {
-        setRelayError(cause instanceof Error ? cause.message : String(cause));
+        setRelayError(errorMessage(cause));
       })
       .finally(() => setIsEnablingRelay(false));
   }, [host.serverId, patchConfig, setRemoteLocalHostAccess, t]);
@@ -101,7 +199,7 @@ export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
                 {t("settings.host.remoteLocalHost.toggle")}
               </Text>
               <Text style={settingsStyles.rowHint}>{t("settings.host.remoteLocalHost.hint")}</Text>
-              {!remoteConnected || !localConnected ? (
+              {offline ? (
                 <Text style={settingsStyles.rowHint}>
                   {t("settings.host.remoteLocalHost.offline")}
                 </Text>
@@ -109,21 +207,20 @@ export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
             </View>
             <Switch
               value={enabled}
-              disabled={
-                isSaving ||
-                isEnablingRelay ||
-                isRelayPromptOpen ||
-                isConfigLoading ||
-                !remoteConnected ||
-                !localConnected
-              }
+              disabled={accessDisabled}
               onValueChange={handleValueChange}
               accessibilityLabel={t("settings.host.remoteLocalHost.accessibilityLabel")}
               testID="host-page-remote-local-host-switch"
             />
           </View>
+          <RemoteLocalHostSameUserRow
+            value={onlySameUser}
+            hasRemoteClientName={hasRemoteClientName}
+            disabled={sameUserDisabled}
+            onValueChange={handleSameUserOnlyChange}
+          />
           {error ? (
-            <View style={settingsStyles.row}>
+            <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
               <InlineAlert
                 size="sm"
                 variant="error"

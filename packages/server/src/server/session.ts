@@ -1357,6 +1357,10 @@ export class Session {
     this.clientName = clientName ?? null;
   }
 
+  getClientName(): string | null {
+    return this.clientName;
+  }
+
   updateClientType(clientType: WSHelloMessage["clientType"]): void {
     this.clientType = clientType;
   }
@@ -9806,6 +9810,7 @@ function createHostSession(options: SessionOptions, session: Session): Connected
     session.getSessionId(),
     () => options.getConnectedHostBufferedAmount?.() ?? 0,
     () => options.getActiveControlSessionCountsByOrigin?.() ?? new Map(),
+    () => session.getClientName(),
   );
 }
 

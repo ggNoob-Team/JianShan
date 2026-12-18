@@ -4,6 +4,7 @@ import type {
   SessionOutboundMessage,
   DaemonPermission,
 } from "@getpaseo/protocol/messages";
+import { normalizeClientName } from "@getpaseo/protocol/agent-actor";
 import { ConnectedHosts, HostError, type HostActor } from "./index.js";
 import type { SessionDelivery } from "../session/owned-subscriptions/index.js";
 
@@ -32,6 +33,7 @@ export class ConnectedHostSession {
     private readonly originSessionId: string,
     private readonly bufferedAmount: (source: object) => number | null,
     private readonly getActiveControlSessionCountsByOrigin: () => ReadonlyMap<string, number>,
+    private readonly getClientName: () => string | null | undefined = () => null,
   ) {}
   binary(frame: HostRouteFrame, source: object): void {
     const route = this.routes.get(frame.routeId);
@@ -97,6 +99,7 @@ export class ConnectedHostSession {
   private async execute(message: SessionInboundMessage): Promise<void> {
     const actor = {
       ...this.actor,
+      clientName: normalizeClientName(this.getClientName()) ?? this.actor.clientName,
       // Ordinary clients own only the registrations created by their stable client source.
       // Trusted server plugins retain daemon-wide authority for internal administration.
       manageSources:
@@ -223,6 +226,7 @@ export class ConnectedHostSession {
         scopeId: message.scopeId,
         sourceId: actor.sourceId,
         manageSources: actor.manageSources,
+        clientName: actor.clientName,
         originSessionId: this.originSessionId,
         permissions: this.permissions(),
         signal: owner.signal,

@@ -2,6 +2,7 @@ import type { AgentMessageDelivery } from "../agent-messages/index.js";
 import {
   createHostResolver,
   waitForPermissionChange,
+  withHostClientName,
   type HostOperation,
   type HostOperations,
   type ToolHosts,
@@ -743,7 +744,10 @@ function createToolCatalog(
     lockedCwd: callerContext?.lockedCwd,
     hosts: () => {
       if (!options.hosts) throw new Error("Connected hosts are not configured");
-      return options.hosts();
+      return withHostClientName(
+        options.hosts(),
+        callerAgentId ? agentManager.getLatestActor(callerAgentId)?.clientName : undefined,
+      );
     },
     local: {
       createAgent: (args, context) => localHostOperations.get("create_agent")!(args, context),

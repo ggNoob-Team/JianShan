@@ -24,6 +24,7 @@ import {
   normalizeStoredHostProfile,
   resolveHostClientName,
   resolveLocalServerIdFromHosts,
+  resolveRemoteLocalHostOnlySameUser,
   upsertHostConnectionInProfiles,
   registryHasConnection,
   relayConnectionFromOffer,
@@ -2429,22 +2430,63 @@ export class HostRuntimeStore {
     if (localServerId === remoteServerId) {
       throw new Error("Choose a remote host before sharing the local daemon.");
     }
+    const onlySameUser = resolveRemoteLocalHostOnlySameUser(host);
 
     if (enabled) {
-      await this.syncRemoteLocalHostRegistration(remoteServerId, localServerId);
+      await this.syncRemoteLocalHostRegistration(remoteServerId, localServerId, onlySameUser);
     } else {
       await this.removeRemoteLocalHostRegistration(remoteServerId, localServerId);
     }
 
     await this.updateHost(remoteServerId, (current) => ({
       ...current,
-      remoteLocalHost: { enabled, localServerId },
+      remoteLocalHost: { enabled, localServerId, onlySameUser },
+    }));
+  }
+
+  async setRemoteLocalHostSameUserOnly(
+    remoteServerId: string,
+    onlySameUser: boolean,
+  ): Promise<void> {
+    const host = this.hosts.find((candidate) => candidate.serverId === remoteServerId);
+    if (!host) throw new Error(`Host ${remoteServerId} was not found`);
+    const localServerId = this.resolveLocalServerId();
+    if (!localServerId) {
+      throw new Error("The local daemon is not available.");
+    }
+    if (localServerId === remoteServerId) {
+      throw new Error("Choose a remote host before sharing the local daemon.");
+    }
+    if (onlySameUser && !resolveHostClientName(host)) {
+      throw new Error(
+        "Pair this remote host with --name before enabling same-user local execution.",
+      );
+    }
+    const enabled =
+      host.remoteLocalHost?.enabled === true &&
+      host.remoteLocalHost.localServerId === localServerId;
+    if (enabled) {
+      await this.syncRemoteLocalHostRegistration(remoteServerId, localServerId, onlySameUser, {
+        refreshConnection: false,
+      });
+    }
+    await this.updateHost(remoteServerId, (current) => ({
+      ...current,
+      remoteLocalHost: {
+        enabled:
+          current.remoteLocalHost?.enabled === true &&
+          current.remoteLocalHost.localServerId === localServerId,
+        localServerId,
+        onlySameUser,
+      },
     }));
   }
 
   private async syncRemoteLocalHostRegistration(
     remoteServerId: string,
     localServerId: string,
+    onlySameUser: boolean,
+    options?: { refreshConnection?: boolean },
   ): Promise<void> {
     const remoteClient = this.getClient(remoteServerId);
     const localClient = this.getClient(localServerId);
@@ -2455,15 +2497,25 @@ export class HostRuntimeStore {
       throw new Error("The local daemon is offline.");
     }
 
-    const offer = await localClient.getDaemonPairingOffer();
-    if (!offer.relayEnabled || !offer.url) {
-      throw new Error("Enable Relay on the local daemon before sharing it with a remote host.");
-    }
-
     const directory = await remoteClient.listHosts();
     const existing = directory.hosts.find((candidate) => candidate.source.key === localServerId);
     const localHost = this.hosts.find((candidate) => candidate.serverId === localServerId);
     const label = localHost?.label ?? localServerId;
+    const metadata = { autoRegistered: "local", onlySameUser: onlySameUser ? "true" : "false" };
+    if (existing && options?.refreshConnection === false) {
+      if (!existing.enabled) {
+        throw new Error("The remote host has disabled this local host registration.");
+      }
+      await remoteClient.updateHost(existing.registrationId, {
+        metadata: { ...existing.metadata, ...metadata },
+      });
+      return;
+    }
+
+    const offer = await localClient.getDaemonPairingOffer();
+    if (!offer.relayEnabled || !offer.url) {
+      throw new Error("Enable Relay on the local daemon before sharing it with a remote host.");
+    }
     if (existing) {
       if (!existing.enabled) {
         throw new Error("The remote host has disabled this local host registration.");
@@ -2471,7 +2523,7 @@ export class HostRuntimeStore {
       await remoteClient.updateHost(existing.registrationId, {
         connection: offer.url,
         label,
-        metadata: { ...existing.metadata, autoRegistered: "local" },
+        metadata: { ...existing.metadata, ...metadata },
         ...(existing.serverId && existing.serverId !== localServerId
           ? { replaceIdentity: true }
           : {}),
@@ -2482,7 +2534,7 @@ export class HostRuntimeStore {
     await remoteClient.addHost({
       connection: offer.url,
       label,
-      metadata: { autoRegistered: "local" },
+      metadata,
       sourceKey: localServerId,
     });
   }
@@ -2515,7 +2567,11 @@ export class HostRuntimeStore {
       if (host.serverId !== triggerServerId && triggerServerId !== localServerId) continue;
       if (this.remoteLocalHostSyncInFlight.has(host.serverId)) continue;
       this.remoteLocalHostSyncInFlight.add(host.serverId);
-      void this.syncRemoteLocalHostRegistration(host.serverId, localServerId)
+      void this.syncRemoteLocalHostRegistration(
+        host.serverId,
+        localServerId,
+        resolveRemoteLocalHostOnlySameUser(host),
+      )
         .catch((error) => {
           console.warn("[HostRuntime] Failed to sync local host registration", {
             remoteServerId: host.serverId,
@@ -3400,6 +3456,7 @@ export interface HostMutations {
   setHostColor: (serverId: string, color: HostColor) => Promise<void>;
   setHostBadgeDisplay: (serverId: string, badgeDisplay: HostBadgeDisplay) => Promise<void>;
   setRemoteLocalHostAccess: (serverId: string, enabled: boolean) => Promise<void>;
+  setRemoteLocalHostSameUserOnly: (serverId: string, onlySameUser: boolean) => Promise<void>;
   removeHost: (serverId: string) => Promise<void>;
   removeConnection: (serverId: string, connectionId: string) => Promise<void>;
 }
@@ -3420,6 +3477,8 @@ export function useHostMutations(): HostMutations {
         store.setHostBadgeDisplay(serverId, badgeDisplay),
       setRemoteLocalHostAccess: (serverId, enabled) =>
         store.setRemoteLocalHostAccess(serverId, enabled),
+      setRemoteLocalHostSameUserOnly: (serverId, onlySameUser) =>
+        store.setRemoteLocalHostSameUserOnly(serverId, onlySameUser),
       removeHost: (serverId) => store.removeHost(serverId),
       removeConnection: (serverId, connectionId) => store.removeConnection(serverId, connectionId),
     }),

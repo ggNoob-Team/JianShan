@@ -19,9 +19,14 @@ async function daemon(
   cleanup.push(() => instance.close());
   return instance;
 }
-async function connectApi(instance: TestPaseoDaemon, clientId = crypto.randomUUID()) {
+async function connectApi(
+  instance: TestPaseoDaemon,
+  clientId = crypto.randomUUID(),
+  clientName?: string,
+) {
   const client = createHostClient(`127.0.0.1:${instance.port}`, {
     clientId,
+    ...(clientName ? { clientName } : {}),
     reconnect: { enabled: false },
   });
   await client.connect();
@@ -396,6 +401,75 @@ test("the host owner can list controllable devices and their background activity
       activityKnown: false,
     }),
   ]);
+});
+
+test("local host sharing admits only the same remote clientName when enabled", async () => {
+  const local = await daemon();
+  const remote = await daemon();
+  const clientId = crypto.randomUUID();
+  const localServerId = local.daemon.getServerId();
+
+  const alice = await connectApi(remote, clientId, "Alice");
+  cleanup.push(alice.close);
+  const saved = await alice.paseo.hosts.add({
+    connection: `127.0.0.1:${local.port}`,
+    label: "Alice Mac",
+    metadata: { autoRegistered: "local", onlySameUser: "true" },
+    sourceKey: localServerId,
+  });
+  await online(alice.paseo);
+  const allowed = await alice.paseo.hosts.client(localServerId);
+  await allowed.dispose();
+  await alice.close();
+
+  const bob = await connectApi(remote, clientId, "Bob");
+  cleanup.push(bob.close);
+  await expect(bob.paseo.hosts.client(localServerId)).rejects.toMatchObject({
+    code: "permission_denied",
+  });
+  await bob.close();
+
+  const unnamed = await connectApi(remote, clientId);
+  cleanup.push(unnamed.close);
+  await expect(unnamed.paseo.hosts.client(localServerId)).rejects.toMatchObject({
+    code: "permission_denied",
+  });
+  await unnamed.close();
+
+  const aliceAgain = await connectApi(remote, clientId, "Alice");
+  cleanup.push(aliceAgain.close);
+  await aliceAgain.paseo.hosts.update(saved.registrationId, {
+    metadata: { autoRegistered: "local", onlySameUser: "false" },
+  });
+  await aliceAgain.close();
+
+  const bobAgain = await connectApi(remote, clientId, "Bob");
+  cleanup.push(bobAgain.close);
+  const allowedBob = await bobAgain.paseo.hosts.client(localServerId);
+  await allowedBob.dispose();
+});
+
+test("legacy local host sharing without same-user metadata stays unrestricted", async () => {
+  const local = await daemon();
+  const remote = await daemon();
+  const clientId = crypto.randomUUID();
+  const localServerId = local.daemon.getServerId();
+
+  const owner = await connectApi(remote, clientId, "Alice");
+  cleanup.push(owner.close);
+  await owner.paseo.hosts.add({
+    connection: `127.0.0.1:${local.port}`,
+    label: "Legacy Mac",
+    metadata: { autoRegistered: "local" },
+    sourceKey: localServerId,
+  });
+  await online(owner.paseo);
+  await owner.close();
+
+  const other = await connectApi(remote, clientId, "Bob");
+  cleanup.push(other.close);
+  const route = await other.paseo.hosts.client(localServerId);
+  await route.dispose();
 });
 
 test("clients sharing a daemon cannot route another client's host", async () => {

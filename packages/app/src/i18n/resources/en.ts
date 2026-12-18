@@ -3260,6 +3260,13 @@ export const en = {
         offline: "Both this host and the local daemon must be online to change this setting.",
         accessibilityLabel: "Allow this remote host to use this device",
         failed: "Unable to update local host sharing",
+        sameUserOnly: {
+          toggle: "Only allow the same user to control",
+          hint: "Only clients with the same clientName as the user who enabled sharing can control this device. Set clientName with --name when generating the pairing link.",
+          accessibilityLabel: "Only allow the same user to control",
+          nameRequired:
+            "This remote host's pairing link has no name. Pair it again with paseo daemon pair --name to enable this restriction.",
+        },
         relayPrompt: {
           title: "Enable relay",
           description:

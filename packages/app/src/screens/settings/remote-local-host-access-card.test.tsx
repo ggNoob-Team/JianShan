@@ -12,6 +12,7 @@ import type { HostProfile } from "@/types/host-connection";
 
 const mocks = vi.hoisted(() => ({
   setRemoteLocalHostAccess: vi.fn(async () => undefined),
+  setRemoteLocalHostSameUserOnly: vi.fn(async () => undefined),
   patchConfig: vi.fn(async () => ({ relay: { enabled: true } })),
   relayEnabled: false,
   configLoading: false,
@@ -23,7 +24,10 @@ vi.mock("@/runtime/host-runtime", () => ({
   useHostRuntimeClient: () => ({
     getLastServerInfoMessage: () => ({ features: { relayConfig: true } }),
   }),
-  useHostMutations: () => ({ setRemoteLocalHostAccess: mocks.setRemoteLocalHostAccess }),
+  useHostMutations: () => ({
+    setRemoteLocalHostAccess: mocks.setRemoteLocalHostAccess,
+    setRemoteLocalHostSameUserOnly: mocks.setRemoteLocalHostSameUserOnly,
+  }),
 }));
 
 vi.mock("@/hooks/use-is-local-daemon", () => ({
@@ -118,6 +122,7 @@ import { RemoteLocalHostAccessCard } from "./remote-local-host-access-card";
 
 const HOST: HostProfile = {
   serverId: "srv_remote",
+  clientName: "Alice",
   label: "Remote",
   appearance: defaultHostAppearance(),
   lifecycle: {},
@@ -204,5 +209,64 @@ describe("RemoteLocalHostAccessCard", () => {
       expect(mocks.setRemoteLocalHostAccess).toHaveBeenCalledWith("srv_remote", false),
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows same-user control on by default and lets the user turn it off", async () => {
+    render(
+      <RemoteLocalHostAccessCard
+        host={{
+          ...HOST,
+          remoteLocalHost: { enabled: true, localServerId: "srv_local" },
+        }}
+      />,
+    );
+
+    const sameUserSwitch = screen.getByTestId("host-page-remote-local-host-same-user-switch");
+    expect(sameUserSwitch.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(sameUserSwitch);
+
+    await waitFor(() =>
+      expect(mocks.setRemoteLocalHostSameUserOnly).toHaveBeenCalledWith("srv_remote", false),
+    );
+  });
+
+  it("disables same-user control when the remote pairing link has no clientName", () => {
+    render(
+      <RemoteLocalHostAccessCard
+        host={{
+          ...HOST,
+          clientName: undefined,
+          remoteLocalHost: { enabled: false, localServerId: "srv_local" },
+        }}
+      />,
+    );
+
+    const sameUserSwitch = screen.getByTestId("host-page-remote-local-host-same-user-switch");
+    expect(sameUserSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(sameUserSwitch.hasAttribute("disabled")).toBe(true);
+    expect(
+      screen.getByText("settings.host.remoteLocalHost.sameUserOnly.nameRequired"),
+    ).toBeDefined();
+  });
+
+  it("shows an error and keeps same-user control on when the update fails", async () => {
+    mocks.setRemoteLocalHostSameUserOnly.mockRejectedValueOnce(new Error("remote host rejected"));
+    render(
+      <RemoteLocalHostAccessCard
+        host={{
+          ...HOST,
+          remoteLocalHost: { enabled: true, localServerId: "srv_local" },
+        }}
+      />,
+    );
+
+    const sameUserSwitch = screen.getByTestId("host-page-remote-local-host-same-user-switch");
+    fireEvent.click(sameUserSwitch);
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("remote host rejected"),
+    );
+    expect(sameUserSwitch.getAttribute("aria-checked")).toBe("true");
   });
 });
