@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const MAX_HOST_DEVICE_REMARK_LENGTH = 256;
+
 export const HostMetadataSchema = z.record(z.string().max(256), z.string().max(4096));
 export const HostAddSchema = z.object({
   connection: z.string().min(1).max(16384),
@@ -26,6 +28,7 @@ export const HostSummarySchema = z.object({
   lastOnlineAt: z.string().nullable(),
   nextRetryAt: z.string().nullable(),
   error: z.object({ code: z.string(), message: z.string() }).nullable(),
+  remark: z.string().max(MAX_HOST_DEVICE_REMARK_LENGTH).nullable().optional(),
 });
 export const HostDirectorySchema = z.object({
   self: z.object({ serverId: z.string(), label: z.string() }),
@@ -54,6 +57,7 @@ export const HostDeviceSummarySchema = z.object({
   activeControlSessionCount: z.number().int().nonnegative(),
   lastOnlineAt: z.string().nullable(),
   error: HostSummarySchema.shape.error,
+  remark: z.string().max(MAX_HOST_DEVICE_REMARK_LENGTH).nullable().optional(),
 });
 export type HostDeviceSummary = z.infer<typeof HostDeviceSummarySchema>;
 
@@ -112,6 +116,20 @@ export const HostsDevicesListResponseSchema = z.object({
   payload: z.object({
     requestId: z.string(),
     devices: z.array(HostDeviceSummarySchema),
+  }),
+});
+export const HostsDeviceRemarkSetRequestSchema = z.object({
+  type: z.literal("hosts.devices.remark.set.request"),
+  requestId: z.string(),
+  registrationId: z.string().min(1),
+  remark: z.string().max(MAX_HOST_DEVICE_REMARK_LENGTH).nullable(),
+});
+export const HostsDeviceRemarkSetResponseSchema = z.object({
+  type: z.literal("hosts.devices.remark.set.response"),
+  payload: z.object({
+    requestId: z.string(),
+    registrationId: z.string(),
+    remark: z.string().max(MAX_HOST_DEVICE_REMARK_LENGTH).nullable(),
   }),
 });
 export const HostsChangedSchema = z.object({

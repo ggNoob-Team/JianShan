@@ -19,7 +19,11 @@ import { resolveRequiredProviderModel } from "../mcp-shared.js";
 import { selectAgentListItems } from "../agent-projections.js";
 import { summarizeAgentActivity } from "../activity-curator.js";
 import { expandUserPath } from "../../path-utils.js";
-import type { PaseoToolExecutionContext, PaseoToolResult } from "../tools/types.js";
+import {
+  PaseoToolInputError,
+  type PaseoToolExecutionContext,
+  type PaseoToolResult,
+} from "../tools/types.js";
 
 export type HostOperation = (
   input: Record<string, unknown>,
@@ -60,6 +64,89 @@ export function withHostClientName(hosts: ToolHosts, clientName: string | undefi
     ...hosts,
     use: (serverId, action) => hosts.use(serverId, action, clientName),
   };
+}
+
+export function resolveHostDestination(input: {
+  directory: HostDirectory;
+  requested?: string;
+  localServerId?: string;
+}): string | undefined {
+  const requested = input.requested?.trim();
+  if (!requested) return input.localServerId;
+  const normalized = normalizeHostReference(requested);
+  const localServerId = input.localServerId?.trim();
+  if (localServerId && normalizeHostReference(localServerId) === normalized) {
+    return localServerId;
+  }
+  if (
+    normalizeHostReference(input.directory.self.serverId) === normalized ||
+    normalizeHostReference(input.directory.self.label) === normalized
+  ) {
+    return localServerId;
+  }
+
+  const exact = input.directory.hosts.find(
+    (host) => host.serverId && normalizeHostReference(host.serverId) === normalized,
+  );
+  if (exact?.serverId) return exact.serverId;
+
+  const matched = input.directory.hosts.filter((host) =>
+    [hostDisplayName(host), host.remark, host.serverId].some(
+      (value) => value && normalizeHostReference(value) === normalized,
+    ),
+  );
+  if (matched.length === 0) return requested;
+
+  return resolveMatchedHostDestination({ directory: input.directory, matched, requested });
+}
+
+function resolveMatchedHostDestination(input: {
+  directory: HostDirectory;
+  matched: HostDirectory["hosts"];
+  requested: string;
+}): string {
+  const knownServerIds = new Set(
+    input.directory.hosts
+      .map((host) => host.serverId)
+      .filter((serverId): serverId is string => Boolean(serverId)),
+  );
+  const routable = new Map<string, HostDirectory["hosts"][number]>();
+  const unroutable = new Map<string, HostDirectory["hosts"][number]>();
+  for (const host of input.matched) {
+    if (host.serverId) {
+      if (!routable.has(host.serverId)) routable.set(host.serverId, host);
+    } else if (!knownServerIds.has(host.source.key)) {
+      if (!unroutable.has(host.source.key)) unroutable.set(host.source.key, host);
+    }
+  }
+  if (routable.size === 0 && unroutable.size === 1) {
+    const host = [...unroutable.values()][0]!;
+    throw new PaseoToolInputError(
+      `Device "${hostDisplayName(host)}" matches "${input.requested}" but is offline or has not finished connecting; no serverId is available. Use list_hosts to check its status.`,
+    );
+  }
+  if (routable.size + unroutable.size > 1) {
+    const matches = [...routable.values(), ...unroutable.values()].map(describeHostMatch);
+    throw new PaseoToolInputError(
+      `Multiple devices match "${input.requested}": ${matches.join(", ")}. Pass one of their serverIds.`,
+    );
+  }
+  return [...routable.values()][0]?.serverId ?? input.requested;
+}
+
+function normalizeHostReference(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function hostDisplayName(host: HostDirectory["hosts"][number]): string {
+  return host.label?.trim() || host.serverId || host.targetDescription;
+}
+
+function describeHostMatch(host: HostDirectory["hosts"][number]): string {
+  const remark = host.remark?.trim();
+  return `${hostDisplayName(host)}${remark ? ` (${remark})` : ""} [${
+    host.serverId ?? `offline:${host.source.key}`
+  }]`;
 }
 
 /** Daemon MCP has the daemon's authority, bounded by the destination's admission of its link. */

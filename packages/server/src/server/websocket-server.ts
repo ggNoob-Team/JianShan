@@ -2021,6 +2021,7 @@ export class VoiceAssistantWebSocketServer {
         connectedHosts: true,
         hostMultiplexing: true,
         hostDeviceList: true,
+        hostDeviceRemarks: true,
         deviceActivity: true,
         ...(this.advertiseTeamInsights ? { teamInsights: true } : {}),
         localJobs: this.localJobService !== null,

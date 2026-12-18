@@ -63,6 +63,13 @@ Active work shows running, a reachable idle daemon shows idle, an offline daemon
 an older or temporarily unavailable activity response shows unknown unless a host-side control
 session is active.
 
+A host admin can set a remark on each listed local device. Remarks are stored on the managing host
+by the device's stable `source.key`, are visible to every client that can view the device list, and
+survive device reconnects and registration replacement. Only a client whose `clientName` resolves
+to the host's `admin` role may change a remark; members can still read all remarks. Agent host
+tools accept a device's `serverId`, device name, or remark as the destination. Matching ignores
+case and surrounding whitespace; an ambiguous name or remark requires an explicit `serverId`.
+
 Multiple local daemons remain distinct registrations. `current` identifies the daemon associated
 with the active client origin; `registrationId` identifies its reverse execution link. An agent
 must select a concrete host when the current origin has no enabled registration.

@@ -3155,7 +3155,7 @@ export const en = {
       },
       devices: {
         title: "Devices",
-        hint: "Devices that enabled “Allow this remote Host to use this device” appear here. Online means the daemon can be controlled; Background program means an Agent or control session is active.",
+        hint: "Devices that enabled “Allow this remote Host to use this device” appear here. Online means the daemon can be controlled; Background program means an Agent or control session is active. Admins can edit a note; everyone sees it, and local Agents can target a device by its note or name.",
         hostMissing: "This Host is no longer available.",
         offline: "Connect to this Host to view its devices.",
         loading: "Loading devices…",
@@ -3164,6 +3164,12 @@ export const en = {
         empty: "No device has allowed this Host to use it yet.",
         lastOnline: "Last online: {{time}}",
         activity: "Agents: {{agents}} · Control sessions: {{controls}}",
+        remarkValue: "Note: {{remark}}",
+        remark: {
+          editLabel: "Edit note for {{name}}",
+          modalTitle: "Edit device note",
+          placeholder: "For example: Office MacBook",
+        },
         columns: {
           online: "Online",
           background: "Background program",

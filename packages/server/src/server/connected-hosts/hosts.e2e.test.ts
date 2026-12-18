@@ -7,6 +7,7 @@ import { createPaseoApi } from "@getpaseo/client";
 import { createHostClient, createHostChannelTransport } from "@getpaseo/client/node";
 import { createTestPaseoDaemon, type TestPaseoDaemon } from "../test-utils/paseo-daemon.js";
 import type { HostDirectory } from "@getpaseo/protocol/hosts";
+import { upsertRole } from "../admin/admin-data.js";
 
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -470,6 +471,144 @@ test("legacy local host sharing without same-user metadata stays unrestricted", 
   cleanup.push(other.close);
   const route = await other.paseo.hosts.client(localServerId);
   await route.dispose();
+});
+
+test("host admins edit device remarks that every client can see", async () => {
+  const local = await daemon();
+  const remote = await daemon();
+  const localServerId = local.daemon.getServerId();
+  await upsertRole(remote.paseoHome, "Alice", "admin");
+
+  const alice = await connectApi(remote, crypto.randomUUID(), "Alice");
+  cleanup.push(alice.close);
+  await alice.paseo.hosts.add({
+    connection: `127.0.0.1:${local.port}`,
+    label: "Office Mac",
+    metadata: { autoRegistered: "local" },
+    sourceKey: localServerId,
+  });
+  await online(alice.paseo);
+
+  const [device] = await alice.client.listHostDevices();
+  expect(device?.remark).toBeNull();
+  const registrationId = device!.registrationId;
+
+  await alice.client.setHostDeviceRemark(registrationId, "  Design Mac  ");
+  expect((await alice.client.listHostDevices())[0]?.remark).toBe("Design Mac");
+  expect((await alice.paseo.hosts.list()).hosts[0]?.remark).toBe("Design Mac");
+
+  const bob = await connectApi(remote, crypto.randomUUID(), "Bob");
+  cleanup.push(bob.close);
+  expect((await bob.client.listHostDevices())[0]?.remark).toBe("Design Mac");
+  await expect(bob.client.setHostDeviceRemark(registrationId, "Hacked")).rejects.toMatchObject({
+    code: "permission_denied",
+  });
+  expect((await bob.client.listHostDevices())[0]?.remark).toBe("Design Mac");
+
+  await alice.client.setHostDeviceRemark(registrationId, null);
+  expect((await bob.client.listHostDevices())[0]?.remark).toBeNull();
+});
+
+test("device remarks survive daemon restarts and registration replacement", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hosts-device-remarks-"));
+  cleanup.push(() => rm(root, { recursive: true, force: true }));
+  const local = await daemon();
+  const localServerId = local.daemon.getServerId();
+  const clientId = crypto.randomUUID();
+
+  const first = await createTestPaseoDaemon({ paseoHomeRoot: root, cleanup: false });
+  try {
+    await upsertRole(first.paseoHome, "Alice", "admin");
+    const alice = await connectApi(first, clientId, "Alice");
+    await alice.paseo.hosts.add({
+      connection: `127.0.0.1:${local.port}`,
+      label: "Office Mac",
+      metadata: { autoRegistered: "local" },
+      sourceKey: localServerId,
+    });
+    await online(alice.paseo);
+    const registrationId = (await alice.client.listHostDevices())[0]!.registrationId;
+    await alice.client.setHostDeviceRemark(registrationId, "Build Mac");
+    await alice.close();
+  } finally {
+    await first.close();
+  }
+
+  const restarted = await createTestPaseoDaemon({ paseoHomeRoot: root, cleanup: false });
+  cleanup.push(() => restarted.close());
+  const aliceAgain = await connectApi(restarted, clientId, "Alice");
+  cleanup.push(aliceAgain.close);
+  const [persisted] = await aliceAgain.client.listHostDevices();
+  expect(persisted?.remark).toBe("Build Mac");
+
+  await aliceAgain.paseo.hosts.remove(persisted!.registrationId);
+  await aliceAgain.paseo.hosts.add({
+    connection: `127.0.0.1:${local.port}`,
+    label: "Office Mac",
+    metadata: { autoRegistered: "local" },
+    sourceKey: localServerId,
+  });
+  expect((await aliceAgain.client.listHostDevices())[0]?.remark).toBe("Build Mac");
+});
+
+test("agent tools resolve a local device by name or remark", async () => {
+  const host = await daemon();
+  const device = await daemon();
+  const deviceServerId = device.daemon.getServerId();
+  await upsertRole(host.paseoHome, "Alice", "admin");
+
+  const alice = await connectApi(host, crypto.randomUUID(), "Alice");
+  cleanup.push(alice.close);
+  await alice.paseo.hosts.add({
+    connection: `127.0.0.1:${device.port}`,
+    label: "Office Mac",
+    metadata: { autoRegistered: "local" },
+    sourceKey: deviceServerId,
+  });
+  await online(alice.paseo);
+  const [registered] = await alice.client.listHostDevices();
+  await alice.client.setHostDeviceRemark(registered!.registrationId, "Design Mac");
+
+  const parentClient = await connectApi(host, crypto.randomUUID(), "Parent User");
+  cleanup.push(parentClient.close);
+  const workspace = await parentClient.paseo.workspaces.create({
+    source: { kind: "directory", path: host.staticDir },
+  });
+  const parent = await workspace.agents.create({
+    config: { provider: "claude/claude-test" },
+    title: "Device resolver parent",
+  });
+  const mcp = new Client({ name: "device-resolver", version: "1" });
+  cleanup.push(() => mcp.close());
+  await mcp.connect(
+    new StreamableHTTPClientTransport(
+      new URL(`http://127.0.0.1:${host.port}/mcp/agents?callerAgentId=${parent.id}`),
+    ),
+  );
+
+  const listed = await mcp.callTool({ name: "list_hosts", arguments: {} });
+  expect(listed.isError).not.toBe(true);
+  expect(listed.structuredContent).toMatchObject({
+    hosts: [
+      expect.objectContaining({
+        serverId: deviceServerId,
+        label: "Office Mac",
+        remark: "Design Mac",
+      }),
+    ],
+  });
+
+  for (const destination of ["Design Mac", "Office Mac"]) {
+    const result = await mcp.callTool({
+      name: "inspect_local_runtime",
+      arguments: { serverId: destination },
+    });
+    expect(result.isError, JSON.stringify(result)).not.toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      serverId: deviceServerId,
+      capabilities: ["local.jobs"],
+    });
+  }
 });
 
 test("clients sharing a daemon cannot route another client's host", async () => {

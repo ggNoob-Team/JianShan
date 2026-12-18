@@ -174,6 +174,7 @@ interface RenderOptions {
   onClose?: () => void;
   onSubmit?: (value: string) => Promise<void> | void;
   validate?: (value: string) => string | null;
+  allowEmpty?: boolean;
   maxLength?: number;
 }
 
@@ -187,6 +188,7 @@ function renderModal(options: RenderOptions = {}): void {
     onClose = vi.fn(),
     onSubmit = vi.fn(),
     validate,
+    allowEmpty,
     maxLength,
   } = options;
   act(() => {
@@ -200,6 +202,7 @@ function renderModal(options: RenderOptions = {}): void {
         onClose={onClose}
         onSubmit={onSubmit}
         validate={validate}
+        allowEmpty={allowEmpty}
         maxLength={maxLength}
         testID="rename-modal"
       />,
@@ -279,6 +282,21 @@ describe("RenameModal", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith("feature-2");
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows clearing the value when allowEmpty is enabled", async () => {
+    const onSubmit = vi.fn();
+    renderModal({ initialValue: "Design Mac", allowEmpty: true, onSubmit });
+
+    typeInto("");
+    await flush();
+    expect(querySubmit()?.disabled).toBe(false);
+
+    click(querySubmit());
+    await flush();
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith("");
   });
 
   it("calls onClose when AdaptiveModalSheet's close prop fires (cancel button / backdrop delegated)", () => {

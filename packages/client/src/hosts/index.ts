@@ -14,6 +14,7 @@ import type {
 export interface PaseoHostActions {
   list(): Promise<HostDirectory>;
   devices(): Promise<HostDeviceSummary[]>;
+  setDeviceRemark(registrationId: string, remark: string | null): Promise<void>;
   observe(): OwnedSubscription<HostDirectory>;
   add(input: HostAdd): Promise<HostSummary>;
   update(registrationId: string, patch: HostUpdate): Promise<HostSummary>;
@@ -142,6 +143,10 @@ export function createHostActions(
     devices: () => {
       assertActive();
       return origin.listHostDevices();
+    },
+    setDeviceRemark: (registrationId, remark) => {
+      assertActive();
+      return origin.setHostDeviceRemark(registrationId, remark);
     },
     observe: () => owner.own(() => origin.observeHosts()),
     add: (input) => {

@@ -7,8 +7,8 @@ manager and returns a bounded snapshot.
 ## Agent flow
 
 The remote agent discovers daemons with `list_hosts`, then calls `inspect_local_runtime` with the
-target `serverId`. The response lists the target platform, workspace IDs, and the `local.jobs`
-capability.
+target `serverId`, device name, or admin-set device remark. The response lists the target platform,
+workspace IDs, and the `local.jobs` capability.
 
 For open-ended work such as building, installing, launching, or testing on another device, prefer
 `create_agent` with the target host's `serverId` and workspace ID. Describe the desired outcome,
@@ -25,8 +25,10 @@ The agent can then:
 - `get_local_job` for a one-shot status and output-tail read.
 - `cancel_local_job` to stop the process and wait for it to exit.
 
-These tools are host-aware. Omitting `serverId` targets the current daemon; passing it routes the
-same request through the existing connected-host channel.
+These tools are host-aware. Omitting `serverId` targets the current daemon; passing a server ID,
+device name, or device remark routes the same request through the existing connected-host channel.
+Device names and remarks are matched case-insensitively. If more than one device matches, choose
+the `serverId` reported by `list_hosts`.
 
 ## Result contract
 

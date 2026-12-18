@@ -2989,7 +2989,7 @@ export const zhCN: TranslationResources = {
       },
       devices: {
         title: "设备列表",
-        hint: "这里显示已打开“允许此远程 Host 使用这台设备”的设备。在线表示设备 daemon 可被当前 Host 控制；后台程序表示该设备有 Agent 或控制会话正在活动。",
+        hint: "这里显示已打开“允许此远程 Host 使用这台设备”的设备。在线表示设备 daemon 可被当前 Host 控制；后台程序表示该设备有 Agent 或控制会话正在活动。管理员可以修改备注，备注对所有人可见，本地 Agent 也可以按备注或设备名称定位设备。",
         hostMissing: "该 Host 已不可用。",
         offline: "连接到此 Host 后才能查看设备列表。",
         loading: "正在加载设备…",
@@ -2998,6 +2998,12 @@ export const zhCN: TranslationResources = {
         empty: "还没有设备允许此 Host 使用它。",
         lastOnline: "最近在线：{{time}}",
         activity: "Agent：{{agents}} 个 · 控制会话：{{controls}} 个",
+        remarkValue: "备注：{{remark}}",
+        remark: {
+          editLabel: "修改 {{name}} 的备注",
+          modalTitle: "修改设备备注",
+          placeholder: "例如：办公室 MacBook",
+        },
         columns: {
           online: "是否在线",
           background: "后台程序",

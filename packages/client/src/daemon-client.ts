@@ -1926,6 +1926,16 @@ export class DaemonClient {
       })
     ).devices;
   }
+  async setHostDeviceRemark(registrationId: string, remark: string | null): Promise<void> {
+    this.requireConnectedHosts();
+    if (this.lastServerInfoMessage?.features?.hostDeviceRemarks !== true) {
+      throw new Error("Update the managing daemon to edit device remarks.");
+    }
+    await this.sendCorrelatedSessionRequest({
+      message: { type: "hosts.devices.remark.set.request", registrationId, remark },
+      responseType: "hosts.devices.remark.set.response",
+    });
+  }
   observeHosts(): OwnedSubscription<HostDirectory> {
     this.requireConnectedHosts();
     return this.owned.observe(async (accept) => {

@@ -12,6 +12,7 @@ import {
 } from "@getpaseo/client/node";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import {
+  MAX_HOST_DEVICE_REMARK_LENGTH,
   HostSummarySchema,
   HostAddSchema,
   HostUpdateSchema,
@@ -23,6 +24,7 @@ import {
 } from "@getpaseo/protocol/hosts";
 import { normalizeClientName } from "@getpaseo/protocol/agent-actor";
 import type { DaemonPermission, WSHelloMessage } from "@getpaseo/protocol/messages";
+import { loadRoles } from "../admin/admin-data.js";
 
 export class HostError extends Error {
   constructor(
@@ -39,6 +41,11 @@ const SavedSchema = HostSummarySchema.extend({
   sharedClientName: z.string().nullable().optional(),
 });
 type Saved = z.infer<typeof SavedSchema>;
+const DEVICE_REMARKS_FILE = "device-remarks.json";
+const DeviceRemarksSchema = z.record(
+  z.string().min(1).max(256),
+  z.string().min(1).max(MAX_HOST_DEVICE_REMARK_LENGTH),
+);
 export interface HostActor {
   sourceId: string;
   manageSources: boolean;
@@ -59,6 +66,7 @@ interface Route {
 export class ConnectedHosts {
   private readonly budget = new HostTransportBudget();
   private rows: Saved[] = [];
+  private readonly remarks = new Map<string, string>();
   private readonly live = new Map<string, Live>();
   private readonly routes = new Set<Route>();
   private readonly listeners = new Map<() => void, HostActor>();
@@ -81,6 +89,18 @@ export class ConnectedHosts {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT")
         throw new Error("Cannot read saved connected hosts", { cause: error });
     }
+    try {
+      const parsed = DeviceRemarksSchema.parse(
+        JSON.parse(await readFile(join(this.home, DEVICE_REMARKS_FILE), "utf8")),
+      );
+      this.remarks.clear();
+      for (const [sourceKey, remark] of Object.entries(parsed)) {
+        this.remarks.set(sourceKey, remark);
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+        throw new Error("Cannot read saved device remarks", { cause: error });
+    }
     if (this.closed) return;
     for (const row of this.rows) {
       row.status = row.enabled ? "connecting" : "disabled";
@@ -92,9 +112,7 @@ export class ConnectedHosts {
     await this.ready;
     return {
       self: { ...this.self },
-      hosts: this.rows.map(({ connection: _secret, sharedClientName: _sharedClientName, ...row }) =>
-        structuredClone(row),
-      ),
+      hosts: this.rows.map((row) => this.summary(row)),
     };
   }
   async listFor(actor: HostActor): Promise<HostDirectory> {
@@ -107,10 +125,7 @@ export class ConnectedHosts {
       : undefined;
     return {
       self: { ...this.self },
-      hosts: visibleRows.map(
-        ({ connection: _secret, sharedClientName: _sharedClientName, ...row }) =>
-          structuredClone(row),
-      ),
+      hosts: visibleRows.map((row) => this.summary(row)),
       ...(actor.originServerId
         ? {
             current: {
@@ -176,6 +191,7 @@ export class ConnectedHosts {
           activeControlSessionCount: currentActivity.activeControlSessionCount,
           lastOnlineAt: row.lastOnlineAt,
           error: row.error ? { ...row.error } : null,
+          remark: this.remarkFor(row),
         };
       })
       .sort(
@@ -204,6 +220,19 @@ export class ConnectedHosts {
       await rm(temp, { force: true });
     }
   }
+  private async persistDeviceRemarks(): Promise<void> {
+    await mkdir(this.home, { recursive: true });
+    const temp = join(this.home, `.device-remarks-${randomUUID()}.tmp`);
+    const record = Object.fromEntries(
+      [...this.remarks.entries()].sort(([left], [right]) => left.localeCompare(right)),
+    );
+    try {
+      await writeFile(temp, JSON.stringify(record), { mode: 0o600 });
+      await rename(temp, join(this.home, DEVICE_REMARKS_FILE));
+    } finally {
+      await rm(temp, { force: true });
+    }
+  }
   private mutate<T>(run: () => Promise<T>): Promise<T> {
     const result = this.queue.then(async () => {
       await this.ready;
@@ -215,7 +244,47 @@ export class ConnectedHosts {
   }
   private summary(row: Saved): HostSummary {
     const { connection: _secret, sharedClientName: _sharedClientName, ...summary } = row;
-    return structuredClone(summary);
+    return structuredClone({ ...summary, remark: this.remarkFor(row) });
+  }
+  private remarkFor(row: Saved): string | null {
+    return this.remarks.get(row.source.key) ?? null;
+  }
+  private async canEditDeviceRemarks(actor: HostActor): Promise<boolean> {
+    if (actor.manageSources) return true;
+    const clientName = normalizeClientName(actor.clientName);
+    if (!clientName) return false;
+    const roles = await loadRoles(this.home).catch(() => []);
+    return roles.find((role) => role.name === clientName)?.role === "admin";
+  }
+  setDeviceRemark(
+    registrationId: string,
+    remark: string | null,
+    actor: HostActor,
+  ): Promise<{ registrationId: string; remark: string | null }> {
+    return this.mutate(async () => {
+      if (!(await this.canEditDeviceRemarks(actor))) {
+        throw new HostError("permission_denied", "Only a host admin can edit device remarks");
+      }
+      const row = this.require(registrationId);
+      if (row.metadata.autoRegistered !== "local") {
+        throw new HostError("host_unknown", "Unknown hosted device");
+      }
+      const normalized = normalizeDeviceRemark(remark);
+      if (normalized && normalized.length > MAX_HOST_DEVICE_REMARK_LENGTH) {
+        throw new HostError(
+          "invalid_request",
+          `Device remarks cannot exceed ${MAX_HOST_DEVICE_REMARK_LENGTH} characters`,
+        );
+      }
+      const sourceKey = row.source.key;
+      if (normalized) this.remarks.set(sourceKey, normalized);
+      else this.remarks.delete(sourceKey);
+      await this.persistDeviceRemarks();
+      for (const candidate of this.rows) {
+        if (candidate.source.key === sourceKey) this.changed(candidate);
+      }
+      return { registrationId, remark: normalized };
+    });
   }
   add(input: HostAdd, actor: HostActor): Promise<HostSummary> {
     return this.mutate(async () => {
@@ -681,6 +750,11 @@ function nextSharedClientName(input: {
       ? normalizeClientName(input.actor.clientName)
       : undefined;
   return callerName ?? input.previous.sharedClientName ?? null;
+}
+
+function normalizeDeviceRemark(remark: string | null): string | null {
+  const normalized = remark?.trim() ?? "";
+  return normalized.length > 0 ? normalized : null;
 }
 
 function connectionFailure(error: unknown, authenticationFailed: boolean): HostSummary["error"] {

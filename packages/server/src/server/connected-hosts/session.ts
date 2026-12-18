@@ -117,6 +117,18 @@ export class ConnectedHostSession {
           },
         });
         return;
+      case "hosts.devices.remark.set.request": {
+        const updated = await this.hosts.setDeviceRemark(
+          message.registrationId,
+          message.remark,
+          actor,
+        );
+        this.emit({
+          type: "hosts.devices.remark.set.response",
+          payload: { requestId: message.requestId, ...updated },
+        });
+        return;
+      }
       case "hosts.add.request":
         this.emit({
           type: "hosts.add.response",

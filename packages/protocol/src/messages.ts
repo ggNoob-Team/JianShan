@@ -29,6 +29,8 @@ import {
   HostsListResponseSchema,
   HostsDevicesListRequestSchema,
   HostsDevicesListResponseSchema,
+  HostsDeviceRemarkSetRequestSchema,
+  HostsDeviceRemarkSetResponseSchema,
   HostsChangedSchema,
   HostsAddResponseSchema,
   HostsUpdateResponseSchema,
@@ -3834,6 +3836,7 @@ export type NoteRecordPayload = z.infer<typeof NoteRecordPayloadSchema>;
 export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   HostsListRequestSchema,
   HostsDevicesListRequestSchema,
+  HostsDeviceRemarkSetRequestSchema,
   HostsAddRequestSchema,
   HostsUpdateRequestSchema,
   HostsRemoveRequestSchema,
@@ -4268,6 +4271,8 @@ export const ServerInfoStatusPayloadSchema = z
         hostMultiplexing: z.boolean().optional(),
         // COMPAT(hostDeviceList): added in v0.14.4, remove after 2027-11-30.
         hostDeviceList: z.boolean().optional(),
+        // COMPAT(hostDeviceRemarks): added in v0.14.8, remove after 2027-12-18.
+        hostDeviceRemarks: z.boolean().optional(),
         // COMPAT(deviceActivity): added in v0.14.4, remove after 2027-11-30.
         deviceActivity: z.boolean().optional(),
         // COMPAT(teamInsights): added in v0.13.10, remove after 2027-11-19 once daemon floor >= v0.13.10.
@@ -7756,6 +7761,7 @@ export const ArchifyArtifactDeleteResponseSchema = z.object({
 export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   HostsListResponseSchema,
   HostsDevicesListResponseSchema,
+  HostsDeviceRemarkSetResponseSchema,
   HostsChangedSchema,
   HostsAddResponseSchema,
   HostsUpdateResponseSchema,

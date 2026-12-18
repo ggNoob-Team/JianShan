@@ -1,6 +1,7 @@
 import type { AgentMessageDelivery } from "../agent-messages/index.js";
 import {
   createHostResolver,
+  resolveHostDestination,
   waitForPermissionChange,
   withHostClientName,
   type HostOperation,
@@ -815,7 +816,9 @@ function createToolCatalog(
           .string()
           .min(1)
           .optional()
-          .describe("Destination server ID from list_hosts; omit for this host."),
+          .describe(
+            "Destination server ID, device name, or device remark from list_hosts; omit for this host.",
+          ),
       };
       config = {
         ...config,
@@ -825,9 +828,16 @@ function createToolCatalog(
             : { ...(original as z.ZodRawShape), ...selector },
       };
       handler = async ({ serverId, ...input }, context) => {
-        const destination = serverId ?? options.serverId;
+        let destination = serverId;
         try {
-          const response = await hostResolver.use(serverId, (host) =>
+          destination = serverId
+            ? resolveHostDestination({
+                directory: await hostResolver.directory(),
+                requested: serverId,
+                localServerId: options.serverId,
+              })
+            : options.serverId;
+          const response = await hostResolver.use(destination, (host) =>
             host[operation](input, context),
           );
           let childAgentId: string | undefined;
@@ -1392,7 +1402,9 @@ function createToolCatalog(
       .string()
       .min(1)
       .optional()
-      .describe("Destination server ID from list_hosts; omit for this host."),
+      .describe(
+        "Destination server ID, device name, or device remark from list_hosts; omit for this host.",
+      ),
     fileName: z
       .string()
       .trim()
@@ -1573,7 +1585,8 @@ function createToolCatalog(
     "list_hosts",
     {
       title: "List hosts",
-      description: "Discover this host and registered destination hosts for fleet tools.",
+      description:
+        "Discover this host and registered destination hosts for fleet tools. Each host includes its device name, serverId, and any admin-set remark.",
       inputSchema: {},
     },
     async () => {
@@ -1963,7 +1976,7 @@ function createToolCatalog(
     {
       title: "Create agent",
       description:
-        "Create an agent. Agent-scoped creation defaults to your workspace and creates your subagent. Top-level creation without workspaceId creates a new local workspace. Pass a remote host's serverId and workspaceId to run the agent there. For remote device work, delegate the outcome, constraints, and success criteria rather than prescribing command-by-command steps; the local agent can inspect and use that machine's tools. Requires provider/model (for example codex/gpt-5.4) and an initial prompt. Do not guess; call list_providers and list_models first if uncertain.",
+        "Create an agent. Agent-scoped creation defaults to your workspace and creates your subagent. Top-level creation without workspaceId creates a new local workspace. Pass a remote host's serverId (or device name/remark), and workspaceId, to run the agent there. For remote device work, delegate the outcome, constraints, and success criteria rather than prescribing command-by-command steps; the local agent can inspect and use that machine's tools. Requires provider/model (for example codex/gpt-5.4) and an initial prompt. Do not guess; call list_providers and list_models first if uncertain.",
       inputSchema: createAgentInputSchema,
       outputSchema: {
         agentId: z.string(),
@@ -2577,7 +2590,13 @@ function createToolCatalog(
           notifyOnFinish: boolean;
           activeTurnBehavior?: "steer" | "interrupt";
         };
-        const destination = serverId ?? options.serverId;
+        const destination = serverId
+          ? resolveHostDestination({
+              directory: await hostResolver.directory(),
+              requested: serverId,
+              localServerId: options.serverId,
+            })
+          : options.serverId;
         const source = await openExplorerFileReadSource({
           root: callerAgent.cwd,
           relativePath: sourcePath,
@@ -2674,7 +2693,11 @@ function createToolCatalog(
           }
 
           const targetFileName = fileName ?? source.fileName;
-          const transfer = await options.hosts().use(destinationServerId, async (client) => {
+          const remoteHosts = withHostClientName(
+            options.hosts(),
+            callerAgentId ? agentManager.getLatestActor(callerAgentId)?.clientName : undefined,
+          );
+          const transfer = await remoteHosts.use(destinationServerId, async (client) => {
             const target = (await client.fetchAgent(agentId))?.agent;
             if (!target) {
               throw new PaseoToolInputError(`Agent ${agentId} not found on ${destinationServerId}`);
