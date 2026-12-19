@@ -1870,6 +1870,146 @@ test("encodes an optional maxBytes budget on fetchAgentTimeline requests", async
   });
 });
 
+test("encodes a summary tool-detail mode on history timeline requests", async () => {
+  const logger = createMockLogger();
+  const mock = createMockTransport();
+
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "clsk_unit_test",
+    logger,
+    reconnect: { enabled: false },
+    transportFactory: () => mock.transport,
+  });
+  clients.push(client);
+
+  const connectPromise = client.connect();
+  mock.triggerOpen();
+  await connectPromise;
+
+  const responsePromise = client.fetchAgentTimeline("agent-1", {
+    requestId: "req-timeline-summary",
+    direction: "before",
+    cursor: { epoch: "epoch-1", seq: 25 },
+    limit: 160,
+    maxBytes: 524_288,
+    projection: "projected",
+    toolDetailMode: "summary",
+  });
+
+  expect(parseSentFrame(mock.sent[0])).toEqual({
+    type: "fetch_agent_timeline_request",
+    requestId: "req-timeline-summary",
+    agentId: "agent-1",
+    direction: "before",
+    cursor: { epoch: "epoch-1", seq: 25 },
+    limit: 160,
+    maxBytes: 524_288,
+    projection: "projected",
+    toolDetailMode: "summary",
+  });
+
+  mock.triggerMessage(
+    wrapSessionMessage({
+      type: "fetch_agent_timeline_response",
+      payload: {
+        requestId: "req-timeline-summary",
+        agentId: "agent-1",
+        agent: null,
+        direction: "before",
+        projection: "projected",
+        epoch: "epoch-1",
+        reset: false,
+        staleCursor: false,
+        gap: false,
+        window: { minSeq: 1, maxSeq: 25, nextSeq: 26 },
+        startCursor: { epoch: "epoch-1", seq: 20 },
+        endCursor: { epoch: "epoch-1", seq: 24 },
+        hasOlder: true,
+        hasNewer: false,
+        entries: [],
+        error: null,
+      },
+    }),
+  );
+
+  await expect(responsePromise).resolves.toMatchObject({ direction: "before" });
+});
+
+test("fetches a full projected timeline item detail by cursor", async () => {
+  const logger = createMockLogger();
+  const mock = createMockTransport();
+
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "clsk_unit_test",
+    logger,
+    reconnect: { enabled: false },
+    transportFactory: () => mock.transport,
+  });
+  clients.push(client);
+
+  const connectPromise = client.connect();
+  mock.triggerOpen();
+  await connectPromise;
+
+  const responsePromise = client.getAgentTimelineItemDetail(
+    "agent-1",
+    { epoch: "epoch-1", seq: 24 },
+    { requestId: "req-item-detail", toolCall: { callId: "call-1", name: "shell" } },
+  );
+
+  expect(parseSentFrame(mock.sent[0])).toEqual({
+    type: "agent.timeline.get_item_detail.request",
+    requestId: "req-item-detail",
+    agentId: "agent-1",
+    cursor: { epoch: "epoch-1", seq: 24 },
+    toolCall: { callId: "call-1", name: "shell" },
+  });
+
+  mock.triggerMessage(
+    wrapSessionMessage({
+      type: "agent.timeline.get_item_detail.response",
+      payload: {
+        requestId: "req-item-detail",
+        agentId: "agent-1",
+        epoch: "epoch-1",
+        staleCursor: false,
+        error: null,
+        entry: {
+          provider: "codex",
+          item: {
+            type: "tool_call",
+            callId: "call-1",
+            name: "shell",
+            status: "completed",
+            error: null,
+            detail: { type: "shell", command: "echo hello", output: "hello\n", exitCode: 0 },
+          },
+          timestamp: "2026-12-19T05:00:00.000Z",
+          seqStart: 24,
+          seqEnd: 24,
+          sourceSeqRanges: [{ startSeq: 24, endSeq: 24 }],
+          collapsed: ["tool_lifecycle"],
+        },
+      },
+    }),
+  );
+
+  await expect(responsePromise).resolves.toMatchObject({
+    requestId: "req-item-detail",
+    epoch: "epoch-1",
+    staleCursor: false,
+    entry: {
+      item: {
+        type: "tool_call",
+        callId: "call-1",
+        detail: { type: "shell", output: "hello\n" },
+      },
+    },
+  });
+});
+
 test("lists the full agent prompt index", async () => {
   const logger = createMockLogger();
   const mock = createMockTransport();

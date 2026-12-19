@@ -481,6 +481,15 @@ export class DirectorySync {
     return page;
   }
 
+  async getTimelineItemDetail(
+    agentId: string,
+    cursor: Parameters<DaemonClient["getAgentTimelineItemDetail"]>[1],
+    options?: Parameters<DaemonClient["getAgentTimelineItemDetail"]>[2],
+  ): Promise<Awaited<ReturnType<DaemonClient["getAgentTimelineItemDetail"]>>> {
+    const { client } = this.requireOnline();
+    return client.getAgentTimelineItemDetail(agentId, cursor, options);
+  }
+
   async refreshAgents(
     input: RefreshAgentDirectoryInput = {},
   ): Promise<RefreshAgentDirectoryResult> {

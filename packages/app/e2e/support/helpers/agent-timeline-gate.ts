@@ -20,6 +20,10 @@ export interface OlderTimelinePagesGate {
   getRequestCount(): number;
   getRepeatedEntryCount(): number;
   getOwnedEntryCountContaining(text: string): number;
+  getBeforeRequestToolDetailModes(): Array<string | null>;
+  getBeforeResponseToolCallCounts(): { compact: number; full: number };
+  getBeforeResponseBytes(): number;
+  getItemDetailRequestCount(): number;
   releasePage(pageNumber: number): void;
   waitForRequestCount(count: number): Promise<void>;
 }
@@ -108,7 +112,7 @@ function getPayload(message: Record<string, unknown>): Record<string, unknown> |
 interface ObservedTimelineEntry {
   seqStart: number;
   seqEnd: number;
-  item: { type: string };
+  item: { type: string; detailOmitted?: unknown };
 }
 
 function readTimelineEntries(payload: Record<string, unknown>): ObservedTimelineEntry[] {
@@ -346,6 +350,11 @@ export async function holdAgentOlderTimelinePages(
   let requestCount = 0;
   let responseCount = 0;
   let repeatedEntryCount = 0;
+  let compactToolCallCount = 0;
+  let fullToolCallCount = 0;
+  let beforeResponseBytes = 0;
+  let itemDetailRequestCount = 0;
+  const beforeRequestToolDetailModes: Array<string | null> = [];
   const entryKeys = new Set<string>();
   const ownedEntries = new Map<string, string>();
   const releasedPages = new Set<number>();
@@ -372,7 +381,16 @@ export async function holdAgentOlderTimelinePages(
         sessionMessage.direction === "before"
       ) {
         requestCount += 1;
+        beforeRequestToolDetailModes.push(
+          typeof sessionMessage.toolDetailMode === "string" ? sessionMessage.toolDetailMode : null,
+        );
         resolveRequestWaiters();
+      }
+      if (
+        sessionMessage?.type === "agent.timeline.get_item_detail.request" &&
+        sessionMessage.agentId === agentId
+      ) {
+        itemDetailRequestCount += 1;
       }
       server.send(message);
     });
@@ -392,7 +410,13 @@ export async function holdAgentOlderTimelinePages(
         payload.direction === "before"
       ) {
         responseCount += 1;
+        beforeResponseBytes += Buffer.byteLength(JSON.stringify(payload), "utf8");
         repeatedEntryCount += recordRepeatedTimelineEntries(payload, entryKeys);
+        for (const entry of readTimelineEntries(payload)) {
+          if (entry.item.type !== "tool_call") continue;
+          if (entry.item.detailOmitted === true) compactToolCallCount += 1;
+          else fullToolCallCount += 1;
+        }
         const pageNumber = responseCount;
         if (releasedPages.has(pageNumber)) {
           ws.send(message);
@@ -412,6 +436,13 @@ export async function holdAgentOlderTimelinePages(
     getRepeatedEntryCount: () => repeatedEntryCount,
     getOwnedEntryCountContaining: (value) =>
       [...ownedEntries.values()].filter((text) => text.includes(value)).length,
+    getBeforeRequestToolDetailModes: () => [...beforeRequestToolDetailModes],
+    getBeforeResponseToolCallCounts: () => ({
+      compact: compactToolCallCount,
+      full: fullToolCallCount,
+    }),
+    getBeforeResponseBytes: () => beforeResponseBytes,
+    getItemDetailRequestCount: () => itemDetailRequestCount,
     releasePage(pageNumber) {
       releasedPages.add(pageNumber);
       for (const forward of delayedForwards.get(pageNumber) ?? []) forward();

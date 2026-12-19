@@ -69,6 +69,15 @@ The buffered page is applied only when the user-triggered load reaches the thres
 still matches; stale or failed prefetches are discarded. Older daemons keep the legacy 40-item
 request with no byte budget.
 
+On daemons that advertise `server_info.features.agentTimelineLazyToolDetails`, backward history
+pages request `toolDetailMode: "summary"`. Those responses keep tool identity and display metadata
+but omit output, file contents, diffs, logs, and delivered agent-message text, marking each compact
+tool call with `detailOmitted`. The stored timeline stays complete, so fork and checkpoint paths are
+unchanged, and tail or forward pages remain full. Expanding a compact tool calls
+`agent.timeline.get_item_detail.request` with the page cursor and tool identity; the full projected
+entry goes into a bounded in-memory LRU and never advances the pagination cursor or rewrites the
+timeline replica.
+
 ## Durable item anchors
 
 Provider message IDs are not guaranteed for every displayed item. Paseo-generated system errors are one example. Rendered item indices are not durable either because pagination and projection can merge source rows.

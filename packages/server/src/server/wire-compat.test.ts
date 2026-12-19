@@ -56,6 +56,12 @@ interface SessionInternals {
       { type: "fetch_agent_timeline_request" }
     >,
   ) => Promise<void>;
+  handleAgentTimelineGetItemDetailRequest: (
+    message: Extract<
+      z.infer<typeof SessionInboundMessageSchema>,
+      { type: "agent.timeline.get_item_detail.request" }
+    >,
+  ) => Promise<void>;
 }
 
 class InMemoryAgentManager {
@@ -491,6 +497,242 @@ describe("wire compatibility", () => {
     expect(budgeted.payload.endCursor?.seq).toBe(3);
     expect(budgeted.payload.hasOlder).toBe(true);
     expect(FetchAgentTimelineResponseMessageSchema.parse(budgeted)).toEqual(budgeted);
+  });
+
+  test("compacts backward tool details only when requested and keeps the stored timeline intact", async () => {
+    const hugeOutput = "x".repeat(64 * 1024);
+    const rows: AgentTimelineRow[] = [
+      {
+        seq: 1,
+        timestamp: "2026-05-02T00:00:00.000Z",
+        turnId: "turn-1",
+        item: { type: "user_message", text: "run the command" },
+      },
+      {
+        seq: 2,
+        timestamp: "2026-05-02T00:00:01.000Z",
+        turnId: "turn-1",
+        item: {
+          type: "tool_call",
+          callId: "call-1",
+          name: "bash",
+          status: "completed",
+          error: null,
+          detail: {
+            type: "shell",
+            command: "cat huge.log",
+            output: hugeOutput,
+            exitCode: 0,
+          },
+        },
+      },
+      {
+        seq: 3,
+        timestamp: "2026-05-02T00:00:02.000Z",
+        turnId: "turn-1",
+        item: { type: "assistant_message", text: "done" },
+      },
+    ];
+
+    const fullBudgeted = await emitTimelineResponse({
+      rows,
+      request: {
+        direction: "before",
+        cursor: { epoch: "epoch-1", seq: 4 },
+        limit: 100,
+        maxBytes: 3_000,
+      },
+    });
+    expect(fullBudgeted.payload.entries).toHaveLength(1);
+    expect(fullBudgeted.payload.startCursor?.seq).toBe(3);
+
+    const legacyFull = await emitTimelineResponse({
+      rows,
+      request: {
+        direction: "before",
+        cursor: { epoch: "epoch-1", seq: 4 },
+        limit: 100,
+      },
+    });
+    expect(legacyFull.payload.entries[1]?.item).toMatchObject({
+      type: "tool_call",
+      detail: { type: "shell", output: hugeOutput },
+    });
+    expect(legacyFull.payload.entries[1]?.item).not.toHaveProperty("detailOmitted");
+
+    const summary = await emitTimelineResponse({
+      rows,
+      request: {
+        direction: "before",
+        cursor: { epoch: "epoch-1", seq: 4 },
+        limit: 100,
+        maxBytes: 3_000,
+        toolDetailMode: "summary",
+      },
+    });
+    expect(summary.payload.entries.map((entry) => entry.item.type)).toEqual([
+      "user_message",
+      "tool_call",
+      "assistant_message",
+    ]);
+    expect(summary.payload.entries[1]?.item).toEqual({
+      type: "tool_call",
+      callId: "call-1",
+      name: "bash",
+      status: "completed",
+      error: null,
+      detail: { type: "shell", command: "cat huge.log", exitCode: 0 },
+      detailOmitted: true,
+    });
+    expect(rows[1]?.item).toMatchObject({
+      type: "tool_call",
+      detail: { type: "shell", output: hugeOutput },
+    });
+    const fullBytes = Buffer.byteLength(JSON.stringify(legacyFull), "utf8");
+    const summaryBytes = Buffer.byteLength(JSON.stringify(summary), "utf8");
+    expect(summaryBytes).toBeLessThan(fullBytes / 20);
+  });
+
+  test("fetches full projected item details by cursor without compacting the timeline", async () => {
+    const hugeOutput = "full output";
+    const rows: AgentTimelineRow[] = [
+      {
+        seq: 1,
+        timestamp: "2026-05-02T00:00:00.000Z",
+        turnId: "turn-1",
+        item: { type: "user_message", text: "run" },
+      },
+      {
+        seq: 2,
+        timestamp: "2026-05-02T00:00:01.000Z",
+        turnId: "turn-1",
+        item: {
+          type: "tool_call",
+          callId: "call-1",
+          name: "bash",
+          status: "running",
+          error: null,
+          detail: { type: "shell", command: "cat huge.log" },
+        },
+      },
+      {
+        seq: 3,
+        timestamp: "2026-05-02T00:00:02.000Z",
+        turnId: "turn-1",
+        item: {
+          type: "tool_call",
+          callId: "call-1",
+          name: "bash",
+          status: "completed",
+          error: null,
+          detail: { type: "shell", command: "cat huge.log", output: hugeOutput, exitCode: 0 },
+        },
+      },
+    ];
+    const messages: SessionOutboundMessage[] = [];
+    const session = createSessionForWireCompatTest({ rows, messages });
+    const internals = session as unknown as SessionInternals;
+
+    await internals.handleFetchAgentTimelineRequest({
+      type: "fetch_agent_timeline_request",
+      requestId: "req-summary",
+      agentId: "agent-1",
+      direction: "before",
+      cursor: { epoch: "epoch-1", seq: 4 },
+      limit: 100,
+      projection: "projected",
+      toolDetailMode: "summary",
+    });
+    const summary = messages[0];
+    expect(summary?.type).toBe("fetch_agent_timeline_response");
+    if (!summary || summary.type !== "fetch_agent_timeline_response") {
+      throw new Error("Expected fetch_agent_timeline_response");
+    }
+    expect(summary.payload.entries[1]?.item).toMatchObject({
+      type: "tool_call",
+      detail: { type: "shell", command: "cat huge.log", exitCode: 0 },
+      detailOmitted: true,
+    });
+
+    // The stored projected tool call moved from seqStart 2 to seqEnd 3 after its lifecycle update.
+    await internals.handleAgentTimelineGetItemDetailRequest({
+      type: "agent.timeline.get_item_detail.request",
+      requestId: "req-detail",
+      agentId: "agent-1",
+      cursor: { epoch: "epoch-1", seq: 2 },
+      toolCall: { callId: "call-1", name: "bash" },
+    });
+    const detail = messages[1];
+    expect(detail?.type).toBe("agent.timeline.get_item_detail.response");
+    if (!detail || detail.type !== "agent.timeline.get_item_detail.response") {
+      throw new Error("Expected agent.timeline.get_item_detail.response");
+    }
+    expect(detail.payload).toMatchObject({
+      requestId: "req-detail",
+      agentId: "agent-1",
+      epoch: "epoch-1",
+      staleCursor: false,
+      error: null,
+      entry: {
+        seqStart: 2,
+        seqEnd: 3,
+        item: {
+          type: "tool_call",
+          callId: "call-1",
+          detail: { type: "shell", command: "cat huge.log", output: hugeOutput, exitCode: 0 },
+        },
+      },
+    });
+
+    await internals.handleAgentTimelineGetItemDetailRequest({
+      type: "agent.timeline.get_item_detail.request",
+      requestId: "req-stale-epoch",
+      agentId: "agent-1",
+      cursor: { epoch: "epoch-old", seq: 3 },
+    });
+    await internals.handleAgentTimelineGetItemDetailRequest({
+      type: "agent.timeline.get_item_detail.request",
+      requestId: "req-stale-cursor",
+      agentId: "agent-1",
+      cursor: { epoch: "epoch-1", seq: 99 },
+    });
+    await internals.handleAgentTimelineGetItemDetailRequest({
+      type: "agent.timeline.get_item_detail.request",
+      requestId: "req-mismatched-tool",
+      agentId: "agent-1",
+      cursor: { epoch: "epoch-1", seq: 3 },
+      toolCall: { callId: "other-call", name: "bash" },
+    });
+
+    expect(messages.slice(2)).toMatchObject([
+      {
+        type: "agent.timeline.get_item_detail.response",
+        payload: {
+          requestId: "req-stale-epoch",
+          entry: null,
+          staleCursor: true,
+          error: null,
+        },
+      },
+      {
+        type: "agent.timeline.get_item_detail.response",
+        payload: {
+          requestId: "req-stale-cursor",
+          entry: null,
+          staleCursor: true,
+          error: null,
+        },
+      },
+      {
+        type: "agent.timeline.get_item_detail.response",
+        payload: {
+          requestId: "req-mismatched-tool",
+          entry: null,
+          staleCursor: true,
+          error: null,
+        },
+      },
+    ]);
   });
 
   test("legacy worktree request shape normalizes to the same internal input as the new shape", async () => {

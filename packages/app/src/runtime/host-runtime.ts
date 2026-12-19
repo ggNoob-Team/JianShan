@@ -3235,6 +3235,17 @@ export class HostRuntimeStore {
     return directory.fetchTimeline(agentId, request);
   }
 
+  async fetchAgentTimelineItemDetail(
+    serverId: string,
+    agentId: string,
+    cursor: Parameters<DaemonClient["getAgentTimelineItemDetail"]>[1],
+    options?: Parameters<DaemonClient["getAgentTimelineItemDetail"]>[2],
+  ): Promise<Awaited<ReturnType<DaemonClient["getAgentTimelineItemDetail"]>>> {
+    const directory = this.directorySyncByServer.get(serverId);
+    if (!directory) throw new Error(`Unknown host runtime for serverId ${serverId}`);
+    return directory.getTimelineItemDetail(agentId, cursor, options);
+  }
+
   applyAgentTimelinePage(
     serverId: string,
     agentId: string,

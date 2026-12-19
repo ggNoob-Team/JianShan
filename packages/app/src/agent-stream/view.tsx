@@ -80,6 +80,10 @@ import { useChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
 import {
+  loadToolCallDetail,
+  type ToolCallDetailRequest,
+} from "@/timeline/agent-timeline-item-detail";
+import {
   CompletedTurnFooterRow,
   TurnFooter,
   TURN_FOOTER_BOTTOM_SPACING,
@@ -421,11 +425,33 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       (state) =>
         state.sessions[resolvedServerId]?.serverInfo?.features?.agentTimelinePromptIndex === true,
     );
+    const supportsAgentTimelineLazyToolDetails = useSessionStore(
+      (state) =>
+        state.sessions[resolvedServerId]?.serverInfo?.features?.agentTimelineLazyToolDetails ===
+        true,
+    );
     const timelineEpoch = useSessionStore(
       (state) => state.sessions[resolvedServerId]?.agentTimelineCursor.get(agentId)?.epoch ?? null,
     );
     const isTimelineDetached = useSessionStore(
       (state) => state.sessions[resolvedServerId]?.agentTimelineHasNewer.get(agentId) === true,
+    );
+
+    const loadAgentToolCallDetail = useCallback(
+      (request: ToolCallDetailRequest) =>
+        loadToolCallDetail({
+          serverId: resolvedServerId,
+          agentId,
+          ...request,
+          fetchDetail: (targetAgentId, cursor) =>
+            getHostRuntimeStore().fetchAgentTimelineItemDetail(
+              resolvedServerId,
+              targetAgentId,
+              cursor,
+              { toolCall: { callId: request.callId, name: request.name } },
+            ),
+        }),
+      [agentId, resolvedServerId],
     );
 
     const workspaceRoot = context.cwd?.trim() || "";
@@ -807,6 +833,10 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
 
         if (payload.source === "agent") {
           const data = payload.data;
+          const canLoadCompactDetail =
+            supportsAgentTimelineLazyToolDetails &&
+            data.detailOmitted === true &&
+            item.timelineCursor !== undefined;
 
           if (
             data.name === "speak" &&
@@ -839,6 +869,10 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
               isLastInSequence={isLastInSequence}
               onOpenFilePath={handleToolCallOpenFile}
               maxDetailHeight={maxDetailHeight}
+              detailOmitted={data.detailOmitted === true}
+              detailCursor={canLoadCompactDetail ? item.timelineCursor : undefined}
+              detailCallId={canLoadCompactDetail ? data.callId : undefined}
+              loadDetail={canLoadCompactDetail ? loadAgentToolCallDetail : undefined}
             />
           );
         }
@@ -863,7 +897,15 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           />
         );
       },
-      [context.cwd, resolvedServerId, setInlineDetailsExpanded, handleToolCallOpenFile, t],
+      [
+        context.cwd,
+        resolvedServerId,
+        setInlineDetailsExpanded,
+        handleToolCallOpenFile,
+        loadAgentToolCallDetail,
+        supportsAgentTimelineLazyToolDetails,
+        t,
+      ],
     );
 
     // Read through a stable event so live group updates do not change the renderer identity

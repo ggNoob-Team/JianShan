@@ -97,6 +97,51 @@ describe("tool-call presentation", () => {
     expect(presentation.isPlan).toBe(true);
     expect(presentation.icon).toBe(fakeIcons.brain);
   });
+
+  it("keeps compact history tool calls expandable while retaining their summary", () => {
+    const compactDetail = { type: "plain_text" as const, icon: "bot" as const };
+    const presentation = buildToolCallPresentation({
+      toolName: "agent_message",
+      status: "completed",
+      error: null,
+      detail: compactDetail,
+      agentMessage: {
+        event: "message",
+        sender: { id: "server::sender", title: "QA messenger" },
+        text: "",
+      },
+      detailOmitted: true,
+      resolveIcon: fakeResolveIcon,
+    });
+
+    expect(presentation).toMatchObject({
+      displayName: "Message received",
+      summary: "QA messenger",
+      detail: compactDetail,
+      hasDetails: true,
+      canOpenDetails: true,
+    });
+  });
+
+  it("marks compact worktree setup details as openable even when their bodies are empty", () => {
+    const presentation = buildToolCallPresentation({
+      toolName: "worktree_setup",
+      status: "completed",
+      error: null,
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/tmp/worktree",
+        branchName: "feat/compact",
+        log: "",
+        commands: [],
+      },
+      detailOmitted: true,
+      resolveIcon: fakeResolveIcon,
+    });
+
+    expect(presentation.hasDetails).toBe(true);
+    expect(presentation.canOpenDetails).toBe(true);
+  });
 });
 
 it.each([

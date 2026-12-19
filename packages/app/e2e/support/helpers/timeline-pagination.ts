@@ -4,6 +4,7 @@ import {
   TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
 } from "@/timeline/timeline-fetch-policy";
 import { buildAgentRoute, seedMockAgentWorkspace, type MockAgentWorkspace } from "./mock-agent";
+import { seedWorkspace } from "./seed-client";
 import { readReplicaCache } from "./replica-cache-storage";
 import {
   delayAgentBootstrapTailResponse,
@@ -70,6 +71,10 @@ interface OlderHistoryPages {
   expectNoRepeatedEntries(): void;
   expectRepeatedEntries(): void;
   expectOwnedTextRendered(text: string): Promise<void>;
+  beforeToolDetailModes(): Array<string | null>;
+  beforeToolCallCounts(): { compact: number; full: number };
+  beforeResponseBytes(): number;
+  itemDetailRequestCount(): number;
   releasePage(pageNumber: number): void;
   requestCount(): number;
 }
@@ -104,6 +109,54 @@ export async function seedLongMockAgentTimeline(
     oldestPrompt: promptForTurn(0),
     newestPrompt: promptForTurn(options.turns - 1),
   };
+}
+
+export async function seedCompactToolHistoryTimeline(options: {
+  turns: number;
+  bytes: number;
+}): Promise<LongTimelineAgent> {
+  const title = "Timeline compact tool details regression";
+  const workspace = await seedWorkspace({
+    repoPrefix: "timeline-compact-tool-details-",
+    clientName: "E2E Seed",
+    title,
+  });
+  try {
+    const agent = await workspace.client.createAgent({
+      provider: "mock",
+      cwd: workspace.repoPath,
+      workspaceId: workspace.workspaceId,
+      title,
+      modeId: "load-test",
+      model: "ten-second-stream",
+    });
+    const prompts: string[] = [];
+    for (let index = 0; index < options.turns; index += 1) {
+      const prompt = `timeline-compact-tool-turn-${index}: emit ${options.bytes} byte large file agent stream update`;
+      prompts.push(prompt);
+      await workspace.client.sendAgentMessage(agent.id, prompt);
+      await workspace.client.waitForFinish(agent.id, 15_000);
+    }
+
+    return {
+      agentId: agent.id,
+      workspaceId: workspace.workspaceId,
+      cwd: workspace.repoPath,
+      client: workspace.client,
+      cleanup: workspace.cleanup,
+      prompts,
+      firstOlderPagePrompt:
+        prompts[Math.max(0, options.turns - INITIAL_TAIL_TURNS - OLDER_HISTORY_PAGE_TURNS)]!,
+      initialTailAnchorPrompt: prompts[Math.max(0, options.turns - 5)]!,
+      initialTailOldestPrompt: prompts[Math.max(0, options.turns - INITIAL_TAIL_TURNS)]!,
+      newestOlderPagePrompt: prompts[Math.max(0, options.turns - INITIAL_TAIL_TURNS - 1)]!,
+      oldestPrompt: prompts[0]!,
+      newestPrompt: prompts[options.turns - 1]!,
+    };
+  } catch (error) {
+    await workspace.cleanup();
+    throw error;
+  }
 }
 
 export async function seedRealisticOlderTimeline(): Promise<RealisticOlderTimelineAgent> {
@@ -354,6 +407,18 @@ export async function holdOlderHistoryPages(
       expect(expectedCount).toBeGreaterThan(0);
       const timeline = page.locator('[data-testid="agent-chat-scroll"]:visible').first();
       await expect(timeline.getByText(text, { exact: false })).toHaveCount(expectedCount);
+    },
+    beforeToolDetailModes() {
+      return gate.getBeforeRequestToolDetailModes();
+    },
+    beforeToolCallCounts() {
+      return gate.getBeforeResponseToolCallCounts();
+    },
+    beforeResponseBytes() {
+      return gate.getBeforeResponseBytes();
+    },
+    itemDetailRequestCount() {
+      return gate.getItemDetailRequestCount();
     },
     releasePage(pageNumber) {
       gate.releasePage(pageNumber);

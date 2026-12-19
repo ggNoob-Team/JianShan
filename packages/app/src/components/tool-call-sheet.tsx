@@ -17,17 +17,20 @@ import { ToolCallDetailsContent } from "./tool-call-details";
 // ----- Types -----
 
 export interface ToolCallSheetData {
+  requestKey?: string;
   toolName: string;
   displayName: string;
   summary?: string;
   detail?: ToolCallDetail;
   errorText?: string;
+  loadErrorText?: string | null;
   icon: ToolCallIconComponent;
   showLoadingSkeleton?: boolean;
 }
 
 interface ToolCallSheetContextValue {
   openToolCall: (data: ToolCallSheetData) => void;
+  updateToolCall: (requestKey: string, update: Partial<ToolCallSheetData>) => void;
   closeToolCall: () => void;
 }
 
@@ -97,6 +100,12 @@ export function ToolCallSheetProvider({ children }: ToolCallSheetProviderProps) 
     setIsSheetOpen(true);
   }, []);
 
+  const updateToolCall = useCallback((requestKey: string, update: Partial<ToolCallSheetData>) => {
+    setSheetData((current) =>
+      current?.requestKey === requestKey ? { ...current, ...update } : current,
+    );
+  }, []);
+
   const closeToolCall = useCallback(() => {
     setIsSheetOpen(false);
   }, []);
@@ -116,8 +125,8 @@ export function ToolCallSheetProvider({ children }: ToolCallSheetProviderProps) 
   }, [handleSheetDismiss]);
 
   const contextValue = useMemo(
-    () => ({ openToolCall, closeToolCall }),
-    [openToolCall, closeToolCall],
+    () => ({ openToolCall, updateToolCall, closeToolCall }),
+    [openToolCall, updateToolCall, closeToolCall],
   );
 
   return (
@@ -154,6 +163,7 @@ function ToolCallSheetContent({ data, onClose }: ToolCallSheetContentProps) {
     displayName,
     detail,
     errorText,
+    loadErrorText,
     icon: IconComponent,
     showLoadingSkeleton,
   } = data;
@@ -185,6 +195,7 @@ function ToolCallSheetContent({ data, onClose }: ToolCallSheetContentProps) {
           toolName={toolName}
           detail={detail}
           errorText={errorText}
+          loadErrorText={loadErrorText}
           fillAvailableHeight
           showLoadingSkeleton={showLoadingSkeleton}
         />

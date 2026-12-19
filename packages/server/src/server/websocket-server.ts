@@ -2113,6 +2113,8 @@ export class VoiceAssistantWebSocketServer {
         agentTimelinePromptIndex: true,
         // COMPAT(agentTimelineHistoryPaging): added in v0.14.8, remove gate after 2027-12-19.
         agentTimelineHistoryPaging: true,
+        // COMPAT(agentTimelineLazyToolDetails): added in v0.14.8, remove gate after 2027-12-19.
+        agentTimelineLazyToolDetails: true,
         // COMPAT(agentHistorySearch): added in v0.3.0, remove gate after 2027-02-07.
         agentHistorySearch: true,
         // COMPAT(checkoutRefresh): added in v0.1.86, remove gate after 2026-11-29.

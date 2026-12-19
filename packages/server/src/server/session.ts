@@ -139,6 +139,8 @@ import {
 } from "./agent/lifecycle-command.js";
 import { buildStoredAgentPayload, toAgentPayload } from "./agent/agent-projections.js";
 import { assertPluginTimelineDataSize } from "./agent/agent-timeline-content.js";
+import { compactTimelineItemForHistory } from "./agent/agent-timeline-compact.js";
+import { findProjectedTimelineEntryForCursor } from "./agent/timeline-projection.js";
 import { parsePluginClientId } from "./plugins/plugin-session-identity.js";
 import { buildAgentForkContextAttachment } from "./agent/activity-curator.js";
 import { buildAgentPrompt } from "./agent/prompt-attachments.js";
@@ -3013,6 +3015,8 @@ export class Session {
     switch (msg.type) {
       case "fetch_agent_timeline_request":
         return this.handleFetchAgentTimelineRequest(msg, source);
+      case "agent.timeline.get_item_detail.request":
+        return this.handleAgentTimelineGetItemDetailRequest(msg, source);
       case "agent.timeline.append.request":
         return this.handleAgentTimelineAppendRequest(msg);
       case "agent.timeline.search.request":
@@ -8558,6 +8562,8 @@ export class Session {
     source?: object,
   ): Promise<void> {
     const direction: AgentTimelineFetchDirection = msg.direction ?? (msg.cursor ? "after" : "tail");
+    const toolDetailMode =
+      direction === "before" && msg.toolDetailMode === "summary" ? "summary" : undefined;
     const projection = "projected" as const;
     const requestedLimit = msg.limit;
     const pageLimit = requestedLimit ?? (direction === "after" ? 0 : 200);
@@ -8581,6 +8587,7 @@ export class Session {
         cursor,
         limit: pageLimit,
         maxBytes: msg.maxBytes,
+        toolDetailMode,
       });
       const selectedTimeline = {
         timeline: fetchedControlTimeline,
@@ -8621,26 +8628,14 @@ export class Session {
             hasOlder: selectedTimeline.hasOlder,
             hasNewer: selectedTimeline.hasNewer,
             ...(msg.mergeWindow === true ? { mergeWindow: true } : {}),
-            entries: entries.map((entry) => {
-              const payloadEntry = {
-                provider: snapshot.provider,
-                item: entry.item,
-                timestamp: entry.timestamp,
-                seqStart: entry.seqStart,
-                seqEnd: entry.seqEnd,
-                sourceSeqRanges: entry.sourceSeqRanges,
-                turnId: undefined as string | undefined,
-                collapsed: (
-                  source
-                    ? this.supportsForSource(CLIENT_CAPS.reasoningMergeEnum, source)
-                    : this.supports(CLIENT_CAPS.reasoningMergeEnum)
-                )
-                  ? entry.collapsed
-                  : entry.collapsed.filter((value) => value !== "reasoning_merge"),
-              };
-              payloadEntry.turnId = entry.turnId;
-              return payloadEntry;
-            }),
+            entries: entries.map((entry) =>
+              this.serializeTimelineEntry(
+                snapshot.provider,
+                entry,
+                source,
+                toolDetailMode === "summary",
+              ),
+            ),
             error: null,
           },
         },
@@ -8671,6 +8666,143 @@ export class Session {
             hasNewer: false,
             ...(msg.mergeWindow === true ? { mergeWindow: true } : {}),
             entries: [],
+            error: error instanceof Error ? error.message : String(error),
+          },
+        },
+        source,
+      );
+    }
+  }
+
+  private serializeTimelineEntry(
+    provider: string,
+    entry: AgentTimelineFetchResult["rows"][number],
+    source?: object,
+    compactToolDetails = false,
+  ): Extract<
+    SessionOutboundMessage,
+    { type: "fetch_agent_timeline_response" }
+  >["payload"]["entries"][number] {
+    const payloadEntry = {
+      provider,
+      item: compactToolDetails ? compactTimelineItemForHistory(entry.item) : entry.item,
+      timestamp: entry.timestamp,
+      seqStart: entry.seqStart,
+      seqEnd: entry.seqEnd,
+      sourceSeqRanges: entry.sourceSeqRanges,
+      turnId: undefined as string | undefined,
+      collapsed: (
+        source
+          ? this.supportsForSource(CLIENT_CAPS.reasoningMergeEnum, source)
+          : this.supports(CLIENT_CAPS.reasoningMergeEnum)
+      )
+        ? entry.collapsed
+        : entry.collapsed.filter((value) => value !== "reasoning_merge"),
+    };
+    payloadEntry.turnId = entry.turnId;
+    return payloadEntry;
+  }
+
+  private async handleAgentTimelineGetItemDetailRequest(
+    msg: Extract<SessionInboundMessage, { type: "agent.timeline.get_item_detail.request" }>,
+    source?: object,
+  ): Promise<void> {
+    try {
+      const snapshot = await ensureAgentLoaded(msg.agentId, {
+        agentManager: this.agentManager,
+        agentStorage: this.agentStorage,
+        logger: this.sessionLogger,
+      });
+      const timeline = this.agentManager.fetchTimeline(msg.agentId, {
+        direction: "tail",
+        limit: 0,
+      });
+      if (msg.cursor.epoch !== timeline.epoch) {
+        this.emitForSource(
+          {
+            type: "agent.timeline.get_item_detail.response",
+            payload: {
+              requestId: msg.requestId,
+              agentId: msg.agentId,
+              epoch: timeline.epoch,
+              entry: null,
+              staleCursor: true,
+              error: null,
+            },
+          },
+          source,
+        );
+        return;
+      }
+
+      const entry = findProjectedTimelineEntryForCursor(
+        timeline.rows,
+        msg.cursor.seq,
+        msg.toolCall,
+      );
+      if (!entry) {
+        this.emitForSource(
+          {
+            type: "agent.timeline.get_item_detail.response",
+            payload: {
+              requestId: msg.requestId,
+              agentId: msg.agentId,
+              epoch: timeline.epoch,
+              entry: null,
+              staleCursor: true,
+              error: null,
+            },
+          },
+          source,
+        );
+        return;
+      }
+      if (!this.supportsTimelineItem(entry.item, source)) {
+        this.emitForSource(
+          {
+            type: "agent.timeline.get_item_detail.response",
+            payload: {
+              requestId: msg.requestId,
+              agentId: msg.agentId,
+              epoch: timeline.epoch,
+              entry: null,
+              staleCursor: false,
+              error: "Timeline item is not supported by this client",
+            },
+          },
+          source,
+        );
+        return;
+      }
+
+      this.emitForSource(
+        {
+          type: "agent.timeline.get_item_detail.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId: msg.agentId,
+            epoch: timeline.epoch,
+            entry: this.serializeTimelineEntry(snapshot.provider, entry, source),
+            staleCursor: false,
+            error: null,
+          },
+        },
+        source,
+      );
+    } catch (error) {
+      this.sessionLogger.error(
+        { err: error, agentId: msg.agentId },
+        "Failed to handle agent.timeline.get_item_detail.request",
+      );
+      this.emitForSource(
+        {
+          type: "agent.timeline.get_item_detail.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId: msg.agentId,
+            epoch: "",
+            entry: null,
+            staleCursor: false,
             error: error instanceof Error ? error.message : String(error),
           },
         },

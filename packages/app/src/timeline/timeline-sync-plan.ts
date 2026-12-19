@@ -24,6 +24,7 @@ export interface ProjectedTimelineBeforeFetchPlan {
   limit: number;
   maxBytes?: number;
   projection: "projected";
+  toolDetailMode?: "summary";
 }
 
 export type ProjectedTimelineFetchPlan =
@@ -62,7 +63,7 @@ export function planTimelineResumeFetch(
 
 export function planTimelineOlderFetch(
   cursor: TimelineSyncCursor,
-  options?: { limit?: number; maxBytes?: number },
+  options?: { limit?: number; maxBytes?: number; toolDetailMode?: "summary" },
 ): ProjectedTimelineBeforeFetchPlan {
   return {
     direction: "before",
@@ -70,6 +71,7 @@ export function planTimelineOlderFetch(
     limit: options?.limit ?? TIMELINE_FETCH_PAGE_SIZE,
     ...(options?.maxBytes !== undefined ? { maxBytes: options.maxBytes } : {}),
     projection: "projected",
+    ...(options?.toolDetailMode ? { toolDetailMode: options.toolDetailMode } : {}),
   };
 }
 

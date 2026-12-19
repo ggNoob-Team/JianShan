@@ -34,6 +34,7 @@ interface ToolCallDetailsContentProps {
   toolName?: string;
   detail?: ToolCallDetail;
   errorText?: string;
+  loadErrorText?: string | null;
   maxHeight?: number;
   fillAvailableHeight?: boolean;
   showLoadingSkeleton?: boolean;
@@ -732,6 +733,7 @@ export function ToolCallDetailsContent({
   toolName,
   detail,
   errorText,
+  loadErrorText,
   maxHeight,
   fillAvailableHeight = false,
   showLoadingSkeleton = false,
@@ -745,6 +747,9 @@ export function ToolCallDetailsContent({
 
   if (errorText) {
     sections.push(<ErrorSection key="error" errorText={errorText} ds={ds} />);
+  }
+  if (loadErrorText) {
+    sections.push(<ErrorSection key="detail-load-error" errorText={loadErrorText} ds={ds} />);
   }
 
   if (sections.length === 0) {

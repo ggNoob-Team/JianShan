@@ -800,6 +800,8 @@ export interface AgentToolCallData {
   error: unknown;
   detail: ToolCallDetail;
   metadata?: Record<string, unknown>;
+  /** True while this row carries a compact history projection; fetch full detail on demand. */
+  detailOmitted?: boolean;
 }
 
 export type ToolCallPayload =
@@ -1220,6 +1222,70 @@ function mergeAgentToolCallStatus(
   return "running";
 }
 
+function mergeToolCallError(status: AgentToolCallStatus, first: unknown, second: unknown): unknown {
+  if (status !== "failed") return null;
+  return first ?? second ?? { message: "Tool call failed" };
+}
+
+function mergeCompatibleToolCallData(
+  existing: AgentToolCallData,
+  incoming: AgentToolCallData,
+  status: AgentToolCallStatus,
+): AgentToolCallData {
+  const existingOmitted = existing.detailOmitted === true;
+  const incomingOmitted = incoming.detailOmitted === true;
+  let detail: ToolCallDetail;
+  let error: unknown;
+  let agentMessage: AgentMessage | undefined;
+  let detailOmitted: boolean;
+
+  if (!existingOmitted && incomingOmitted) {
+    // A compact history overlap must not downgrade an already complete row.
+    detail = existing.detail;
+    error = mergeToolCallError(status, existing.error, incoming.error);
+    agentMessage = existing.agentMessage;
+    detailOmitted = false;
+  } else if (existingOmitted && !incomingOmitted) {
+    const candidate = mergeToolCallDetail(existing.detail, incoming.detail);
+    // An unknown live placeholder cannot complete a known compact detail by itself.
+    const keptCompactKnownDetail =
+      existing.detail.type !== "unknown" &&
+      incoming.detail.type === "unknown" &&
+      candidate === existing.detail;
+    detail = candidate;
+    error = mergeToolCallError(status, incoming.error, existing.error);
+    agentMessage = incoming.agentMessage;
+    detailOmitted = keptCompactKnownDetail;
+  } else {
+    detail = mergeToolCallDetail(existing.detail, incoming.detail);
+    error = mergeToolCallError(status, incoming.error, existing.error);
+    agentMessage = incomingOmitted
+      ? (incoming.agentMessage ?? existing.agentMessage)
+      : incoming.agentMessage;
+    detailOmitted = existingOmitted && incomingOmitted;
+  }
+
+  const merged: AgentToolCallData = {
+    ...existing,
+    ...incoming,
+    status,
+    error,
+    detail,
+    metadata: mergeToolCallMetadata(existing.metadata, incoming.metadata),
+  };
+  if (agentMessage) {
+    merged.agentMessage = agentMessage;
+  } else {
+    delete merged.agentMessage;
+  }
+  if (detailOmitted) {
+    merged.detailOmitted = true;
+  } else {
+    delete merged.detailOmitted;
+  }
+  return merged;
+}
+
 export function mergeAgentToolCallItem(
   existing: AgentToolCallItem,
   data: AgentToolCallData,
@@ -1227,12 +1293,7 @@ export function mergeAgentToolCallItem(
   timelineCursor?: TimelinePosition,
 ): AgentToolCallItem {
   const mergedStatus = mergeAgentToolCallStatus(existing.payload.data.status, data.status);
-  const mergedError =
-    mergedStatus === "failed"
-      ? (data.error ?? existing.payload.data.error ?? { message: "Tool call failed" })
-      : null;
-  const mergedMetadata = mergeToolCallMetadata(existing.payload.data.metadata, data.metadata);
-  const mergedDetail = mergeToolCallDetail(existing.payload.data.detail, data.detail);
+  const mergedData = mergeCompatibleToolCallData(existing.payload.data, data, mergedStatus);
 
   return {
     ...existing,
@@ -1240,14 +1301,7 @@ export function mergeAgentToolCallItem(
     timestamp,
     payload: {
       source: "agent",
-      data: {
-        ...existing.payload.data,
-        ...data,
-        status: mergedStatus,
-        error: mergedError,
-        detail: mergedDetail,
-        metadata: mergedMetadata,
-      },
+      data: mergedData,
     },
   };
 }
@@ -1280,6 +1334,8 @@ function appendAgentToolCall(input: AppendAgentToolCallInput): StreamItem[] {
       merged.payload.data.error === existing.payload.data.error &&
       merged.payload.data.detail === existing.payload.data.detail &&
       merged.payload.data.metadata === existing.payload.data.metadata &&
+      merged.payload.data.agentMessage === existing.payload.data.agentMessage &&
+      merged.payload.data.detailOmitted === existing.payload.data.detailOmitted &&
       merged.timelineCursor === existing.timelineCursor
     ) {
       return state;
@@ -1515,6 +1571,7 @@ function reduceTimelineToolCall(
       detail: item.detail,
       metadata: item.metadata,
       ...(item.agentMessage ? { agentMessage: item.agentMessage } : {}),
+      ...(item.detailOmitted === true ? { detailOmitted: true } : {}),
     },
     timestamp,
     timelineCursor,

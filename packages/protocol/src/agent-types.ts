@@ -320,6 +320,8 @@ interface ToolCallBase {
   name: string;
   detail: ToolCallDetail;
   metadata?: Record<string, unknown>;
+  /** Present when a history response omitted bulky detail bodies; fetch the full item on demand. */
+  detailOmitted?: boolean;
 }
 
 type ToolCallRunningTimelineItem = ToolCallBase & {

@@ -9,6 +9,7 @@ import {
 import {
   loadOlderAgentHistory,
   resolveOlderHistoryPageBudget,
+  resolveOlderHistoryToolDetailMode,
   type LoadOlderAgentHistoryClient,
 } from "./use-load-older-agent-history";
 
@@ -193,6 +194,38 @@ describe("loadOlderAgentHistory", () => {
     ]);
   });
 
+  it("requests compact tool details when the daemon advertises lazy tool details", async () => {
+    const client = createClient();
+    const inFlight = createInFlight();
+
+    await loadOlderAgentHistory(agentId, {
+      client,
+      cursor: someCursor,
+      hasOlder: true,
+      isLoadingOlder: false,
+      setInFlight: inFlight.setInFlight,
+      budget: {
+        limit: TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
+        maxBytes: TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
+      },
+      toolDetailMode: "summary",
+    });
+
+    expect(client.calls).toEqual([
+      {
+        agentId,
+        request: {
+          direction: "before",
+          cursor: { epoch: "epoch-1", seq: 10 },
+          limit: TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
+          maxBytes: TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
+          projection: "projected",
+          toolDetailMode: "summary",
+        },
+      },
+    ]);
+  });
+
   it("enables the larger history budget only when the daemon advertises it", () => {
     expect(resolveOlderHistoryPageBudget(undefined)).toBeNull();
     expect(resolveOlderHistoryPageBudget({ features: {} })).toBeNull();
@@ -205,6 +238,17 @@ describe("loadOlderAgentHistory", () => {
       limit: TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
       maxBytes: TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
     });
+  });
+
+  it("requests lazy tool details only when the daemon advertises the capability", () => {
+    expect(resolveOlderHistoryToolDetailMode(undefined)).toBeUndefined();
+    expect(resolveOlderHistoryToolDetailMode({ features: {} })).toBeUndefined();
+    expect(
+      resolveOlderHistoryToolDetailMode({ features: { agentTimelineLazyToolDetails: false } }),
+    ).toBeUndefined();
+    expect(
+      resolveOlderHistoryToolDetailMode({ features: { agentTimelineLazyToolDetails: true } }),
+    ).toBe("summary");
   });
 
   it("applies an applicable prefetched page without sending another request", async () => {

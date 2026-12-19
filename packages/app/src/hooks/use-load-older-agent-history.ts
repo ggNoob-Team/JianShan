@@ -24,6 +24,7 @@ export interface OlderHistoryPageBudget {
 interface HistoryPagingFeatureSource {
   features?: {
     agentTimelineHistoryPaging?: boolean;
+    agentTimelineLazyToolDetails?: boolean;
   } | null;
 }
 
@@ -38,6 +39,12 @@ export function resolveOlderHistoryPageBudget(
     : null;
 }
 
+export function resolveOlderHistoryToolDetailMode(
+  serverInfo: HistoryPagingFeatureSource | null | undefined,
+): "summary" | undefined {
+  return serverInfo?.features?.agentTimelineLazyToolDetails === true ? "summary" : undefined;
+}
+
 export interface LoadOlderAgentHistoryClient {
   fetchAgentTimeline: (
     agentId: string,
@@ -47,6 +54,7 @@ export interface LoadOlderAgentHistoryClient {
       limit: number;
       maxBytes?: number;
       projection: "projected";
+      toolDetailMode?: "summary";
     },
   ) => Promise<unknown>;
 }
@@ -71,6 +79,7 @@ export interface LoadOlderAgentHistoryDeps<TPage = unknown> {
   logger?: LoadOlderAgentHistoryLogger;
   failedMessage?: string;
   budget?: OlderHistoryPageBudget | null;
+  toolDetailMode?: "summary";
   prefetched?: LoadOlderAgentHistoryPrefetched<TPage> | null;
 }
 
@@ -88,6 +97,7 @@ export async function loadOlderAgentHistory<TPage = unknown>(
     logger,
     failedMessage,
     budget,
+    toolDetailMode,
     prefetched,
   } = deps;
   if (isLoadingOlder) {
@@ -114,7 +124,13 @@ export async function loadOlderAgentHistory<TPage = unknown>(
     if (!applied) {
       await client.fetchAgentTimeline(
         agentId,
-        planTimelineOlderFetch({ epoch: cursor.epoch, seq: cursor.startSeq }, budget ?? undefined),
+        planTimelineOlderFetch(
+          { epoch: cursor.epoch, seq: cursor.startSeq },
+          {
+            ...budget,
+            ...(toolDetailMode ? { toolDetailMode } : {}),
+          },
+        ),
       );
     }
   } catch (error) {
@@ -210,10 +226,14 @@ export function useLoadOlderAgentHistory({
     if (!budget) {
       return;
     }
+    const toolDetailMode = resolveOlderHistoryToolDetailMode(session.serverInfo);
     const cursor = { epoch: timeline.range.epoch, startSeq: timeline.range.startSeq };
     prefetcher.maybeStart(
       cursor,
-      planTimelineOlderFetch({ epoch: cursor.epoch, seq: cursor.startSeq }, budget),
+      planTimelineOlderFetch(
+        { epoch: cursor.epoch, seq: cursor.startSeq },
+        { ...budget, ...(toolDetailMode ? { toolDetailMode } : {}) },
+      ),
     );
   }, [agentId, prefetcher, serverId]);
 
@@ -224,6 +244,7 @@ export function useLoadOlderAgentHistory({
     const currentHasOlder = timeline.status === "synced" && timeline.older === "available";
     const currentIsLoadingOlder = session?.agentTimelineOlderFetchInFlight.get(agentId) === true;
     const budget = resolveOlderHistoryPageBudget(session?.serverInfo);
+    const toolDetailMode = resolveOlderHistoryToolDetailMode(session?.serverInfo);
     const prefetched =
       !currentIsLoadingOlder && session?.client && cursor && currentHasOlder
         ? prefetcher.take({ epoch: cursor.epoch, startSeq: cursor.startSeq })
@@ -242,6 +263,7 @@ export function useLoadOlderAgentHistory({
       toast,
       failedMessage: t("loadOlderHistory.failed"),
       budget,
+      toolDetailMode,
       prefetched:
         prefetched && cursor
           ? {

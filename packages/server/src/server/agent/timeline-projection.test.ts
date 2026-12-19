@@ -2,9 +2,11 @@ import { describe, expect, test } from "vitest";
 
 import type { AgentTimelineRow } from "./agent-manager.js";
 import {
+  findProjectedTimelineEntryForCursor,
   projectTimelineRows,
   selectProjectedTimelinePage,
   selectTimelineWindowByProjectedLimit,
+  type TimelineProjectionEntry,
 } from "./timeline-projection.js";
 
 describe("projectTimelineRows", () => {
@@ -236,6 +238,41 @@ describe("projectTimelineRows", () => {
     expect(projected[1]?.item).toEqual(rows[1]?.item);
     expect(projected[0]?.collapsed).toEqual([]);
     expect(projected[1]?.collapsed).toEqual([]);
+  });
+});
+
+describe("findProjectedTimelineEntryForCursor", () => {
+  test("uses tool identity before an overlapping exact seqEnd match", () => {
+    const toolEntry: TimelineProjectionEntry = {
+      item: {
+        type: "tool_call",
+        callId: "call-1",
+        name: "bash",
+        status: "completed",
+        error: null,
+        detail: { type: "shell", command: "echo done" },
+      },
+      timestamp: "2026-05-02T00:00:00.000Z",
+      seqStart: 1,
+      seqEnd: 6,
+      sourceSeqRanges: [{ startSeq: 1, endSeq: 6 }],
+      collapsed: ["tool_lifecycle"],
+    };
+    const exactOther: TimelineProjectionEntry = {
+      item: { type: "assistant_message", text: "later" },
+      timestamp: "2026-05-02T00:00:01.000Z",
+      seqStart: 5,
+      seqEnd: 5,
+      sourceSeqRanges: [{ startSeq: 5, endSeq: 5 }],
+      collapsed: [],
+    };
+
+    expect(
+      findProjectedTimelineEntryForCursor([toolEntry, exactOther], 5, {
+        callId: "call-1",
+        name: "bash",
+      }),
+    ).toBe(toolEntry);
   });
 });
 
@@ -813,6 +850,53 @@ describe("selectProjectedTimelinePage", () => {
 
     expect(limitedByCount.entries.map((entry) => entry.seqStart)).toEqual([5, 6]);
     expect(limitedByBytes.entries.map((entry) => entry.seqStart)).toEqual([6]);
+  });
+
+  test("before maxBytes estimates compact tool details when summary mode is requested", () => {
+    const rows: AgentTimelineRow[] = Array.from({ length: 4 }, (_, index) => ({
+      seq: index + 1,
+      timestamp: new Date(1000 + index).toISOString(),
+      turnId: `turn-${index + 1}`,
+      item: {
+        type: "tool_call" as const,
+        callId: `call-${index + 1}`,
+        name: "bash",
+        status: "completed" as const,
+        error: null,
+        detail: {
+          type: "shell" as const,
+          command: `cat file-${index + 1}.log`,
+          output: "x".repeat(64 * 1024),
+          exitCode: 0,
+        },
+      },
+    }));
+
+    const fullPage = selectProjectedTimelinePage({
+      rows,
+      direction: "before",
+      cursorSeq: 5,
+      limit: 100,
+      maxBytes: 3_000,
+    });
+    const summaryPage = selectProjectedTimelinePage({
+      rows,
+      direction: "before",
+      cursorSeq: 5,
+      limit: 100,
+      maxBytes: 3_000,
+      toolDetailMode: "summary",
+    });
+
+    expect(fullPage.entries).toHaveLength(1);
+    expect(fullPage.hasOlder).toBe(true);
+    expect(summaryPage.entries.map((entry) => entry.seqStart)).toEqual([1, 2, 3, 4]);
+    expect(summaryPage.hasOlder).toBe(false);
+    // Selection uses the compact byte size without stripping the stored rows.
+    expect(summaryPage.entries[0]?.item).toMatchObject({
+      type: "tool_call",
+      detail: { type: "shell", output: "x".repeat(64 * 1024) },
+    });
   });
 
   test("before pages place a full wide tool on the page containing its projected anchor", () => {

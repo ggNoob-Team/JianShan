@@ -757,6 +757,7 @@ export interface FetchAgentTimelineOptions {
   maxBytes?: number;
   projection?: FetchAgentTimelineProjection;
   mergeWindow?: boolean;
+  toolDetailMode?: "full" | "summary";
   requestId?: string;
   timeout?: number;
 }
@@ -775,6 +776,11 @@ export type AgentTimelineSearchPayload = Extract<
 export type AgentTimelinePromptIndexPayload = Extract<
   SessionOutboundMessage,
   { type: "agent.timeline.list_prompts.response" }
+>["payload"];
+
+export type AgentTimelineItemDetailPayload = Extract<
+  SessionOutboundMessage,
+  { type: "agent.timeline.get_item_detail.response" }
 >["payload"];
 
 export type ProviderSubagentListPayload = Extract<
@@ -3863,6 +3869,7 @@ export class DaemonClient {
       ...(typeof options.maxBytes === "number" ? { maxBytes: options.maxBytes } : {}),
       ...(options.projection ? { projection: options.projection } : {}),
       ...(options.mergeWindow === true ? { mergeWindow: true } : {}),
+      ...(options.toolDetailMode ? { toolDetailMode: options.toolDetailMode } : {}),
     });
 
     const payload = await this.sendRequest({
@@ -3885,6 +3892,40 @@ export class DaemonClient {
       throw new Error(payload.error);
     }
 
+    return payload;
+  }
+
+  async getAgentTimelineItemDetail(
+    agentId: string,
+    cursor: FetchAgentTimelineCursor,
+    options: {
+      requestId?: string;
+      timeout?: number;
+      toolCall?: { callId: string; name: string };
+    } = {},
+  ): Promise<AgentTimelineItemDetailPayload> {
+    const requestId = this.createRequestId(options.requestId);
+    const message = SessionInboundMessageSchema.parse({
+      type: "agent.timeline.get_item_detail.request",
+      agentId,
+      requestId,
+      cursor,
+      ...(options.toolCall ? { toolCall: options.toolCall } : {}),
+    });
+    const payload = await this.sendRequest({
+      requestId,
+      message,
+      timeout: options.timeout,
+      options: { skipQueue: true },
+      select: (response) =>
+        response.type === "agent.timeline.get_item_detail.response" &&
+        response.payload.requestId === requestId
+          ? response.payload
+          : null,
+    });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
     return payload;
   }
 

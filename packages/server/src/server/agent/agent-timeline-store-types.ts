@@ -30,6 +30,11 @@ export interface AgentTimelineFetchOptions {
    * The store always returns at least one entry so the cursor can advance.
    */
   maxBytes?: number;
+  /**
+   * Estimate backward-history bytes using the compact wire projection without
+   * mutating the stored rows. The caller compacts the returned response items.
+   */
+  toolDetailMode?: "full" | "summary";
 }
 
 export interface AgentTimelineWindow {

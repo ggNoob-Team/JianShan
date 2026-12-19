@@ -348,6 +348,8 @@ interface ToolCallBase {
   metadata?: Record<string, unknown>;
   /** Set when the row is a delivered agent message rather than a provider tool call. */
   agentMessage?: AgentMessage;
+  /** Response-only marker for compact history rows; stored timeline items stay complete. */
+  detailOmitted?: boolean;
 }
 
 type ToolCallRunningTimelineItem = ToolCallBase & {

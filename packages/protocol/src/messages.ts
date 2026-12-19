@@ -673,6 +673,9 @@ const ToolCallBasePayloadSchema = z.object({
   name: z.string(),
   detail: ToolCallDetailPayloadSchema,
   metadata: z.record(z.string(), z.unknown()).optional(),
+  // History pages may omit bulky detail bodies. Fetch the full projected item by timeline cursor
+  // when the user expands the tool call.
+  detailOmitted: z.boolean().optional(),
 });
 
 const ToolCallRunningPayloadSchema = ToolCallBasePayloadSchema.extend({
@@ -2135,6 +2138,8 @@ export const FetchAgentTimelineRequestMessageSchema = z.object({
   projection: z.enum(["projected", "canonical"]).optional(),
   // Allow the client to merge this bounded page outside its contiguous loaded range.
   mergeWindow: z.boolean().optional(),
+  // Backward history pages may request compact tool call details; the full item stays on the daemon.
+  toolDetailMode: z.enum(["full", "summary"]).optional(),
 });
 
 export const AgentTimelineSearchRequestMessageSchema = z.object({
@@ -2149,6 +2154,20 @@ export const AgentTimelineListPromptsRequestMessageSchema = z.object({
   type: z.literal("agent.timeline.list_prompts.request"),
   agentId: z.string(),
   requestId: z.string(),
+});
+
+export const AgentTimelineGetItemDetailRequestMessageSchema = z.object({
+  type: z.literal("agent.timeline.get_item_detail.request"),
+  agentId: z.string(),
+  requestId: z.string(),
+  cursor: AgentTimelineCursorSchema,
+  // Optional identity disambiguates overlapping projected entries that share a cursor.
+  toolCall: z
+    .object({
+      callId: z.string(),
+      name: z.string(),
+    })
+    .optional(),
 });
 
 export const QuickInputRouteCandidateSchema = z.object({
@@ -3959,6 +3978,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   RestartServerRequestMessageSchema,
   DaemonUpdateRequestMessageSchema,
   FetchAgentTimelineRequestMessageSchema,
+  AgentTimelineGetItemDetailRequestMessageSchema,
   AgentTimelineSearchRequestMessageSchema,
   AgentTimelineListPromptsRequestMessageSchema,
   QuickInputRouteRequestMessageSchema,
@@ -4377,6 +4397,8 @@ export const ServerInfoStatusPayloadSchema = z
         agentTimelinePromptIndex: z.boolean().optional(),
         // COMPAT(agentTimelineHistoryPaging): added in v0.14.8, remove gate after 2027-12-19.
         agentTimelineHistoryPaging: z.boolean().optional(),
+        // COMPAT(agentTimelineLazyToolDetails): added in v0.14.8, remove gate after 2027-12-19.
+        agentTimelineLazyToolDetails: z.boolean().optional(),
         // COMPAT(agentHistorySearch): added in v0.3.0, remove gate after 2027-02-07.
         agentHistorySearch: z.boolean().optional(),
         // COMPAT(checkoutRefresh): added in v0.1.86, remove gate after 2026-11-29.
@@ -5441,6 +5463,18 @@ export const AgentTimelineListPromptsResponseMessageSchema = z.object({
         preview: z.string(),
       }),
     ),
+    error: z.string().nullable(),
+  }),
+});
+
+export const AgentTimelineGetItemDetailResponseMessageSchema = z.object({
+  type: z.literal("agent.timeline.get_item_detail.response"),
+  payload: z.object({
+    requestId: z.string(),
+    agentId: z.string(),
+    epoch: z.string(),
+    entry: AgentTimelineEntryPayloadSchema.nullable(),
+    staleCursor: z.boolean(),
     error: z.string().nullable(),
   }),
 });
@@ -7877,6 +7911,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   ArchiveWorkspaceResponseMessageSchema,
   FetchAgentResponseMessageSchema,
   FetchAgentTimelineResponseMessageSchema,
+  AgentTimelineGetItemDetailResponseMessageSchema,
   AgentTimelineReplacementMessageSchema,
   AgentTimelineSearchResponseMessageSchema,
   AgentTimelineListPromptsResponseMessageSchema,

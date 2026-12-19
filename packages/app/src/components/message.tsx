@@ -21,7 +21,11 @@ import { isNative, isWeb } from "@/constants/platform";
 import { useRevealedText, type MarkdownPhase } from "@/hooks/use-revealed-text";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
-import { buildToolCallPresentation } from "@/tool-calls/presentation";
+import {
+  areToolCallPropsEqual,
+  useToolCallController,
+  type ToolCallControllerInput,
+} from "./tool-call-detail-controller";
 import type { TaskActivity, TodoEntry, UserMessageImageAttachment } from "@/types/stream";
 import { setAssistantMessageHeight } from "@/utils/assistant-message-height-estimate";
 import { copyToClipboard } from "@/utils/clipboard";
@@ -29,12 +33,9 @@ import { isRenderProfileEnabled } from "@/utils/render-profiler";
 import { writeMarkdownToRichClipboard } from "@/utils/rich-clipboard";
 import { getDefaultMarkdownClipboardEnvironment } from "@/utils/rich-clipboard-default-environment";
 import { formatDuration, formatMessageTimestamp, formatMessageTimestamp24Hour } from "@/utils/time";
-import { resolveToolCallIcon } from "@/utils/tool-call-icon";
-import { useTargetAgentTitle } from "@/tool-calls/use-target-agent-title";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { AgentActor } from "@getpaseo/protocol/agent-actor";
-import type { AgentMessage } from "@getpaseo/protocol/agent-message";
-import type { AgentCapabilityFlags, ToolCallDetail } from "@getpaseo/protocol/agent-types";
+import type { AgentCapabilityFlags } from "@getpaseo/protocol/agent-types";
 import type { AgentAttachment } from "@getpaseo/protocol/messages";
 import MaskedView from "@react-native-masked-view/masked-view";
 import {
@@ -86,9 +87,6 @@ import Svg, { Defs, Rect, Stop, LinearGradient as SvgLinearGradient } from "reac
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { capAssistantMessageForRender, getUtf8ByteLength } from "./assistant-message-render-limit";
 import { getCompactionMarkerLabel } from "./message-compaction-label";
-import { PlanCard } from "./plan-card";
-import { ToolCallDetailsContent } from "./tool-call-details";
-import { useToolCallSheet } from "./tool-call-sheet";
 export type { InlinePathTarget } from "@/assistant-file-links";
 export type { AssistantForkTarget };
 
@@ -2262,221 +2260,20 @@ function areExpandableBadgePropsEqual(previous: ExpandableBadgeProps, next: Expa
   return true;
 }
 
-interface ToolCallProps {
-  agentMessage?: AgentMessage;
-  serverId?: string;
-  toolName: string;
-  displayLabel?: string;
-  hideSummaryWhenCollapsed?: boolean;
-  copyText?: string;
-  args?: unknown;
-  result?: unknown;
-  error?: unknown;
-  status: "executing" | "running" | "completed" | "failed" | "canceled";
-  detail?: ToolCallDetail;
-  cwd?: string;
-  metadata?: Record<string, unknown>;
-  isLastInSequence?: boolean;
-  disableOuterSpacing?: boolean;
-  onInlineDetailsHoverChange?: (hovered: boolean) => void;
-  onInlineDetailsExpandedChange?: (expanded: boolean) => void;
-  onOpenFilePath?: (filePath: string) => void;
-  defaultExpanded?: boolean;
-  forceInline?: boolean;
-  maxDetailHeight?: number;
-}
-
-export const ToolCall = memo(function ToolCall({
-  agentMessage,
-  serverId,
-  toolName,
-  displayLabel,
-  hideSummaryWhenCollapsed = false,
-  copyText,
-  args,
-  result,
-  error,
-  status,
-  detail,
-  cwd,
-  metadata,
-  isLastInSequence = false,
-  disableOuterSpacing,
-  onInlineDetailsHoverChange,
-  onInlineDetailsExpandedChange,
-  onOpenFilePath,
-  defaultExpanded,
-  forceInline = false,
-  maxDetailHeight = 400,
-}: ToolCallProps) {
-  const { openToolCall } = useToolCallSheet();
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded ?? false);
-
-  const isMobile = useIsCompactFormFactor();
-  const shouldRenderInline = !isMobile || forceInline;
-
-  const effectiveDetail = useMemo<ToolCallDetail | undefined>(() => {
-    if (detail) {
-      return detail;
-    }
-    if (args !== undefined || result !== undefined) {
-      return {
-        type: "unknown",
-        input: args ?? null,
-        output: result ?? null,
-      };
-    }
-    return undefined;
-  }, [detail, args, result]);
-
-  const targetAgentTitle = useTargetAgentTitle({ serverId, toolName, detail: effectiveDetail });
-  const presentation = useMemo(
-    () =>
-      buildToolCallPresentation({
-        agentMessage,
-        toolName,
-        status,
-        error: error ?? null,
-        detail: effectiveDetail,
-        metadata,
-        cwd,
-        targetAgentTitle,
-        resolveIcon: resolveToolCallIcon,
-      }),
-    [toolName, status, error, effectiveDetail, metadata, cwd, agentMessage, targetAgentTitle],
-  );
-  const handleOpenFile = useMemo(() => {
-    const openFilePath = presentation.openFilePath;
-    if (!openFilePath || !onOpenFilePath) {
-      return undefined;
-    }
-    return () => onOpenFilePath(openFilePath);
-  }, [presentation.openFilePath, onOpenFilePath]);
-
-  const handleToggle = useCallback(() => {
-    if (!shouldRenderInline) {
-      openToolCall({
-        toolName,
-        displayName: presentation.displayName,
-        summary: presentation.summary,
-        detail: presentation.detail,
-        errorText: presentation.errorText,
-        icon: presentation.icon,
-        showLoadingSkeleton: presentation.isLoadingDetails,
-      });
-    } else {
-      setIsExpanded((prev) => !prev);
-    }
-  }, [
-    shouldRenderInline,
-    openToolCall,
-    toolName,
-    presentation.detail,
-    presentation.displayName,
-    presentation.summary,
-    presentation.errorText,
-    presentation.icon,
-    presentation.isLoadingDetails,
-  ]);
-
-  useEffect(() => {
-    if (!onInlineDetailsHoverChange || !shouldRenderInline || isExpanded) {
-      return;
-    }
-    onInlineDetailsHoverChange(false);
-  }, [isExpanded, shouldRenderInline, onInlineDetailsHoverChange]);
-
-  useEffect(() => {
-    if (!onInlineDetailsExpandedChange) {
-      return;
-    }
-    if (!shouldRenderInline) {
-      onInlineDetailsExpandedChange(false);
-      return;
-    }
-    onInlineDetailsExpandedChange(isExpanded);
-  }, [isExpanded, shouldRenderInline, onInlineDetailsExpandedChange]);
-
-  useEffect(() => {
-    if (!onInlineDetailsExpandedChange) {
-      return () => {};
-    }
-    return () => {
-      onInlineDetailsExpandedChange(false);
-    };
-  }, [onInlineDetailsExpandedChange]);
-
-  // Render inline details for desktop
-  const renderDetails = useCallback(() => {
-    if (!shouldRenderInline) return null;
-    return (
-      <ToolCallDetailsContent
-        toolName={toolName}
-        detail={presentation.detail}
-        errorText={presentation.errorText}
-        maxHeight={maxDetailHeight}
-        showLoadingSkeleton={presentation.isLoadingDetails}
-      />
-    );
-  }, [
-    shouldRenderInline,
-    toolName,
-    presentation.detail,
-    presentation.errorText,
-    presentation.isLoadingDetails,
-    maxDetailHeight,
-  ]);
-
-  if (presentation.isPlan && effectiveDetail?.type === "plan") {
-    return (
-      <PlanCard
-        text={effectiveDetail.text}
-        outcome={presentation.planOutcome}
-        testID="timeline-plan-card"
-        disableOuterSpacing={disableOuterSpacing}
-      />
-    );
-  }
+export const ToolCall = memo(function ToolCall(props: ToolCallControllerInput) {
+  const { planCard, badgeProps, presentation } = useToolCallController(props);
 
   return (
-    <ExpandableBadge
-      testID="tool-call-badge"
-      label={displayLabel ?? presentation.displayName}
-      secondaryLabel={hideSummaryWhenCollapsed && !isExpanded ? undefined : presentation.summary}
-      copyText={copyText}
-      icon={presentation.icon}
-      isExpanded={shouldRenderInline && isExpanded}
-      onToggle={presentation.canOpenDetails ? handleToggle : undefined}
-      onOpenFile={handleOpenFile}
-      renderDetails={presentation.canOpenDetails && shouldRenderInline ? renderDetails : undefined}
-      isLoading={status === "running" || status === "executing"}
-      isError={status === "failed"}
-      isLastInSequence={isLastInSequence}
-      disableOuterSpacing={disableOuterSpacing}
-      onDetailHoverChange={onInlineDetailsHoverChange}
-    />
+    planCard ?? (
+      <ExpandableBadge
+        testID="tool-call-badge"
+        {...badgeProps}
+        copyText={props.copyText}
+        icon={presentation.icon}
+        isLastInSequence={props.isLastInSequence ?? false}
+        disableOuterSpacing={props.disableOuterSpacing}
+        onDetailHoverChange={props.onInlineDetailsHoverChange}
+      />
+    )
   );
 }, areToolCallPropsEqual);
-
-function areToolCallPropsEqual(previous: ToolCallProps, next: ToolCallProps) {
-  if (previous.toolName !== next.toolName) return false;
-  if (previous.displayLabel !== next.displayLabel) return false;
-  if (previous.hideSummaryWhenCollapsed !== next.hideSummaryWhenCollapsed) return false;
-  if (previous.copyText !== next.copyText) return false;
-  if (previous.serverId !== next.serverId) return false;
-  if (previous.agentMessage !== next.agentMessage) return false;
-  if (previous.args !== next.args) return false;
-  if (previous.result !== next.result) return false;
-  if (previous.error !== next.error) return false;
-  if (previous.status !== next.status) return false;
-  if (previous.detail !== next.detail) return false;
-  if (previous.cwd !== next.cwd) return false;
-  if (previous.metadata !== next.metadata) return false;
-  if (previous.isLastInSequence !== next.isLastInSequence) return false;
-  if (previous.disableOuterSpacing !== next.disableOuterSpacing) return false;
-  if (previous.onOpenFilePath !== next.onOpenFilePath) return false;
-  if (previous.defaultExpanded !== next.defaultExpanded) return false;
-  if (previous.forceInline !== next.forceInline) return false;
-  if (previous.maxDetailHeight !== next.maxDetailHeight) return false;
-  return true;
-}

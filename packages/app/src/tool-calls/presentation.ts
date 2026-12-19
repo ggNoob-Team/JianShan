@@ -20,6 +20,7 @@ interface BuildToolCallPresentationInput {
   status: ToolCallStatus;
   error: unknown;
   detail?: ToolCallDetail;
+  detailOmitted?: boolean;
   cwd?: string;
   metadata?: Record<string, unknown>;
   targetAgentTitle?: string;
@@ -57,9 +58,10 @@ function displayDetail(detail: ToolCallDetail | undefined): ToolCallDetail {
 export function buildToolCallPresentation(
   input: BuildToolCallPresentationInput,
 ): ToolCallPresentation {
-  const detail = input.agentMessage
-    ? buildAgentMessageDisplay(input.agentMessage).detail
-    : input.detail;
+  let detail = input.detail;
+  if (!input.detailOmitted && input.agentMessage) {
+    detail = buildAgentMessageDisplay(input.agentMessage).detail;
+  }
   const detailForDisplay = displayDetail(detail);
   const displayModel = buildToolCallDisplayModel({
     name: input.toolName,
@@ -76,7 +78,8 @@ export function buildToolCallPresentation(
     status: input.status,
     error: input.error,
   });
-  const hasDetails = Boolean(input.error) || hasMeaningfulToolCallDetail(detail);
+  const hasDetails =
+    input.detailOmitted === true || Boolean(input.error) || hasMeaningfulToolCallDetail(detail);
 
   return {
     detail,

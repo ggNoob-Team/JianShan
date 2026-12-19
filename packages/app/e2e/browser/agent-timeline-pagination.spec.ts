@@ -20,8 +20,10 @@ import {
   rememberTimelinePromptPosition,
   reloadAgentTimelineFromPersistedReplica,
   scrollTimelineUntilOlderHistoryIsReachable,
+  scrollTimelinePromptIntoView,
   scrollTimelineToOldestLoadedEdge,
   scrollTimelineToNewestLoadedEdge,
+  seedCompactToolHistoryTimeline,
   seedLongMockAgentTimeline,
   scrollThroughOlderHistoryPages,
   seedRealisticOlderTimeline,
@@ -312,6 +314,60 @@ test.describe("Agent timeline pagination", () => {
       await expectTimelinePromptVisible(page, agent.oldestPrompt);
       await scrollTimelineToNewestLoadedEdge(page);
       await expectTimelinePromptVisible(page, livePrompt);
+    } finally {
+      await agent.cleanup();
+    }
+  });
+
+  test("loads compact older tool details on demand and reuses the resolved detail", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const agent = await seedCompactToolHistoryTimeline({ turns: 120, bytes: 16 * 1024 });
+    try {
+      const history = await holdOlderHistoryPages(page, agent);
+      await openAgentTimeline(page, agent);
+      await expectTimelinePromptVisible(page, agent.newestPrompt);
+
+      await userScrollsTimelineToHistoryStart(page);
+      await history.expectRequestedPages(1);
+      history.releasePage(1);
+      await history.expectSettledWithRequestedPages(1);
+
+      const detailModes = history.beforeToolDetailModes();
+      expect(detailModes.length).toBeGreaterThan(0);
+      expect(detailModes.every((mode) => mode === "summary")).toBe(true);
+      const toolCounts = history.beforeToolCallCounts();
+      expect(toolCounts.compact).toBeGreaterThan(0);
+      expect(toolCounts.full).toBe(0);
+      const pageBytes = history.beforeResponseBytes();
+      const originalToolOutputBytes = 80 * 16 * 1024;
+      expect(pageBytes).toBeGreaterThan(0);
+      expect(pageBytes).toBeLessThan(originalToolOutputBytes / 4);
+      expect(history.itemDetailRequestCount()).toBe(0);
+
+      await scrollTimelinePromptIntoView(page, agent.newestOlderPagePrompt);
+      const timeline = page.locator('[data-testid="agent-chat-scroll"]:visible').first();
+      const promptRow = timeline
+        .locator("[data-history-row-id]")
+        .filter({ hasText: agent.newestOlderPagePrompt })
+        .first();
+      await expect(promptRow).toBeVisible();
+      const toolCallBadge = promptRow.locator(
+        "xpath=following::*[@data-testid='tool-call-badge'][1]",
+      );
+      await expect(toolCallBadge).toBeVisible();
+      await expect(toolCallBadge).toContainText("large-file.txt");
+      await expect(timeline).not.toContainText("file xxxxxxxxxx");
+
+      await toolCallBadge.click();
+      await expect(timeline).toContainText("file xxxxxxxxxx");
+      expect(history.itemDetailRequestCount()).toBe(1);
+
+      await toolCallBadge.click();
+      await toolCallBadge.click();
+      await expect(timeline).toContainText("file xxxxxxxxxx");
+      expect(history.itemDetailRequestCount()).toBe(1);
     } finally {
       await agent.cleanup();
     }

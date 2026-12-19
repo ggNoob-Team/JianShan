@@ -386,6 +386,7 @@ function canonicalToolTimeline(params: {
   error?: unknown;
   metadata?: Record<string, unknown>;
   detail?: ToolCallDetail;
+  detailOmitted?: boolean;
 }): AgentStreamEventPayload {
   const detail: ToolCallDetail = params.detail ?? {
     type: "unknown",
@@ -400,6 +401,7 @@ function canonicalToolTimeline(params: {
     status: params.status,
     detail,
     metadata: params.metadata,
+    ...(params.detailOmitted ? { detailOmitted: true } : {}),
   };
 
   const item =
@@ -1030,6 +1032,115 @@ describe("stream reducer canonical tool calls", () => {
         output: "/tmp/repo\n",
         exitCode: 0,
       },
+    });
+  });
+
+  it("preserves detailOmitted on compact history tool calls", () => {
+    const state = hydrateStreamState([
+      {
+        event: canonicalToolTimeline({
+          provider: "claude",
+          callId: "tool-compact-1",
+          name: "bash",
+          status: "completed",
+          detail: { type: "shell", command: "cat huge.log", exitCode: 0 },
+          detailOmitted: true,
+        }),
+        timestamp: new Date("2025-01-01T10:11:00Z"),
+      },
+    ]);
+
+    const tools = state.filter(isAgentToolCallItem);
+    assert.strictEqual(tools.length, 1);
+    assert.strictEqual(tools[0]?.payload.data.detailOmitted, true);
+    assert.deepStrictEqual(tools[0]?.payload.data.detail, {
+      type: "shell",
+      command: "cat huge.log",
+      exitCode: 0,
+    });
+  });
+
+  it("clears detailOmitted when a full live update arrives for the same call", () => {
+    const compact = hydrateStreamState([
+      {
+        event: canonicalToolTimeline({
+          provider: "claude",
+          callId: "tool-compact-live-1",
+          turnId: "turn-1",
+          name: "bash",
+          status: "running",
+          detail: { type: "shell", command: "cat huge.log" },
+          detailOmitted: true,
+        }),
+        timestamp: new Date("2025-01-01T10:12:00Z"),
+      },
+    ]);
+    const fullEvent = canonicalToolTimeline({
+      provider: "claude",
+      callId: "tool-compact-live-1",
+      turnId: "turn-1",
+      name: "bash",
+      status: "completed",
+      detail: {
+        type: "shell",
+        command: "cat huge.log",
+        output: "full output",
+        exitCode: 0,
+      },
+    });
+
+    const next = reduceStreamUpdate(compact, fullEvent, new Date("2025-01-01T10:12:01Z"));
+    const tools = next.filter(isAgentToolCallItem);
+
+    assert.strictEqual(tools.length, 1);
+    assert.strictEqual(tools[0]?.payload.data.detailOmitted, undefined);
+    assert.deepStrictEqual(tools[0]?.payload.data.detail, {
+      type: "shell",
+      command: "cat huge.log",
+      output: "full output",
+      exitCode: 0,
+    });
+  });
+
+  it("does not downgrade an already complete tool call when compact history overlaps it", () => {
+    const fullState = hydrateStreamState([
+      {
+        event: canonicalToolTimeline({
+          provider: "claude",
+          callId: "tool-full-overlap-1",
+          turnId: "turn-1",
+          name: "bash",
+          status: "completed",
+          detail: {
+            type: "shell",
+            command: "cat huge.log",
+            output: "full output",
+            exitCode: 0,
+          },
+        }),
+        timestamp: new Date("2025-01-01T10:13:00Z"),
+      },
+    ]);
+    const compactOverlap = canonicalToolTimeline({
+      provider: "claude",
+      callId: "tool-full-overlap-1",
+      turnId: "turn-1",
+      name: "bash",
+      status: "completed",
+      detail: { type: "shell", command: "cat huge.log", exitCode: 0 },
+      detailOmitted: true,
+    });
+
+    const next = reduceStreamUpdate(fullState, compactOverlap, new Date("2025-01-01T10:13:01Z"));
+    const tools = next.filter(isAgentToolCallItem);
+
+    assert.strictEqual(tools.length, 1);
+    assert.strictEqual(tools[0]?.payload.data.detailOmitted, undefined);
+    assert.deepStrictEqual(tools[0]?.payload.data.detail, {
+      type: "shell",
+      command: "cat huge.log",
+      output: "full output",
+      exitCode: 0,
     });
   });
 

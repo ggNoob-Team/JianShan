@@ -1,5 +1,6 @@
 import type { AgentTimelineItem, ToolCallDetail } from "./agent-sdk-types.js";
 import { timelineItemIdentity } from "@getpaseo/protocol/timeline-identity";
+import { compactTimelineItemForHistory } from "./agent-timeline-compact.js";
 
 import type { AgentTimelineRow } from "./agent-timeline-store-types.js";
 
@@ -520,6 +521,7 @@ function selectProjectedEntriesBefore(input: {
   endSeq: number;
   limit: number;
   maxBytes?: number;
+  toolDetailMode?: "full" | "summary";
 }): { entries: TimelineProjectionEntry[]; startSeq: number | null; hasOlder: boolean } {
   // Older history follows projected display order. Lifecycle updates can move an
   // entry's seqEnd without moving its display anchor, so seqStart keeps the full
@@ -541,7 +543,7 @@ function selectProjectedEntriesBefore(input: {
   while (startIndex > 0 && selectedCount < countLimit) {
     const candidate = eligible[startIndex - 1];
     if (!candidate) break;
-    const candidateBytes = estimateProjectedEntryBytes(candidate);
+    const candidateBytes = estimateProjectedEntryBytes(candidate, input.toolDetailMode);
     if (byteLimit !== null && selectedCount > 0 && selectedBytes + candidateBytes > byteLimit) {
       break;
     }
@@ -561,8 +563,15 @@ function selectProjectedEntriesBefore(input: {
 
 const PROJECTED_ENTRY_ENVELOPE_BYTES = 256;
 
-function estimateProjectedEntryBytes(entry: TimelineProjectionEntry): number {
-  return PROJECTED_ENTRY_ENVELOPE_BYTES + Buffer.byteLength(JSON.stringify(entry), "utf8");
+function estimateProjectedEntryBytes(
+  entry: TimelineProjectionEntry,
+  toolDetailMode?: "full" | "summary",
+): number {
+  const wireEntry =
+    toolDetailMode === "summary"
+      ? { ...entry, item: compactTimelineItemForHistory(entry.item) }
+      : entry;
+  return PROJECTED_ENTRY_ENVELOPE_BYTES + Buffer.byteLength(JSON.stringify(wireEntry), "utf8");
 }
 
 function selectProjectedEntriesTail(
@@ -593,6 +602,7 @@ export function selectProjectedTimelinePage(input: {
   cursorSeq?: number;
   limit?: number;
   maxBytes?: number;
+  toolDetailMode?: "full" | "summary";
 }): ProjectedTimelinePageSelection {
   const limit = input.limit === undefined ? 0 : Math.max(0, Math.floor(input.limit));
   const bounds = input.bounds ?? getTimelineBounds(input.rows);
@@ -676,6 +686,7 @@ export function selectProjectedTimelinePage(input: {
     endSeq,
     limit,
     maxBytes: input.maxBytes,
+    toolDetailMode: input.toolDetailMode,
   });
   return {
     entries: selected.entries,
@@ -684,6 +695,40 @@ export function selectProjectedTimelinePage(input: {
     hasOlder: selected.hasOlder,
     hasNewer: endSeq < bounds.maxSeq,
   };
+}
+
+/**
+ * Locate the projected entry that owned a page cursor. Exact seqEnd matches win;
+ * otherwise a single entry whose source ranges contain the cursor is accepted.
+ * Tool-call identity disambiguates overlapping projected entries when supplied.
+ */
+export function findProjectedTimelineEntryForCursor<T extends TimelineProjectionEntry>(
+  entries: readonly T[],
+  seq: number,
+  toolCall?: { callId: string; name: string },
+): T | null {
+  const containing = entries.filter(
+    (entry) =>
+      entry.seqEnd === seq ||
+      entry.sourceSeqRanges.some((range) => range.startSeq <= seq && seq <= range.endSeq),
+  );
+  if (toolCall) {
+    const matched = containing.filter(
+      (entry) =>
+        entry.item.type === "tool_call" &&
+        entry.item.callId === toolCall.callId &&
+        entry.item.name === toolCall.name,
+    );
+    if (matched.length === 0) return null;
+    if (matched.length === 1) return matched[0] ?? null;
+    const exactMatched = matched.filter((entry) => entry.seqEnd === seq);
+    return exactMatched.length === 1 ? (exactMatched[0] ?? null) : null;
+  }
+  const exact = containing.filter((entry) => entry.seqEnd === seq);
+  if (exact.length > 0) {
+    return exact.length === 1 ? (exact[0] ?? null) : null;
+  }
+  return containing.length === 1 ? (containing[0] ?? null) : null;
 }
 
 /**

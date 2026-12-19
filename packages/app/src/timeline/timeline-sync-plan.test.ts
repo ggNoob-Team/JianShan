@@ -62,6 +62,26 @@ describe("timeline sync planning", () => {
     });
   });
 
+  test("older history can request compact tool details for capable daemons", () => {
+    const plan = planTimelineOlderFetch(
+      { epoch: "epoch-1", seq: 25 },
+      {
+        limit: TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
+        maxBytes: TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
+        toolDetailMode: "summary",
+      },
+    );
+
+    expect(plan).toEqual({
+      direction: "before",
+      cursor: { epoch: "epoch-1", seq: 25 },
+      limit: TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
+      maxBytes: TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
+      projection: "projected",
+      toolDetailMode: "summary",
+    });
+  });
+
   test("an unloaded prompt jump merges a window with half a page newer than the target", () => {
     expect(planTimelinePromptJump({ epoch: "epoch-1", seq: 42 })).toEqual({
       direction: "before",
