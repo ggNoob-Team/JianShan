@@ -1,4 +1,8 @@
 import { expect, type TestInfo, type Page } from "@playwright/test";
+import {
+  TIMELINE_FETCH_PAGE_SIZE,
+  TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
+} from "@/timeline/timeline-fetch-policy";
 import { buildAgentRoute, seedMockAgentWorkspace, type MockAgentWorkspace } from "./mock-agent";
 import { readReplicaCache } from "./replica-cache-storage";
 import {
@@ -38,6 +42,11 @@ interface RealisticOlderTimelineAgent extends MockAgentWorkspace {
 const PROMPT_PREFIX = "timeline-pagination-turn";
 const LIVE_BEFORE_HYDRATION_PROMPT = "timeline live before authoritative hydration";
 const HISTORY_START_THRESHOLD_PX = 96;
+const STRESS_TURN_PROJECTED_ITEMS = 2;
+const INITIAL_TAIL_TURNS = Math.floor(TIMELINE_FETCH_PAGE_SIZE / STRESS_TURN_PROJECTED_ITEMS);
+const OLDER_HISTORY_PAGE_TURNS = Math.floor(
+  TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT / STRESS_TURN_PROJECTED_ITEMS,
+);
 
 interface TimelineViewportSnapshot {
   scrollHeight: number;
@@ -86,10 +95,12 @@ export async function seedLongMockAgentTimeline(
   return {
     ...agent,
     prompts: Array.from({ length: options.turns }, (_unused, index) => promptForTurn(index)),
-    firstOlderPagePrompt: promptForTurn(Math.max(0, options.turns - 40)),
+    firstOlderPagePrompt: promptForTurn(
+      Math.max(0, options.turns - INITIAL_TAIL_TURNS - OLDER_HISTORY_PAGE_TURNS),
+    ),
     initialTailAnchorPrompt: promptForTurn(Math.max(0, options.turns - 5)),
-    initialTailOldestPrompt: promptForTurn(Math.max(0, options.turns - 20)),
-    newestOlderPagePrompt: promptForTurn(Math.max(0, options.turns - 21)),
+    initialTailOldestPrompt: promptForTurn(Math.max(0, options.turns - INITIAL_TAIL_TURNS)),
+    newestOlderPagePrompt: promptForTurn(Math.max(0, options.turns - INITIAL_TAIL_TURNS - 1)),
     oldestPrompt: promptForTurn(0),
     newestPrompt: promptForTurn(options.turns - 1),
   };
@@ -102,7 +113,7 @@ export async function seedRealisticOlderTimeline(): Promise<RealisticOlderTimeli
     model: "ten-second-stream",
   });
 
-  const olderTurnCount = 40;
+  const olderTurnCount = 180;
   for (let index = 0; index < olderTurnCount; index += 1) {
     await agent.client.sendAgentMessage(
       agent.agentId,

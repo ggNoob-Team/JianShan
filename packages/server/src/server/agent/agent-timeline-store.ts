@@ -113,6 +113,7 @@ export class InMemoryAgentTimelineStore {
       direction: reset ? "tail" : direction,
       cursorSeq: cursor?.seq,
       limit: options?.limit ?? DEFAULT_TIMELINE_FETCH_LIMIT,
+      maxBytes: options?.maxBytes,
     });
     return {
       epoch: state.epoch,

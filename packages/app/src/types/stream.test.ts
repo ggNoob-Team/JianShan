@@ -2005,6 +2005,83 @@ describe("turn lifecycle events", () => {
     assert.strictEqual(userMessages[0]?.messageId, "provider-owned-head");
   });
 
+  it("updates a canonical user message in place instead of moving it behind the response already flushed from head", () => {
+    const submitted = createUserMessage({
+      clientMessageId: "canonical-in-place",
+      text: "keep prompt before its answer",
+      timestamp: new Date("2025-01-01T15:03:02Z"),
+    });
+    const streamedAnswer: StreamItem = {
+      kind: "assistant_message",
+      id: "assistant-before-canonical-user",
+      text: "partial answer",
+      timestamp: new Date("2025-01-01T15:03:02.500Z"),
+    };
+
+    const result = applyStreamEvent({
+      tail: [],
+      head: [submitted, streamedAnswer],
+      event: {
+        type: "timeline",
+        provider: "codex",
+        turnId: "turn-1",
+        item: {
+          type: "user_message",
+          text: submitted.text,
+          messageId: "provider-canonical-in-place",
+          clientMessageId: submitted.clientMessageId,
+        },
+      },
+      timestamp: new Date("2025-01-01T15:03:03Z"),
+      source: "canonical",
+    });
+
+    expect(result.tail.map((item) => item.kind)).toEqual(["user_message", "assistant_message"]);
+    expect(result.tail[0]).toMatchObject({
+      kind: "user_message",
+      messageId: "provider-canonical-in-place",
+      turnId: "turn-1",
+    });
+    expect(result.head).toEqual([]);
+  });
+
+  it("places a canonical prompt before later timeline-cursor rows from the same epoch", () => {
+    const submitted = createUserMessage({
+      clientMessageId: "canonical-order",
+      text: "prompt before answer",
+      timestamp: new Date("2025-01-01T15:03:02Z"),
+      timelineCursor: { epoch: "epoch-1", seq: 2 },
+    });
+    const streamedAnswer: StreamItem = {
+      kind: "assistant_message",
+      id: "assistant-after-canonical-prompt",
+      text: "answer",
+      timestamp: new Date("2025-01-01T15:03:02.500Z"),
+      timelineCursor: { epoch: "epoch-1", seq: 3 },
+    };
+
+    const result = applyStreamEvent({
+      tail: [],
+      head: [submitted, streamedAnswer],
+      event: {
+        type: "timeline",
+        provider: "codex",
+        item: {
+          type: "user_message",
+          text: submitted.text,
+          messageId: "provider-canonical-order",
+          clientMessageId: submitted.clientMessageId,
+        },
+      },
+      timestamp: new Date("2025-01-01T15:03:03Z"),
+      source: "canonical",
+      timelineCursor: { epoch: "epoch-1", seq: 2 },
+    });
+
+    expect(result.tail.map((item) => item.kind)).toEqual(["user_message", "assistant_message"]);
+    expect(result.head).toEqual([]);
+  });
+
   it("keeps a replacement assistant separate after an interrupted prompt is reconciled", () => {
     const interruptedAssistant: StreamItem = {
       kind: "assistant_message",

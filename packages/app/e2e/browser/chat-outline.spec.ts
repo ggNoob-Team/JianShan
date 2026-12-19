@@ -149,7 +149,7 @@ test.describe("desktop chat outline", () => {
         await page.setViewportSize(WIDE_VIEWPORT);
         await openAgentTimeline(page, agent);
         await expectChatOutlinePrompts(page, 80);
-        await scrollThroughOlderHistoryPages(page, 2, history);
+        await scrollThroughOlderHistoryPages(page, 1, history);
         await scrollTimelineToNewestLoadedEdge(page);
         await expectTimelinePromptNotMounted(page, prompt);
         const requestsBeforeJump = history.requestCount();
@@ -274,7 +274,7 @@ test.describe("desktop chat outline", () => {
       const history = await holdOlderHistoryPages(page, agent);
       await openAgentTimeline(page, agent);
       await expectChatOutlinePrompts(page, 80);
-      await scrollThroughOlderHistoryPages(page, 2, history);
+      await scrollThroughOlderHistoryPages(page, 1, history);
       await scrollTimelineToNewestLoadedEdge(page);
       const requestsBeforeJump = history.requestCount();
 
@@ -288,7 +288,7 @@ test.describe("desktop chat outline", () => {
       const history = await holdOlderHistoryPages(page, agent);
       await openAgentTimeline(page, agent);
       await expectChatOutlinePrompts(page, 80);
-      await scrollThroughOlderHistoryPages(page, 2, history);
+      await scrollThroughOlderHistoryPages(page, 1, history);
       await scrollTimelineToNewestLoadedEdge(page);
 
       await clickChatOutlineRowEdge(page, 30);

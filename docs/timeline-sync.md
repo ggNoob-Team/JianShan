@@ -57,11 +57,17 @@ Background retries are silent. The retry the user presses in the sync-error call
 user action and owns its pending state: `retrying` is a status the sync model publishes, not a React
 boolean, so the button reports in-flight and the callout returns to `error` when the attempt fails.
 
-Reaching the history-start threshold loads one older page and preserves the visible content anchor.
-Cursor progress does not trigger another page. The user must leave and return to the threshold unless
-the anchored page still leaves the viewport at history start, as with short or compacted content; in
-that case pagination continues as one loading operation until the page fills the viewport or history
-is exhausted.
+Reaching the history-start threshold loads one bounded older-history batch and preserves the visible
+content anchor. The batch is capped by both projected-item count and serialized bytes; one oversized
+item may exceed the byte budget so the cursor still advances. The app never chains another batch
+inside the same loading operation. If the viewport still exposes history start after the batch
+settles, pagination latches until a new user gesture.
+
+On daemons that advertise `server_info.features.agentTimelineHistoryPaging`, the next batch is
+prefetched into a one-page buffer as the reader approaches within 1.5 viewports of history start.
+The buffered page is applied only when the user-triggered load reaches the threshold and its cursor
+still matches; stale or failed prefetches are discarded. Older daemons keep the legacy 40-item
+request with no byte budget.
 
 ## Durable item anchors
 

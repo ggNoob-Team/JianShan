@@ -36,6 +36,7 @@ import {
   isHistoryStartLoadingOperation,
   rearmHistoryStartPagination,
   settleHistoryStartPagination,
+  shouldPrefetchOlderHistory,
   type HistoryStartPaginationInput,
   type HistoryStartPaginationTransition,
 } from "./history-start-pagination";
@@ -302,9 +303,12 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     onNearBottomChange,
     onReadingPositionChange,
     onNearHistoryStart,
+    onPrefetchOlderHistory,
     isLoadingOlderHistory,
     hasOlderHistory,
+    hasLocalOlderHistory,
     olderHistoryProgressKey,
+    olderHistoryRemoteProgressKey,
     scrollEnabled,
     contentMaxWidth,
     contentLeadingInset = 0,
@@ -483,6 +487,8 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
       // page here changes the virtual index before the target has mounted.
       isReady: historyStartReadyRef.current && bottomAnchorSettled && !isJumpSettling(),
       progressKey: olderHistoryProgressKey,
+      remoteProgressKey: olderHistoryRemoteProgressKey,
+      hasLocalOlderHistory,
     };
   });
   const applyHistoryStartPaginationTransition = useStableEvent(
@@ -522,6 +528,34 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     );
     applyHistoryStartPaginationTransition(transition);
   });
+  const maybePrefetchHistoryStart = useStableEvent(
+    (input: { scrolledUp: boolean; hasUpwardInputEvidence: boolean; isJumpSettling: boolean }) => {
+      if (
+        input.isJumpSettling ||
+        followOutputRef.current ||
+        !input.scrolledUp ||
+        !input.hasUpwardInputEvidence ||
+        !onPrefetchOlderHistory
+      ) {
+        return;
+      }
+      const scrollContainer = scrollContainerRef.current;
+      if (!isActiveRef.current || !scrollContainer) {
+        return;
+      }
+      if (
+        !shouldPrefetchOlderHistory({
+          distanceFromHistoryStart: scrollContainer.scrollTop,
+          viewportHeight: scrollContainer.clientHeight,
+          hasOlderHistory,
+          isLoadingOlderHistory,
+        })
+      ) {
+        return;
+      }
+      onPrefetchOlderHistory();
+    },
+  );
   const rearmHistoryStartFromUserIntent = useStableEvent(() => {
     const rearmed = rearmHistoryStartPagination(historyStartPaginationStateRef.current);
     if (rearmed === historyStartPaginationStateRef.current) {
@@ -810,10 +844,16 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
       readingAnchor.scroll(currentScrollTop);
     }
     updateScrollMetrics();
+    maybePrefetchHistoryStart({
+      scrolledUp,
+      hasUpwardInputEvidence,
+      isJumpSettling: isJumpSettling(),
+    });
     evaluateHistoryStart();
   }, [
     evaluateHistoryStart,
     isJumpSettling,
+    maybePrefetchHistoryStart,
     readingAnchor,
     stopFollowingOutputFromUserIntent,
     updateScrollMetrics,

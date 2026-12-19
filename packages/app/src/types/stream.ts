@@ -419,16 +419,44 @@ function placeCanonicalUserMessageAtTail(
   insertWhenUnmatched: boolean,
 ): Pick<UserMessageProductionResult, "items" | "message" | "matched"> {
   const produced = produceUserMessage(tail, message, null, "existing");
-  if (!produced.matched && !insertWhenUnmatched) {
+  if (!produced.matched) {
+    if (!insertWhenUnmatched) {
+      return produced;
+    }
+    return {
+      items: [...produced.items, produced.message],
+      message: produced.message,
+      matched: false,
+    };
+  }
+  const cursor = produced.message.timelineCursor;
+  if (!cursor) {
     return produced;
   }
-  const preceding = produced.matched
-    ? [...produced.items.slice(0, produced.index), ...produced.items.slice(produced.index + 1)]
-    : produced.items;
+  const remaining = [
+    ...produced.items.slice(0, produced.index),
+    ...produced.items.slice(produced.index + 1),
+  ];
+  let lowerBound = 0;
+  let upperBound = remaining.length;
+  for (let index = 0; index < remaining.length; index += 1) {
+    const itemCursor = remaining[index]?.timelineCursor;
+    if (!itemCursor || itemCursor.epoch !== cursor.epoch) continue;
+    if (itemCursor.seq < cursor.seq) {
+      lowerBound = index + 1;
+    } else if (itemCursor.seq > cursor.seq) {
+      upperBound = Math.min(upperBound, index);
+    }
+  }
+  const insertAt =
+    lowerBound > upperBound
+      ? lowerBound
+      : Math.min(Math.max(produced.index, lowerBound), upperBound);
+  remaining.splice(insertAt, 0, produced.message);
   return {
-    items: [...preceding, produced.message],
+    items: remaining,
     message: produced.message,
-    matched: produced.matched,
+    matched: true,
   };
 }
 

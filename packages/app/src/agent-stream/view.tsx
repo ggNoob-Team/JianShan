@@ -287,6 +287,7 @@ export interface AgentStreamViewProps {
     isLoadingOlder: boolean;
     progressKey: string | null;
     onLoadOlder: () => boolean | Promise<boolean>;
+    onPrefetchOlder?: () => void;
   };
 }
 
@@ -443,12 +444,14 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       hasOlder: remoteHasOlder,
       progressKey: remoteProgressKey,
       loadOlder: loadRemoteOlder,
+      prefetchOlder: prefetchRemoteOlder,
     } = historyPagination
       ? {
           isLoadingOlder: historyPagination.isLoadingOlder,
           hasOlder: historyPagination.hasOlder,
           progressKey: historyPagination.progressKey,
           loadOlder: historyPagination.onLoadOlder,
+          prefetchOlder: historyPagination.onPrefetchOlder,
         }
       : agentHistoryPagination;
     // Keep entry/exit animations off on Android due to RN dispatchDraw crashes
@@ -1270,9 +1273,12 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                     onNearBottomChange: setIsNearBottom,
                     onReadingPositionChange: handleReadingPositionChange,
                     onNearHistoryStart: loadOlder,
+                    onPrefetchOlderHistory: prefetchRemoteOlder,
                     isLoadingOlderHistory: isLoadingOlder,
                     hasOlderHistory: hasOlder,
+                    hasLocalOlderHistory: hasLocalHistory,
                     olderHistoryProgressKey: progressKey,
+                    olderHistoryRemoteProgressKey: remoteProgressKey,
                     scrollEnabled: streamScrollEnabled,
                     listStyle: stylesheet.list,
                     baseListContentContainerStyle: stylesheet.listContentContainer,
@@ -1426,7 +1432,8 @@ function historyPaginationPropsEqual(
     left?.hasOlder === right?.hasOlder &&
     left?.isLoadingOlder === right?.isLoadingOlder &&
     left?.progressKey === right?.progressKey &&
-    left?.onLoadOlder === right?.onLoadOlder
+    left?.onLoadOlder === right?.onLoadOlder &&
+    left?.onPrefetchOlder === right?.onPrefetchOlder
   );
 }
 

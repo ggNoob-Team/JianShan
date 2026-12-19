@@ -2129,6 +2129,8 @@ export const FetchAgentTimelineRequestMessageSchema = z.object({
   cursor: AgentTimelineCursorSchema.optional(),
   // 0 means "all matching rows for this query window".
   limit: z.number().int().nonnegative().optional(),
+  // Optional projected-entry payload budget for a backward history page.
+  maxBytes: z.number().int().positive().optional(),
   // Default should be projected for app timeline loading.
   projection: z.enum(["projected", "canonical"]).optional(),
   // Allow the client to merge this bounded page outside its contiguous loaded range.
@@ -4373,6 +4375,8 @@ export const ServerInfoStatusPayloadSchema = z
         rewind: z.boolean().optional(),
         // COMPAT(agentTimelinePromptIndex): added in v0.2.X, drop the gate when floor >= v0.2.X.
         agentTimelinePromptIndex: z.boolean().optional(),
+        // COMPAT(agentTimelineHistoryPaging): added in v0.14.8, remove gate after 2027-12-19.
+        agentTimelineHistoryPaging: z.boolean().optional(),
         // COMPAT(agentHistorySearch): added in v0.3.0, remove gate after 2027-02-07.
         agentHistorySearch: z.boolean().optional(),
         // COMPAT(checkoutRefresh): added in v0.1.86, remove gate after 2026-11-29.

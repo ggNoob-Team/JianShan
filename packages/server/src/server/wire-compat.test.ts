@@ -462,6 +462,37 @@ describe("wire compatibility", () => {
     );
   });
 
+  test("keeps older-history requests compatible while honoring an optional byte budget", async () => {
+    const rows: AgentTimelineRow[] = [1, 2, 3].map((seq) => ({
+      seq,
+      timestamp: `2026-05-02T00:00:0${seq}.000Z`,
+      item: { type: "user_message" as const, text: `${seq}:${"x".repeat(2048)}` },
+    }));
+
+    const legacy = await emitTimelineResponse({
+      rows,
+      request: { direction: "before", cursor: { epoch: "epoch-1", seq: 4 }, limit: 100 },
+    });
+    expect(legacy.payload.entries).toHaveLength(3);
+    expect(legacy.payload.startCursor?.seq).toBe(1);
+    expect(legacy.payload.hasOlder).toBe(false);
+
+    const budgeted = await emitTimelineResponse({
+      rows,
+      request: {
+        direction: "before",
+        cursor: { epoch: "epoch-1", seq: 4 },
+        limit: 100,
+        maxBytes: 1,
+      },
+    });
+    expect(budgeted.payload.entries).toHaveLength(1);
+    expect(budgeted.payload.startCursor?.seq).toBe(3);
+    expect(budgeted.payload.endCursor?.seq).toBe(3);
+    expect(budgeted.payload.hasOlder).toBe(true);
+    expect(FetchAgentTimelineResponseMessageSchema.parse(budgeted)).toEqual(budgeted);
+  });
+
   test("legacy worktree request shape normalizes to the same internal input as the new shape", async () => {
     const workflow = new InMemoryWorktreeWorkflow();
 

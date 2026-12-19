@@ -40,6 +40,7 @@ import {
   isHistoryStartLoadingOperation,
   rearmHistoryStartPagination,
   settleHistoryStartPagination,
+  shouldPrefetchOlderHistory,
   type HistoryStartPaginationInput,
   type HistoryStartPaginationTransition,
 } from "./history-start-pagination";
@@ -85,9 +86,12 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     isAuthoritativeHistoryReady,
     onNearBottomChange,
     onNearHistoryStart,
+    onPrefetchOlderHistory,
     isLoadingOlderHistory,
     hasOlderHistory,
+    hasLocalOlderHistory,
     olderHistoryProgressKey,
+    olderHistoryRemoteProgressKey,
     scrollEnabled,
     listStyle,
     baseListContentContainerStyle,
@@ -137,6 +141,8 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       isLoadingOlderHistory,
       isReady: historyStartReadyRef.current && hasMeasuredViewport,
       progressKey: olderHistoryProgressKey,
+      remoteProgressKey: olderHistoryRemoteProgressKey,
+      hasLocalOlderHistory,
     };
   });
   const applyHistoryStartPaginationTransition = useStableEvent(
@@ -173,6 +179,29 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       getHistoryStartPaginationInput(),
     );
     applyHistoryStartPaginationTransition(transition);
+  });
+  const maybePrefetchOlderHistory = useStableEvent(() => {
+    if (!onPrefetchOlderHistory || !isUserScrollActiveRef.current) {
+      return;
+    }
+    const metrics = streamViewportMetricsRef.current;
+    const hasMeasuredViewport =
+      metrics.viewportMeasuredForKey === metrics.containerKey &&
+      metrics.contentMeasuredForKey === metrics.containerKey;
+    if (!hasMeasuredViewport) {
+      return;
+    }
+    if (
+      !shouldPrefetchOlderHistory({
+        distanceFromHistoryStart: metrics.contentHeight - metrics.viewportHeight - metrics.offsetY,
+        viewportHeight: metrics.viewportHeight,
+        hasOlderHistory,
+        isLoadingOlderHistory,
+      })
+    ) {
+      return;
+    }
+    onPrefetchOlderHistory();
   });
   const scheduleHistoryStartSettle = useStableEvent(() => {
     let scheduler = historyStartSettleSchedulerRef.current;
@@ -402,6 +431,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     const nearBottom = isScrollEventNearBottom(event);
     onNearBottomChange(nearBottom);
 
+    maybePrefetchOlderHistory();
     evaluateHistoryStart();
 
     if (

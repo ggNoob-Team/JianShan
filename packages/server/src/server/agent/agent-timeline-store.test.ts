@@ -2,6 +2,31 @@ import { describe, expect, it } from "vitest";
 import { InMemoryAgentTimelineStore } from "./agent-timeline-store.js";
 
 describe("InMemoryAgentTimelineStore", () => {
+  it("applies a byte budget to backward projected pages", () => {
+    const store = new InMemoryAgentTimelineStore();
+    store.initialize("agent-1", {
+      epoch: "epoch-1",
+      nextSeq: 4,
+      rows: [1, 2, 3].map((seq) => ({
+        seq,
+        timestamp: `2026-01-01T00:00:0${seq}.000Z`,
+        item: { type: "user_message" as const, text: `${seq}:${"x".repeat(1024)}` },
+      })),
+    });
+
+    const result = store.fetch("agent-1", {
+      direction: "before",
+      cursor: { epoch: "epoch-1", seq: 4 },
+      limit: 100,
+      maxBytes: 1,
+    });
+
+    expect(result.rows.map((row) => row.seq)).toEqual([3]);
+    expect(result.startSeq).toBe(3);
+    expect(result.endSeq).toBe(3);
+    expect(result.hasOlder).toBe(true);
+  });
+
   it("clamps an overshooting before cursor into the bounded tail window", () => {
     const store = new InMemoryAgentTimelineStore();
     store.initialize("agent-1", {

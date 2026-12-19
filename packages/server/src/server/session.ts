@@ -8580,6 +8580,7 @@ export class Session {
         direction,
         cursor,
         limit: pageLimit,
+        maxBytes: msg.maxBytes,
       });
       const selectedTimeline = {
         timeline: fetchedControlTimeline,

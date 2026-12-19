@@ -94,7 +94,7 @@ test.describe("Agent timeline pagination", () => {
 
   test("loads one page each time the user returns to history start", async ({ page }) => {
     test.setTimeout(120_000);
-    const agent = await seedLongMockAgentTimeline({ turns: 80 });
+    const agent = await seedLongMockAgentTimeline({ turns: 120 });
     try {
       const history = await holdOlderHistoryPages(page, agent);
       await openAgentTimeline(page, agent);
@@ -204,9 +204,11 @@ test.describe("Agent timeline pagination", () => {
     }
   });
 
-  test("keeps loading while older pages still leave history start exposed", async ({ page }) => {
+  test("loads one bounded batch per gesture when history start remains exposed", async ({
+    page,
+  }) => {
     test.setTimeout(120_000);
-    const agent = await seedLongMockAgentTimeline({ turns: 80 });
+    const agent = await seedLongMockAgentTimeline({ turns: 120 });
     try {
       await makeLoadedTimelineFitViewport(page);
       const history = await holdOlderHistoryPages(page, agent);
@@ -216,9 +218,17 @@ test.describe("Agent timeline pagination", () => {
       await expect(page.getByTestId("load-older-history-spinner")).toBeVisible();
 
       history.releasePage(1);
-      await history.expectRequestedPages(2);
+      await expect(page.getByTestId("load-older-history-spinner")).toBeHidden();
       await expectTimelineAtHistoryStart(page);
+      await history.expectSettledWithRequestedPages(1);
+
+      await userScrollsTimelineToHistoryStart(page);
+      await history.expectRequestedPages(2);
       await expect(page.getByTestId("load-older-history-spinner")).toBeVisible();
+
+      history.releasePage(2);
+      await expect(page.getByTestId("load-older-history-spinner")).toBeHidden();
+      await history.expectSettledWithRequestedPages(2);
     } finally {
       await agent.cleanup();
     }

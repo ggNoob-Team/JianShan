@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { TIMELINE_FETCH_PAGE_SIZE } from "@/timeline/timeline-fetch-policy";
+import {
+  TIMELINE_FETCH_PAGE_SIZE,
+  TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
+  TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
+} from "@/timeline/timeline-fetch-policy";
 import {
   isTimelineCatchUpComplete,
   isTimelineResumeSnapshotAuthoritative,
@@ -36,6 +40,24 @@ describe("timeline sync planning", () => {
       direction: "before",
       cursor: { epoch: "epoch-1", seq: 25 },
       limit: TIMELINE_FETCH_PAGE_SIZE,
+      projection: "projected",
+    });
+  });
+
+  test("older history accepts a byte-budgeted page for capable daemons", () => {
+    const plan = planTimelineOlderFetch(
+      { epoch: "epoch-1", seq: 25 },
+      {
+        limit: TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
+        maxBytes: TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
+      },
+    );
+
+    expect(plan).toEqual({
+      direction: "before",
+      cursor: { epoch: "epoch-1", seq: 25 },
+      limit: TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
+      maxBytes: TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
       projection: "projected",
     });
   });

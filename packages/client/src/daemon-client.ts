@@ -754,6 +754,7 @@ export interface FetchAgentTimelineOptions {
   direction?: FetchAgentTimelineDirection;
   cursor?: FetchAgentTimelineCursor;
   limit?: number;
+  maxBytes?: number;
   projection?: FetchAgentTimelineProjection;
   mergeWindow?: boolean;
   requestId?: string;
@@ -3859,6 +3860,7 @@ export class DaemonClient {
       ...(options.direction ? { direction: options.direction } : {}),
       ...(options.cursor ? { cursor: options.cursor } : {}),
       ...(typeof options.limit === "number" ? { limit: options.limit } : {}),
+      ...(typeof options.maxBytes === "number" ? { maxBytes: options.maxBytes } : {}),
       ...(options.projection ? { projection: options.projection } : {}),
       ...(options.mergeWindow === true ? { mergeWindow: true } : {}),
     });

@@ -3225,6 +3225,28 @@ export class HostRuntimeStore {
     return page;
   }
 
+  async fetchAgentTimelinePage(
+    serverId: string,
+    agentId: string,
+    request: Parameters<DaemonClient["fetchAgentTimeline"]>[1],
+  ): Promise<Awaited<ReturnType<DaemonClient["fetchAgentTimeline"]>>> {
+    const directory = this.directorySyncByServer.get(serverId);
+    if (!directory) throw new Error(`Unknown host runtime for serverId ${serverId}`);
+    return directory.fetchTimeline(agentId, request);
+  }
+
+  applyAgentTimelinePage(
+    serverId: string,
+    agentId: string,
+    page: Awaited<ReturnType<DaemonClient["fetchAgentTimeline"]>>,
+  ): boolean {
+    const owner = useSessionStore.getState().sessions[serverId]?.viewedTimelineSync;
+    if (!owner) return false;
+    owner.flushStreamAgent(agentId);
+    owner.applyTimelineResponse(page);
+    return true;
+  }
+
   createViewedTimelineOwner(
     serverId: string,
     ports: ViewedTimelineOwnerPorts,

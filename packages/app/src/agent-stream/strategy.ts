@@ -87,9 +87,12 @@ export interface StreamRenderInput {
   // is in the transcript. Only the web viewport measures it today.
   onReadingPositionChange?: (rowId: string | null) => void;
   onNearHistoryStart: () => boolean | Promise<boolean>;
+  onPrefetchOlderHistory?: () => void;
   isLoadingOlderHistory: boolean;
   hasOlderHistory: boolean;
+  hasLocalOlderHistory?: boolean;
   olderHistoryProgressKey: string | null;
+  olderHistoryRemoteProgressKey?: string | null;
   scrollEnabled: boolean;
   listStyle: StyleProp<ViewStyle>;
   baseListContentContainerStyle: StyleProp<ViewStyle>;

@@ -519,21 +519,50 @@ function selectProjectedEntriesBefore(input: {
   entries: readonly TimelineProjectionEntry[];
   endSeq: number;
   limit: number;
+  maxBytes?: number;
 }): { entries: TimelineProjectionEntry[]; startSeq: number | null; hasOlder: boolean } {
   // Older history follows projected display order. Lifecycle updates can move an
   // entry's seqEnd without moving its display anchor, so seqStart keeps the full
   // projected item on exactly one backward page.
   const eligible = input.entries.filter((entry) => entry.seqStart <= input.endSeq);
-  const selected =
-    input.limit === 0 || input.limit >= eligible.length
-      ? eligible
-      : eligible.slice(eligible.length - input.limit);
+  if (eligible.length === 0) {
+    return { entries: [], startSeq: null, hasOlder: false };
+  }
+
+  const countLimit = input.limit === 0 ? eligible.length : Math.min(eligible.length, input.limit);
+  const byteLimit =
+    input.maxBytes !== undefined && Number.isFinite(input.maxBytes) && input.maxBytes > 0
+      ? input.maxBytes
+      : null;
+  let startIndex = eligible.length;
+  let selectedCount = 0;
+  let selectedBytes = 0;
+
+  while (startIndex > 0 && selectedCount < countLimit) {
+    const candidate = eligible[startIndex - 1];
+    if (!candidate) break;
+    const candidateBytes = estimateProjectedEntryBytes(candidate);
+    if (byteLimit !== null && selectedCount > 0 && selectedBytes + candidateBytes > byteLimit) {
+      break;
+    }
+    startIndex -= 1;
+    selectedCount += 1;
+    selectedBytes += candidateBytes;
+  }
+
+  const selected = eligible.slice(startIndex);
 
   return {
     entries: selected,
     startSeq: selected[0]?.seqStart ?? null,
-    hasOlder: selected.length < eligible.length,
+    hasOlder: startIndex > 0,
   };
+}
+
+const PROJECTED_ENTRY_ENVELOPE_BYTES = 256;
+
+function estimateProjectedEntryBytes(entry: TimelineProjectionEntry): number {
+  return PROJECTED_ENTRY_ENVELOPE_BYTES + Buffer.byteLength(JSON.stringify(entry), "utf8");
 }
 
 function selectProjectedEntriesTail(
@@ -563,6 +592,7 @@ export function selectProjectedTimelinePage(input: {
   direction: TimelineLimitDirection;
   cursorSeq?: number;
   limit?: number;
+  maxBytes?: number;
 }): ProjectedTimelinePageSelection {
   const limit = input.limit === undefined ? 0 : Math.max(0, Math.floor(input.limit));
   const bounds = input.bounds ?? getTimelineBounds(input.rows);
@@ -641,7 +671,12 @@ export function selectProjectedTimelinePage(input: {
     };
   }
 
-  const selected = selectProjectedEntriesBefore({ entries: projectedAll, endSeq, limit });
+  const selected = selectProjectedEntriesBefore({
+    entries: projectedAll,
+    endSeq,
+    limit,
+    maxBytes: input.maxBytes,
+  });
   return {
     entries: selected.entries,
     startSeq: selected.startSeq,

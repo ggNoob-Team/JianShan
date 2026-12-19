@@ -25,6 +25,11 @@ export interface AgentTimelineFetchOptions {
    * - 0: all rows in the selected window
    */
   limit?: number;
+  /**
+   * Approximate serialized projected-entry budget for a backward page.
+   * The store always returns at least one entry so the cursor can advance.
+   */
+  maxBytes?: number;
 }
 
 export interface AgentTimelineWindow {

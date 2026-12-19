@@ -1801,6 +1801,75 @@ test("honors explicit fetchAgentTimeline timeout below the session RPC default",
   await expect(responsePromise).rejects.toThrow("Timeout waiting for message (2000ms)");
 });
 
+test("encodes an optional maxBytes budget on fetchAgentTimeline requests", async () => {
+  const logger = createMockLogger();
+  const mock = createMockTransport();
+
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "clsk_unit_test",
+    logger,
+    reconnect: { enabled: false },
+    transportFactory: () => mock.transport,
+  });
+  clients.push(client);
+
+  const connectPromise = client.connect();
+  mock.triggerOpen();
+  await connectPromise;
+
+  const responsePromise = client.fetchAgentTimeline("agent-1", {
+    requestId: "req-timeline-budget",
+    direction: "before",
+    cursor: { epoch: "epoch-1", seq: 25 },
+    limit: 160,
+    maxBytes: 524_288,
+    projection: "projected",
+  });
+
+  expect(parseSentFrame(mock.sent[0])).toEqual({
+    type: "fetch_agent_timeline_request",
+    requestId: "req-timeline-budget",
+    agentId: "agent-1",
+    direction: "before",
+    cursor: { epoch: "epoch-1", seq: 25 },
+    limit: 160,
+    maxBytes: 524_288,
+    projection: "projected",
+  });
+
+  mock.triggerMessage(
+    wrapSessionMessage({
+      type: "fetch_agent_timeline_response",
+      payload: {
+        requestId: "req-timeline-budget",
+        agentId: "agent-1",
+        agent: null,
+        direction: "before",
+        projection: "projected",
+        epoch: "epoch-1",
+        reset: false,
+        staleCursor: false,
+        gap: false,
+        window: { minSeq: 1, maxSeq: 25, nextSeq: 26 },
+        startCursor: { epoch: "epoch-1", seq: 20 },
+        endCursor: { epoch: "epoch-1", seq: 24 },
+        hasOlder: true,
+        hasNewer: false,
+        entries: [],
+        error: null,
+      },
+    }),
+  );
+
+  await expect(responsePromise).resolves.toMatchObject({
+    direction: "before",
+    startCursor: { epoch: "epoch-1", seq: 20 },
+    endCursor: { epoch: "epoch-1", seq: 24 },
+    hasOlder: true,
+  });
+});
+
 test("lists the full agent prompt index", async () => {
   const logger = createMockLogger();
   const mock = createMockTransport();

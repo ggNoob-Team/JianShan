@@ -722,6 +722,99 @@ describe("selectProjectedTimelinePage", () => {
     expect(exhausted.entries).toEqual([]);
   });
 
+  test("before maxBytes bounds each page and continues through the full history", () => {
+    const rows: AgentTimelineRow[] = Array.from({ length: 12 }, (_, index) => ({
+      seq: index + 1,
+      timestamp: new Date(1000 + index).toISOString(),
+      item: {
+        type: "user_message" as const,
+        text: `${index}:${"x".repeat(1024)}`,
+      },
+    }));
+    const pages: ReturnType<typeof selectProjectedTimelinePage>[] = [];
+    let cursorSeq = 13;
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const page = selectProjectedTimelinePage({
+        rows,
+        direction: "before",
+        cursorSeq,
+        limit: 100,
+        maxBytes: 3_000,
+      });
+      if (page.entries.length === 0) break;
+      pages.push(page);
+      cursorSeq = page.startSeq ?? 0;
+      if (!page.hasOlder) break;
+    }
+
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages[0]?.entries.length).toBeLessThan(rows.length);
+    const coveredSeqs: number[] = [];
+    for (const page of pages) {
+      for (const entry of page.entries) {
+        coveredSeqs.push(entry.seqStart);
+      }
+    }
+    coveredSeqs.sort((left, right) => left - right);
+    expect(coveredSeqs).toEqual(rows.map((row) => row.seq));
+    expect(new Set(coveredSeqs).size).toBe(rows.length);
+    expect(pages.at(-1)?.hasOlder).toBe(false);
+  });
+
+  test("before maxBytes always returns one oversized entry so pagination can advance", () => {
+    const rows: AgentTimelineRow[] = Array.from({ length: 3 }, (_, index) => ({
+      seq: index + 1,
+      timestamp: new Date(1000 + index).toISOString(),
+      item: {
+        type: "user_message" as const,
+        text: `${index}:${"x".repeat(2048)}`,
+      },
+    }));
+
+    const page = selectProjectedTimelinePage({
+      rows,
+      direction: "before",
+      cursorSeq: 4,
+      limit: 100,
+      maxBytes: 1,
+    });
+
+    expect(page.entries.map((entry) => entry.seqStart)).toEqual([3]);
+    expect(page.startSeq).toBe(3);
+    expect(page.endSeq).toBe(3);
+    expect(page.hasOlder).toBe(true);
+  });
+
+  test("before limit and maxBytes both bound the selected page", () => {
+    const rows: AgentTimelineRow[] = Array.from({ length: 6 }, (_, index) => ({
+      seq: index + 1,
+      timestamp: new Date(1000 + index).toISOString(),
+      item: {
+        type: "user_message" as const,
+        text: `${index}:${"x".repeat(1024)}`,
+      },
+    }));
+
+    const limitedByCount = selectProjectedTimelinePage({
+      rows,
+      direction: "before",
+      cursorSeq: 7,
+      limit: 2,
+      maxBytes: 1_000_000,
+    });
+    const limitedByBytes = selectProjectedTimelinePage({
+      rows,
+      direction: "before",
+      cursorSeq: 7,
+      limit: 100,
+      maxBytes: 1,
+    });
+
+    expect(limitedByCount.entries.map((entry) => entry.seqStart)).toEqual([5, 6]);
+    expect(limitedByBytes.entries.map((entry) => entry.seqStart)).toEqual([6]);
+  });
+
   test("before pages place a full wide tool on the page containing its projected anchor", () => {
     const rows: AgentTimelineRow[] = [
       toolRow(1, "running"),
