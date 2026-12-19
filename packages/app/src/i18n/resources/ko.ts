@@ -2768,6 +2768,22 @@ export const ko: TranslationResources = {
           detailed: "전체 세부정보",
         },
       },
+      userMessageStyle: {
+        title: "메시지 버블",
+        label: "메시지 버블 스타일",
+        description: "채팅에서 사용자 메시지가 표시되는 방식을 선택하세요",
+        previewLabel: "실시간 미리보기",
+        previewText: "변경 사항은 채팅에 즉시 적용됩니다.",
+        options: {
+          classic: "클래식",
+          minimal: "미니멀",
+          tonal: "톤",
+          accent: "강조",
+          editorial: "에디토리얼",
+          terminal: "터미널",
+          midnight: "미드나이트",
+        },
+      },
       language: {
         label: "언어",
         description: "앱 언어",

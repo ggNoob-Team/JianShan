@@ -2819,6 +2819,22 @@ export const es: TranslationResources = {
           detailed: "Detalle completo",
         },
       },
+      userMessageStyle: {
+        title: "Burbujas de mensaje",
+        label: "Estilo de burbuja de mensaje",
+        description: "Elige cómo se ven tus mensajes en el chat",
+        previewLabel: "Vista previa en vivo",
+        previewText: "Los cambios se aplican de inmediato en el chat.",
+        options: {
+          classic: "Clásico",
+          minimal: "Mínimo",
+          tonal: "Tonal",
+          accent: "Acento",
+          editorial: "Editorial",
+          terminal: "Terminal",
+          midnight: "Medianoche",
+        },
+      },
       language: {
         label: "Idioma",
         description: "Idioma de la aplicación",

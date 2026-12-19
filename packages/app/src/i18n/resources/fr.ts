@@ -2818,6 +2818,22 @@ export const fr: TranslationResources = {
           detailed: "Détails complets",
         },
       },
+      userMessageStyle: {
+        title: "Bulles de message",
+        label: "Style de bulle de message",
+        description: "Choisissez l’apparence de vos messages dans le chat",
+        previewLabel: "Aperçu en direct",
+        previewText: "Les modifications s’appliquent immédiatement dans le chat.",
+        options: {
+          classic: "Classique",
+          minimal: "Minimal",
+          tonal: "Tonal",
+          accent: "Accent",
+          editorial: "Éditorial",
+          terminal: "Terminal",
+          midnight: "Minuit",
+        },
+      },
       language: {
         label: "Langue",
         description: "Langue de l’application",

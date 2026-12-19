@@ -2799,6 +2799,22 @@ export const ptBR: TranslationResources = {
           detailed: "Detalhes completos",
         },
       },
+      userMessageStyle: {
+        title: "Balões de mensagem",
+        label: "Estilo do balão de mensagem",
+        description: "Escolha como suas mensagens aparecem no chat",
+        previewLabel: "Pré-visualização ao vivo",
+        previewText: "As alterações são aplicadas imediatamente no chat.",
+        options: {
+          classic: "Clássico",
+          minimal: "Minimalista",
+          tonal: "Tonal",
+          accent: "Destaque",
+          editorial: "Editorial",
+          terminal: "Terminal",
+          midnight: "Meia-noite",
+        },
+      },
       language: {
         label: "Idioma",
         description: "Idioma do app",

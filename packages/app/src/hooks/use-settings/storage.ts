@@ -20,6 +20,11 @@ import {
 } from "@/components/sidebar/display-preferences/row-items";
 import { isNative } from "@/constants/platform";
 import {
+  DEFAULT_USER_MESSAGE_BUBBLE_STYLE,
+  USER_MESSAGE_BUBBLE_STYLES,
+  type UserMessageBubbleStyle,
+} from "@/styles/user-message-bubble-style";
+import {
   DEFAULT_CONTENT_MAX_WIDTH,
   FONT_SIZE,
   PLUGIN_THEME_PREFERENCE,
@@ -105,6 +110,7 @@ export interface AppSettings {
   usage: UsagePreferences;
   autoExpandReasoning: boolean;
   toolCallDetailLevel: ToolCallDetailLevel;
+  userMessageStyle: UserMessageBubbleStyle;
   chatOutlineEnabled: boolean;
   /** Open the smart quick-input page once per cold launch when a workspace was restored. */
   quickInputEnabled: boolean;
@@ -165,6 +171,7 @@ export const DEFAULT_CLIENT_SETTINGS: AppSettings = {
   usage: DEFAULT_USAGE_PREFERENCES,
   autoExpandReasoning: false,
   toolCallDetailLevel: "detailed",
+  userMessageStyle: DEFAULT_USER_MESSAGE_BUBBLE_STYLE,
   chatOutlineEnabled: true,
   quickInputEnabled: true,
   vimKeybindings: false,
@@ -267,6 +274,7 @@ const StoredAppSettingsSchema = z
       .or(z.literal("concise").transform(() => "overview" as const))
       .optional()
       .catch("detailed"),
+    userMessageStyle: z.enum(USER_MESSAGE_BUBBLE_STYLES).catch(DEFAULT_USER_MESSAGE_BUBBLE_STYLE),
     // COMPAT(compactToolCalls): migrated in v0.1.105, remove after 2027-01-12.
     compactToolCalls: z.boolean().optional().catch(undefined),
     chatOutlineEnabled: z.boolean().catch(true),

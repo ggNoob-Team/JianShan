@@ -2777,6 +2777,22 @@ export const ja: TranslationResources = {
           detailed: "すべての詳細",
         },
       },
+      userMessageStyle: {
+        title: "メッセージバブル",
+        label: "メッセージバブルのスタイル",
+        description: "チャットでのユーザーメッセージの表示スタイルを選択",
+        previewLabel: "ライブプレビュー",
+        previewText: "変更はチャットにすぐ反映されます。",
+        options: {
+          classic: "クラシック",
+          minimal: "ミニマル",
+          tonal: "トーン",
+          accent: "アクセント",
+          editorial: "エディトリアル",
+          terminal: "ターミナル",
+          midnight: "ミッドナイト",
+        },
+      },
       language: {
         label: "言語",
         description: "アプリの言語",

@@ -950,9 +950,16 @@ test.describe("completed turn presentation", () => {
       repoPrefix: "message-shadow-",
       title: "Message shadow",
       initialPrompt: prompt,
+      clientName: "E2E Seed",
     });
     try {
       await agent.client.waitForFinish(agent.agentId, 30_000);
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "@paseo:app-settings",
+          JSON.stringify({ theme: "light", userMessageStyle: "classic" }),
+        );
+      });
       await openAgentRoute(page, agent);
       await expectComposerVisible(page);
       const userMessage = page.getByTestId("user-message").filter({ hasText: prompt });

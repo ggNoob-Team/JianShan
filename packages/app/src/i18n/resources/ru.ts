@@ -2796,6 +2796,22 @@ export const ru: TranslationResources = {
           detailed: "Все подробности",
         },
       },
+      userMessageStyle: {
+        title: "Пузыри сообщений",
+        label: "Стиль пузыря сообщения",
+        description: "Выберите, как ваши сообщения отображаются в чате",
+        previewLabel: "Живой предпросмотр",
+        previewText: "Изменения сразу применяются в чате.",
+        options: {
+          classic: "Классический",
+          minimal: "Минимальный",
+          tonal: "Тональный",
+          accent: "Акцентный",
+          editorial: "Редакционный",
+          terminal: "Терминал",
+          midnight: "Полночь",
+        },
+      },
       language: {
         label: "Язык",
         description: "Язык приложения",

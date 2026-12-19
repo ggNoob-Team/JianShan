@@ -12,6 +12,7 @@ import { useRetainedPanelActive } from "@/components/retained-panel";
 import { RewindMenu, type RewindMode } from "@/components/rewind/rewind-menu";
 import { useRewindAgentMutation } from "@/components/rewind/use-rewind-agent-mutation";
 import { TaskListRow } from "@/components/task-list-row";
+import { UserMessageBubble, UserMessageBubbleText } from "@/components/user-message-bubble";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -19,6 +20,10 @@ import { useHasFinePointer } from "@/hooks/use-fine-pointer";
 import { AddToNotesButton } from "@/notes/add-to-notes-button";
 import { isNative, isWeb } from "@/constants/platform";
 import { useRevealedText, type MarkdownPhase } from "@/hooks/use-revealed-text";
+import type {
+  UserMessageBubbleColorScheme,
+  UserMessageBubbleStyle,
+} from "@/styles/user-message-bubble-style";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
 import {
@@ -105,6 +110,8 @@ interface UserMessageProps {
   isLastInGroup?: boolean;
   isPending?: boolean;
   disableOuterSpacing?: boolean;
+  bubbleStyle: UserMessageBubbleStyle;
+  bubbleColorScheme: UserMessageBubbleColorScheme;
 }
 
 const MessageOuterSpacingContext = createContext(false);
@@ -313,33 +320,6 @@ const userMessageStylesheet = StyleSheet.create((theme) => ({
   containerLastInGroup: {
     marginBottom: theme.spacing[4],
   },
-  bubble: {
-    backgroundColor: theme.colors.surface3,
-    borderColor: theme.colors.surface4,
-    borderRadius: theme.borderRadius["2xl"],
-    borderTopRightRadius: theme.borderRadius.sm,
-    borderWidth: theme.borderWidth[1],
-    paddingHorizontal: theme.spacing[4],
-    paddingVertical: theme.spacing[4],
-    minWidth: 0,
-    flexShrink: 1,
-    ...theme.shadow.sm,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.24,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  text: {
-    color: theme.colors.foreground,
-    fontSize: theme.fontSize.content,
-    ...(isWeb
-      ? {
-          lineHeight: Math.round(theme.fontSize.content * 1.4),
-          overflowWrap: "anywhere" as const,
-        }
-      : {}),
-  },
   imagePreviewContainer: {
     flexDirection: "row",
     gap: theme.spacing[2],
@@ -420,6 +400,8 @@ export const UserMessage = memo(function UserMessage({
   isLastInGroup = true,
   isPending = false,
   disableOuterSpacing,
+  bubbleStyle,
+  bubbleColorScheme,
 }: UserMessageProps) {
   const isCompact = useIsCompactFormFactor();
   const hasFinePointer = useHasFinePointer();
@@ -495,7 +477,7 @@ export const UserMessage = memo(function UserMessage({
         onPointerEnter={handlePointerEnter}
         onPointerLeave={handlePointerLeave}
       >
-        <View style={userMessageStylesheet.bubble} testID="user-message-bubble">
+        <UserMessageBubble bubbleStyle={bubbleStyle} colorScheme={bubbleColorScheme}>
           {hasImages ? (
             <View style={imagePreviewContainerStyle}>
               {images.map((image) => (
@@ -527,11 +509,14 @@ export const UserMessage = memo(function UserMessage({
             </View>
           ) : null}
           {hasText ? (
-            <Text selectable style={userMessageStylesheet.text} dataSet={MESSAGE_TEXT_DATASET}>
-              {message}
-            </Text>
+            <UserMessageBubbleText
+              bubbleStyle={bubbleStyle}
+              colorScheme={bubbleColorScheme}
+              message={message}
+              dataSet={MESSAGE_TEXT_DATASET}
+            />
           ) : null}
-        </View>
+        </UserMessageBubble>
         {hasText ? (
           <View
             style={trailingRowStyle}

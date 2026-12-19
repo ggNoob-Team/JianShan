@@ -2725,6 +2725,22 @@ export const zhCN: TranslationResources = {
           detailed: "完整详情",
         },
       },
+      userMessageStyle: {
+        title: "消息气泡",
+        label: "消息气泡风格",
+        description: "选择用户消息在聊天中的显示风格",
+        previewLabel: "实时预览",
+        previewText: "切换后会在聊天中立即生效。",
+        options: {
+          classic: "经典",
+          minimal: "极简",
+          tonal: "柔光",
+          accent: "强调",
+          editorial: "纸页",
+          terminal: "终端",
+          midnight: "墨夜",
+        },
+      },
       language: {
         label: "语言",
         description: "应用语言",

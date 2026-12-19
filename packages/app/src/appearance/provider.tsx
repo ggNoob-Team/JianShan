@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { UnistylesRuntime } from "react-native-unistyles";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
   DEFAULT_THEME_PREFERENCE,
   resolveContentMaxWidth,
@@ -21,6 +22,7 @@ import {
 } from "@/plugins/themes";
 import { PLUGIN_THEME_NAMES, PLUGIN_THEME_PREFERENCE, THEME_TO_UNISTYLES } from "@/styles/theme";
 import { applyAppearance } from "./apply";
+import { resolveThemeColorScheme, ThemeColorSchemeProvider } from "./color-scheme";
 import { AppearanceSystemBars } from "./system-bars";
 
 interface ContributedThemes {
@@ -64,6 +66,12 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     if (settings.theme !== PLUGIN_THEME_PREFERENCE) return null;
     return options.find((option) => option.id === settings.pluginThemeId) ?? null;
   }, [options, settings.pluginThemeId, settings.theme]);
+  const systemColorScheme = useColorScheme();
+  const colorScheme = resolveThemeColorScheme(
+    settings.theme,
+    selected?.theme ?? null,
+    systemColorScheme,
+  );
 
   useEffect(() => {
     if (isLoading) return;
@@ -109,8 +117,10 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 
   return (
     <ContributedThemesContext.Provider value={value}>
-      <AppearanceSystemBars />
-      {children}
+      <ThemeColorSchemeProvider colorScheme={colorScheme}>
+        <AppearanceSystemBars />
+        {children}
+      </ThemeColorSchemeProvider>
     </ContributedThemesContext.Provider>
   );
 }

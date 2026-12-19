@@ -2784,6 +2784,22 @@ export const ar: TranslationResources = {
           detailed: "التفاصيل الكاملة",
         },
       },
+      userMessageStyle: {
+        title: "فقاعات الرسائل",
+        label: "نمط فقاعة الرسالة",
+        description: "اختر كيفية ظهور رسائلك في الدردشة",
+        previewLabel: "معاينة مباشرة",
+        previewText: "تُطبَّق التغييرات فورًا في الدردشة.",
+        options: {
+          classic: "كلاسيكي",
+          minimal: "بسيط",
+          tonal: "متدرج",
+          accent: "مميز",
+          editorial: "تحريري",
+          terminal: "طرفية",
+          midnight: "منتصف الليل",
+        },
+      },
       language: {
         label: "لغة",
         description: "لغة التطبيق",

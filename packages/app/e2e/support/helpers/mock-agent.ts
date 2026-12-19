@@ -14,6 +14,7 @@ export interface MockAgentWorkspace {
 export interface MockAgentOptions {
   repoPrefix: string;
   title: string;
+  clientName?: string;
   repo?: Parameters<typeof seedWorkspace>[0]["repo"];
   port?: number;
   initialPrompt?: string;
@@ -33,6 +34,7 @@ export async function seedMockAgentWorkspace(
 ): Promise<MockAgentWorkspace> {
   const workspace = await seedWorkspace({
     repoPrefix: options.repoPrefix,
+    clientName: options.clientName,
     repo: options.repo,
     port: options.port,
   });

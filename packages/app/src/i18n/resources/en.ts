@@ -2888,6 +2888,22 @@ export const en = {
           detailed: "Full detail",
         },
       },
+      userMessageStyle: {
+        title: "Message bubbles",
+        label: "Message bubble style",
+        description: "Choose how your messages appear in chat",
+        previewLabel: "Live preview",
+        previewText: "Changes apply immediately in chat.",
+        options: {
+          classic: "Classic",
+          minimal: "Minimal",
+          tonal: "Tonal",
+          accent: "Accent",
+          editorial: "Editorial",
+          terminal: "Terminal",
+          midnight: "Midnight",
+        },
+      },
       language: {
         label: "Language",
         description: "App language",

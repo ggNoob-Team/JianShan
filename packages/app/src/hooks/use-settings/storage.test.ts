@@ -885,6 +885,49 @@ describe("appearance settings", () => {
     expect((await loadAppSettingsFromStorage(deps)).toolCallDetailLevel).toBe("detailed");
   });
 
+  it("defaults the user message bubble style to minimal", async () => {
+    const result = await loadAppSettingsFromStorage(makeDeps());
+
+    expect(result.userMessageStyle).toBe("minimal");
+  });
+
+  it.each(["classic", "minimal", "tonal", "accent", "editorial", "terminal", "midnight"] as const)(
+    "loads the persisted %s user message bubble style",
+    async (userMessageStyle) => {
+      const deps = makeDeps({
+        storage: createInMemoryKeyValueStorage({
+          [APP_SETTINGS_KEY]: JSON.stringify({ userMessageStyle }),
+        }),
+      });
+
+      expect((await loadAppSettingsFromStorage(deps)).userMessageStyle).toBe(userMessageStyle);
+    },
+  );
+
+  it("falls back to minimal for an unrecognized user message bubble style", async () => {
+    const deps = makeDeps({
+      storage: createInMemoryKeyValueStorage({
+        [APP_SETTINGS_KEY]: JSON.stringify({ userMessageStyle: "neon" }),
+      }),
+    });
+
+    expect((await loadAppSettingsFromStorage(deps)).userMessageStyle).toBe("minimal");
+  });
+
+  it("persists the selected user message bubble style", async () => {
+    const deps = makeDeps();
+    await saveAppSettings({
+      queryClient: new QueryClient(),
+      updates: { userMessageStyle: "terminal" },
+      deps,
+    });
+
+    expect(JSON.parse(deps.storage.entries.get(APP_SETTINGS_KEY) ?? "null")).toMatchObject({
+      userMessageStyle: "terminal",
+    });
+    expect((await loadAppSettingsFromStorage(deps)).userMessageStyle).toBe("terminal");
+  });
+
   it("migrates a switched-off checks row item to the hidden checks display", async () => {
     const deps = makeDeps({
       storage: createInMemoryKeyValueStorage({
