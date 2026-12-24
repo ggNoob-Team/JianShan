@@ -17,7 +17,7 @@ Git worktree 是工作区的一种。
 worktree 默认存放在 `$PASEO_HOME/worktrees/` 下，按源检出路径的哈希分组。你可以用 `config.json` 中的 `worktrees.root` 修改基础目录。每个 worktree 在其工作区创建时获得一个 slug 和一个分支。
 
 ```
-~/.paseo/worktrees/
+~/.qiandaolake/worktrees/
 └── 1vnnm9k3/               # hash of source checkout path
     ├── tidy-fox/           # worktree slug
     └── bold-owl/
@@ -152,10 +152,10 @@ paseo workspace create \
 
 ### 动态端口分配 {#dynamic-port-allocation}
 
-默认情况下，Paseo 向操作系统请求一个可用的临时端口。可以在 `~/.paseo/config.json` 中全局配置端口范围，也可以在 `paseo.json` 中按项目配置：
+默认情况下，Paseo 向操作系统请求一个可用的临时端口。可以在 `~/.qiandaolake/config.json` 中全局配置端口范围，也可以在 `paseo.json` 中按项目配置：
 
 ```json
-// ~/.paseo/config.json
+// ~/.qiandaolake/config.json
 {
   "worktrees": {
     "servicePorts": { "range": "3000-4000" }

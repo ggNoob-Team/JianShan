@@ -3,9 +3,9 @@ setlocal
 
 set "SCRIPT_DIR=%~dp0"
 set "RESOURCES_DIR=%SCRIPT_DIR%.."
-set "APP_EXECUTABLE=%RESOURCES_DIR%\..\JianShan.exe"
+set "APP_EXECUTABLE=%RESOURCES_DIR%\..\QianDaoLake.exe"
 if not exist "%APP_EXECUTABLE%" (
-  echo Bundled JianShan executable not found at %APP_EXECUTABLE% 1>&2
+  echo Bundled QianDaoLake executable not found at %APP_EXECUTABLE% 1>&2
   exit /b 1
 )
 

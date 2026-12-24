@@ -125,12 +125,17 @@ function transformManifest(packageDir, spec, version) {
 
   manifest.name = target;
   manifest.version = version;
+  // Only the distributed CLI owns installation. Workspace npm ci and the
+  // server SDK must not initialize the developer's production home.
+  if (spec.source === "@getpaseo/cli") {
+    manifest.scripts.postinstall = "node dist/postinstall.js";
+  }
   for (const field of dependencyFields) rewriteDependencyField(manifest, field, version);
   dropOptionalPeers(manifest);
   delete manifest.devDependencies;
   manifest.repository = {
     type: "git",
-    url: "https://github.com/ggNoob-Team/JianShan.git",
+    url: "https://github.com/ggNoob-Team/QianDaoLake.git",
   };
   manifest.publishConfig = {
     registry: "https://npm.pkg.github.com",

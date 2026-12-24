@@ -1,13 +1,13 @@
 # Daemon 安装、Web 管理台与客户端配对
 
-本文说明如何通过 npm 安装见山 daemon、首次启动、启用登录启动项、打开本机 Web 管理台，并为手机客户端生成配对链接。
+本文说明如何通过 npm 安装 QianDaoLake daemon、首次启动、启用登录启动项、打开本机 Web 管理台，并为手机客户端生成配对链接。
 
 ## 1. 安装
 
-安装 CLI：
+为 `@ggnoob-team` 配好 GitHub Packages 的 npm 注册表及读取权限后，以运行 daemon 的用户安装 CLI：
 
 ```bash
-npm install -g @getpaseo/cli
+npm install -g @ggnoob-team/paseo --foreground-scripts
 ```
 
 确认命令可用：
@@ -16,7 +16,9 @@ npm install -g @getpaseo/cli
 paseo --version
 ```
 
-`npm install` 只安装程序和 CLI，不会启动 daemon，也不会自动创建登录启动项。
+全局安装会初始化 `~/.qiandaolake/config.json`，不会启动 daemon 或新建登录启动项。`--foreground-scripts` 让你看到迁移进度。如果禁用了 npm 安装脚本，首次启动会补做初始化。
+
+从旧版升级时，先保存工作并停止旧实例。若已安装新版但旧进程仍在运行，用 `paseo daemon status --home ~/.paseo --json` 确认旧进程，再用 `paseo daemon stop --home ~/.paseo` 停止。不要在承载当前会话的终端中操作。复制大型 worktree 可能耗时数分钟，期间不要启动旧版。详见[迁移边界](data-model.md#default-home)。
 
 ## 2. 首次启动
 
@@ -28,7 +30,7 @@ paseo daemon start
 
 首次成功启动会：
 
-- 在 `~/.paseo` 创建运行状态和默认配置。
+- 在 `~/.qiandaolake` 读取配置并创建运行状态。用 `paseo daemon status --json` 核对 `home`、`listen` 和 `connectedDaemon`，只检查端口无法区分新旧实例。
 - 启动 daemon，默认监听 `127.0.0.1:6767`。
 - 启动独立的本机 Web 管理台，默认监听 `127.0.0.1:6769`。
 - 自动配置当前用户的登录启动项。
@@ -133,7 +135,7 @@ paseo daemon pair --name "张三" --role admin
 
 ## 5. 手机客户端连接
 
-1. 在手机安装见山客户端。
+1. 在手机安装 QianDaoLake 客户端。
 2. 打开“扫描二维码”。
 3. 扫描 Web 管理台生成的二维码。
 4. 客户端读取配对链接并保存 Host。
@@ -222,13 +224,13 @@ paseo daemon autostart status --json
 查看日志：
 
 ```bash
-tail -f ~/.paseo/daemon.log
+tail -f ~/.qiandaolake/daemon.log
 ```
 
 Windows 可在 PowerShell 中查看：
 
 ```powershell
-Get-Content "$env:USERPROFILE\.paseo\daemon.log" -Tail 100 -Wait
+Get-Content "$env:USERPROFILE\.qiandaolake\daemon.log" -Tail 100 -Wait
 ```
 
 配对失败时依次确认：

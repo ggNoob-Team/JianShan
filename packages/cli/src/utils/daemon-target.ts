@@ -1,7 +1,25 @@
 import { parseHostTarget } from "@getpaseo/protocol/host-target";
-import { resolvePaseoHome } from "@getpaseo/server/daemon-control";
+import {
+  isLegacyPaseoHome,
+  legacyPaseoHome,
+  readDaemonInstance,
+  resolvePaseoHome,
+} from "@getpaseo/server/daemon-control";
 
 export type DaemonTarget = { kind: "instance"; home: string } | { kind: "endpoint"; host: string };
+
+// COMPAT(legacyHome): added in v0.14.7, remove after 2028-01-01.
+// An explicit stop must never signal a different supervisor after an npm upgrade.
+export async function lifecycleTarget(options: {
+  home?: string;
+  daemonTarget: DaemonTarget;
+}): Promise<DaemonTarget> {
+  if (options.daemonTarget.kind === "instance" && options.home && isLegacyPaseoHome(options.home)) {
+    const home = legacyPaseoHome();
+    if (await readDaemonInstance(home)) return { kind: "instance", home };
+  }
+  return options.daemonTarget;
+}
 
 export function selectDaemonTarget(
   options: { home?: string; host?: string },

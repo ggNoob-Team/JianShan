@@ -404,7 +404,7 @@ PASEO_LISTEN=127.0.0.1:6799 PASEO_RELAY_ENABLED=false paseo daemon run --home ~/
 | 同时提供两个参数，或重复且相互冲突的参数 | `TARGET_AMBIGUOUS`                   |
 | 只有 `PASEO_HOME` 或只有 `PASEO_HOST`    | 对应的目标                           |
 | 两个环境变量选择器都存在，且没有参数     | `TARGET_AMBIGUOUS`                   |
-| 都没有                                   | 默认的本地主目录 `~/.paseo`          |
+| 都没有                                   | 默认的本地主目录 `~/.qiandaolake`    |
 
 仅限本地的 `start`、`daemon run`、`config`、`onboard` 和 `set-password` 会拒绝显式的 `--host`，并忽略 `PASEO_HOST`。端点操作保留 TCP、Unix 套接字、Windows 管道、SSH 和配对信息等传输方式。在宿主机上控制容器的 CLI 需要 `--host` 或 `PASEO_HOST`。
 

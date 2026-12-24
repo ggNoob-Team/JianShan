@@ -11,7 +11,11 @@ import { connectToDaemon, buildDaemonConnectionCommandError } from "../../utils/
 import { readAdminServerInfo, resolveAdminListen, resolveAdminUrl } from "@getpaseo/server/admin";
 import { withOutput, toCommandError, type CommandOptions } from "../../output/index.js";
 import { addJsonAndDaemonHostOptions } from "../../utils/command-options.js";
-import { describeDaemonTarget, type DaemonTarget } from "../../utils/daemon-target.js";
+import {
+  describeDaemonTarget,
+  lifecycleTarget,
+  type DaemonTarget,
+} from "../../utils/daemon-target.js";
 
 export function daemonStatusCommand(): Command {
   return addJsonAndDaemonHostOptions(
@@ -20,7 +24,7 @@ export function daemonStatusCommand(): Command {
 }
 
 export async function runStatusCommand(options: CommandOptions, _command: Command) {
-  const target = options.daemonTarget;
+  const target = await lifecycleTarget(options);
   const instance = target.kind === "instance" ? await readDaemonInstance(target.home) : null;
   const adminInfo =
     target.kind === "instance" ? await readAdminServerInfo(target.home).catch(() => null) : null;

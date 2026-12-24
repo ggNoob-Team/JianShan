@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { initializeDefaultPaseoHome, resolvePaseoHome } from "@getpaseo/server/daemon-control";
 import { withOutput } from "../../output/index.js";
 import { addJsonAndDaemonHostOptions } from "../../utils/command-options.js";
 import { HubHttpClient } from "./hub-client/index.js";
@@ -52,6 +53,11 @@ function productionEnvironment(): HubCommandEnvironment {
 export function createHubCommand(overrides: Partial<HubCommandEnvironment> = {}): Command {
   const environment = { ...productionEnvironment(), ...overrides };
   const hub = addHubResolutionHelp(new Command("hub").description("Manage Paseo Hub"));
+  if (!overrides.credentials) {
+    hub.hook("preAction", async () =>
+      initializeDefaultPaseoHome(resolvePaseoHome(environment.env)),
+    );
+  }
 
   addHubLoginCommand(hub, {
     env: environment.env,

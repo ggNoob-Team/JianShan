@@ -11,6 +11,7 @@ import {
 } from "./pid-lock.js";
 import { daemonLaunchEnvironment } from "./config-environment.js";
 import { readPersistedConfig } from "./persisted-config.js";
+import { checkLegacyOwner, initializeDefaultPaseoHome } from "./default-home.js";
 import treeKill from "tree-kill";
 const killTree = (pid: number, signal: string): Promise<void> =>
   new Promise((resolve, reject) =>
@@ -25,7 +26,13 @@ const killTree = (pid: number, signal: string): Promise<void> =>
 
 // Process ownership only: desktop and CLI load this entry in their own processes.
 // Keep daemon bootstrap and WebSocket schemas out of its dependency tree.
-export { resolvePaseoHome } from "./paseo-home.js";
+export {
+  resolvePaseoHome,
+  defaultPaseoHome,
+  legacyPaseoHome,
+  isLegacyPaseoHome,
+} from "./paseo-home.js";
+export { initializeDefaultPaseoHome, LegacyDaemonRunningError } from "./default-home.js";
 export { ensurePrivateDirectory } from "./private-files.js";
 export { daemonLaunchEnvironment } from "./config-environment.js";
 export { readLocalCredentialForTarget } from "./local-credential.js";
@@ -214,11 +221,16 @@ export async function startDaemonInstance(input: {
   timeoutMs?: number;
   signal?: AbortSignal;
   onAcquired?: (instance: PidLockInfo) => void;
+  onMigrationProgress?: (message: string) => void;
   onReady?: (instance: PidLockInfo & { listen: string }) => void;
 }): Promise<{ instance: PidLockInfo; spawned: boolean; exitCode?: number }> {
   input.signal?.throwIfAborted();
   const existing = await readDaemonInstance(input.home);
   if (existing) return { instance: existing, spawned: false };
+  await checkLegacyOwner(input.home);
+  // Copying worktrees can take minutes. Readiness only measures the new process.
+  await initializeDefaultPaseoHome(input.home, input.onMigrationProgress);
+  input.signal?.throwIfAborted();
   const {
     foreground = false,
     timeoutMs = 600_000,

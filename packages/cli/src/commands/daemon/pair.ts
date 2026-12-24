@@ -2,7 +2,7 @@ import { confirm, isCancel, log } from "@clack/prompts";
 import { Command, InvalidArgumentError } from "commander";
 import chalk from "chalk";
 import { generateLocalPairingOffer } from "@getpaseo/server/pairing";
-import { readDaemonInstance } from "@getpaseo/server/daemon-control";
+import { initializeDefaultPaseoHome, readDaemonInstance } from "@getpaseo/server/daemon-control";
 import {
   readPersistedConfig,
   editPersistedConfig,
@@ -123,6 +123,7 @@ export async function resolveLocalPairingOffer(options: {
   clientName?: string;
   role?: PairingRole;
 }): Promise<PairingOffer> {
+  await initializeDefaultPaseoHome(options.paseoHome);
   const instance = await readDaemonInstance(options.paseoHome);
   if (instance)
     return resolveDaemonPairingOffer(

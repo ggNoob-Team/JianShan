@@ -8,6 +8,7 @@ log.transports.console.level = "info";
 log.initialize({ spyRendererConsole: true });
 
 import { inheritLoginShellEnv } from "./login-shell-env.js";
+import { initializeDefaultPaseoHome, resolvePaseoHome } from "@getpaseo/server/daemon-control";
 
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,6 +20,7 @@ import {
   BrowserWindow,
   ClipboardItem,
   clipboard,
+  dialog,
   Menu,
   ipcMain,
   nativeImage,
@@ -117,7 +119,7 @@ const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
 const APP_SCHEME = "paseo";
 const PASEO_DEBUG = process.env.PASEO_DEBUG === "1";
 const DISABLE_SINGLE_INSTANCE_LOCK = process.env.PASEO_DISABLE_SINGLE_INSTANCE_LOCK === "1";
-const APP_NAME = process.env.PASEO_TEST_APP_NAME?.trim() || "JianShan";
+const APP_NAME = process.env.PASEO_TEST_APP_NAME?.trim() || "QianDaoLake";
 const FORCED_USER_DATA_DIR = process.env.PASEO_ELECTRON_USER_DATA_DIR?.trim();
 const DESKTOP_WINDOW_CHROME_MODE = resolveDesktopWindowChromeMode({
   platform: process.platform,
@@ -143,13 +145,12 @@ const legacyUserDataPath =
     ? resolveLegacyUserDataPath({
         appDataPath: app.getPath("appData"),
         currentName: APP_NAME,
-        legacyName: "Paseo",
         pathExists: existsSync,
       })
     : null;
 if (legacyUserDataPath) {
   app.setPath("userData", legacyUserDataPath);
-  log.info("[desktop] reusing pre-rename Paseo userData:", legacyUserDataPath);
+  log.info("[desktop] reusing pre-rename userData:", legacyUserDataPath);
 }
 log.info("[desktop] app startup", {
   version: app.getVersion(),
@@ -363,8 +364,8 @@ if (electronFlags) {
 
 if (process.platform === "linux") {
   // Keep the desktop/dock identity independent of the wrapped Electron filename.
-  app.setDesktopName("JianShan.desktop");
-  if (!app.commandLine.hasSwitch("class")) app.commandLine.appendSwitch("class", "JianShan");
+  app.setDesktopName("QianDaoLake.desktop");
+  if (!app.commandLine.hasSwitch("class")) app.commandLine.appendSwitch("class", "QianDaoLake");
   log.info("[linux-sandbox]", {
     enabled: !app.commandLine.hasSwitch("no-sandbox"),
     reason: process.env.PASEO_DESKTOP_SANDBOX_REASON ?? "Chromium default",
@@ -943,6 +944,15 @@ async function bootstrap(): Promise<void> {
   }
 
   await app.whenReady();
+  try {
+    await initializeDefaultPaseoHome(resolvePaseoHome(), (message) => log.info(message));
+  } catch (error) {
+    dialog.showErrorBox(
+      "QianDaoLake startup",
+      error instanceof Error ? error.message : String(error),
+    );
+    throw error;
+  }
 
   const appDistDir = getAppDistDir();
   protocol.handle(APP_SCHEME, (request) => {

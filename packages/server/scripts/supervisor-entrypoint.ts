@@ -11,6 +11,7 @@ import {
   updatePidLock,
 } from "../src/server/pid-lock.js";
 import { resolvePaseoHome } from "../src/server/paseo-home.js";
+import { checkLegacyOwner, initializeDefaultPaseoHome } from "../src/server/default-home.js";
 import { daemonLogPath } from "../src/server/daemon-instance.js";
 import { PRIVATE_FILE_MODE } from "../src/server/private-files.js";
 import { loadPersistedConfig } from "../src/server/persisted-config.js";
@@ -237,6 +238,9 @@ async function main(): Promise<void> {
       : null;
 
   const paseoHome = resolvePaseoHome(workerEnv);
+  workerEnv.PASEO_HOME = paseoHome;
+  await checkLegacyOwner(paseoHome);
+  await initializeDefaultPaseoHome(paseoHome, (message) => process.stderr.write(`${message}\n`));
   const adminSidecar = createAdminSidecar({
     devMode: config.devMode,
     workerEnv,
@@ -324,7 +328,10 @@ async function main(): Promise<void> {
 function failStartup(detail: string, summary: string): never {
   process.stderr.write(`${detail}\n`);
   try {
-    const logPath = daemonLogPath(resolvePaseoHome(process.env));
+    const home = resolvePaseoHome(process.env);
+    // A failed migration must not leave a log-only home that prevents retry.
+    if (!existsSync(home)) process.exit(1);
+    const logPath = daemonLogPath(home);
     mkdirSync(path.dirname(logPath), { recursive: true });
     appendFileSync(
       logPath,

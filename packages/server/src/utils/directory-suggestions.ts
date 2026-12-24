@@ -157,6 +157,7 @@ export const WORKSPACE_SEARCH_HIDDEN_DIRECTORIES = [
   ".github",
   ".opencode",
   ".paseo",
+  ".qiandaolake",
   ".vscode",
 ] as const;
 const IGNORED_DIRECTORY_NAMES = new Set([

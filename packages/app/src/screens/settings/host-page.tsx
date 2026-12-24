@@ -987,7 +987,7 @@ function AutoArchiveMergedWorkspacesCard({ serverId }: { serverId: string }) {
         <View style={settingsStyles.rowContent}>
           <Text style={settingsStyles.rowTitle}>Archive merged PR workspaces</Text>
           <Text style={settingsStyles.rowHint}>
-            Automatically archive clean JianShan workspaces after their pull request is merged
+            Automatically archive clean QianDaoLake workspaces after their pull request is merged
           </Text>
         </View>
         <Switch

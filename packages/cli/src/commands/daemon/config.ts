@@ -1,6 +1,6 @@
 import { addLocalDaemonOptions } from "../../utils/command-options.js";
 import { Command } from "commander";
-import { readDaemonInstance } from "@getpaseo/server/daemon-control";
+import { initializeDefaultPaseoHome, readDaemonInstance } from "@getpaseo/server/daemon-control";
 import {
   readPersistedConfig,
   getPersistedConfigValue,
@@ -102,12 +102,14 @@ export function daemonConfigCommand(): Command {
             /* Unquoted input is a string. */
           }
         }
+        await initializeDefaultPaseoHome(homeOf(options));
         editPersistedConfig(homeOf(options), field, { value });
         return applySaved(homeOf(options), options);
       }),
     );
   addLocalDaemonOptions(config.command("unset <path>")).action(
     withOutput(async (field: string, options: CommandOptions, _command: Command) => {
+      await initializeDefaultPaseoHome(homeOf(options));
       editPersistedConfig(homeOf(options), field, { unset: true });
       return applySaved(homeOf(options), options);
     }),

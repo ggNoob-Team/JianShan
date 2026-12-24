@@ -4,7 +4,7 @@ set -euo pipefail
 IMAGE_HOME="/home/paseo"
 
 : "${HOME:=$IMAGE_HOME}"
-: "${PASEO_HOME:=${HOME}/.paseo}"
+: "${PASEO_HOME:=${HOME}/.qiandaolake}"
 : "${PASEO_LISTEN:=0.0.0.0:6767}"
 : "${PASEO_WEB_UI_ENABLED:=true}"
 : "${PASEO_LOG_LEVEL:=info}"
@@ -42,7 +42,10 @@ ensure_dir() {
 }
 
 ensure_dir "$HOME"
-ensure_dir "$PASEO_HOME"
+# Leave a missing default home to the daemon's atomic first-start migration.
+if [[ "$PASEO_HOME" != "$HOME/.qiandaolake" || -d "$PASEO_HOME" ]]; then
+  ensure_dir "$PASEO_HOME"
+fi
 ensure_dir "$CLAUDE_CONFIG_DIR"
 ensure_dir "$CODEX_HOME"
 ensure_dir "$XDG_CONFIG_HOME"

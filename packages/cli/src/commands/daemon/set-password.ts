@@ -7,7 +7,7 @@ import {
   savePersistedConfig,
   type PersistedConfig,
 } from "@getpaseo/server/configuration";
-import { resolvePaseoHome } from "@getpaseo/server/daemon-control";
+import { initializeDefaultPaseoHome, resolvePaseoHome } from "@getpaseo/server/daemon-control";
 import type {
   CommandError,
   CommandOptions,
@@ -93,6 +93,7 @@ export async function setDaemonPasswordInConfig(
   options: SetPasswordOptions = {},
 ): Promise<SetPasswordResult> {
   const paseoHome = resolvePaseoHome({ PASEO_HOME: options.home });
+  await initializeDefaultPaseoHome(paseoHome);
   const configPath = path.join(paseoHome, CONFIG_FILENAME);
   const persisted = readPersistedConfig(paseoHome);
   const nextConfig: PersistedConfig = {

@@ -30,11 +30,11 @@ export function createPluginHosts(source: PluginHostsSource, signal: AbortSignal
   function resolve(serverId: string): DaemonClient {
     if (signal.aborted) throw new Error("Plugin has stopped");
     if (!source.getHosts().some((host) => host.serverId === serverId)) {
-      throw new Error(`Unknown JianShan host: ${serverId}`);
+      throw new Error(`Unknown QianDaoLake host: ${serverId}`);
     }
     const host = source.getSnapshot(serverId);
     if (host?.connectionStatus !== "online" || !host.client) {
-      throw new Error(`JianShan host is disconnected: ${serverId}`);
+      throw new Error(`QianDaoLake host is disconnected: ${serverId}`);
     }
     return host.client;
   }
@@ -88,10 +88,10 @@ export function createPluginHosts(source: PluginHostsSource, signal: AbortSignal
           if (typeof value !== "function") return value;
           return (...args: unknown[]) => {
             if (lifetime.signal.aborted)
-              throw new Error(`JianShan client is released: ${serverId}`);
+              throw new Error(`QianDaoLake client is released: ${serverId}`);
             if (resolve(serverId) !== client) {
               throw new Error(
-                `JianShan connection changed; call getPaseoClient again: ${serverId}`,
+                `QianDaoLake connection changed; call getPaseoClient again: ${serverId}`,
               );
             }
             return Reflect.apply(value, target, args);

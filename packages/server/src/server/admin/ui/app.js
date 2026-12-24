@@ -575,7 +575,7 @@ function applyTheme(theme) {
 document.addEventListener("DOMContentLoaded", () => {
   const savedTheme = localStorage.getItem("paseo-admin-theme");
   applyTheme(savedTheme === "dark" ? "dark" : "light");
-  teamView = window.JianShanTeamReference.create({
+  teamView = window.QianDaoLakeTeamReference.create({
     load: async (request) => {
       const params = new URLSearchParams(request);
       return api(`/api/team?${params}`);

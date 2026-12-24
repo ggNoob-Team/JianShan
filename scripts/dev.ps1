@@ -28,7 +28,10 @@ if (-not $env:PASEO_HOME) {
 
 # Share speech models with the main install to avoid duplicate downloads
 if (-not $env:PASEO_LOCAL_MODELS_DIR) {
-    $env:PASEO_LOCAL_MODELS_DIR = "$env:USERPROFILE\.paseo\models\local-speech"
+    $env:PASEO_LOCAL_MODELS_DIR = "$env:PASEO_HOME\models\local-speech"
+    if (Test-Path "$env:USERPROFILE\.qiandaolake\models\local-speech") {
+        $env:PASEO_LOCAL_MODELS_DIR = "$env:USERPROFILE\.qiandaolake\models\local-speech"
+    }
     New-Item -ItemType Directory -Force -Path $env:PASEO_LOCAL_MODELS_DIR | Out-Null
 }
 

@@ -27,7 +27,7 @@ Paseo 会在本地启动 daemon，然后询问是否启用端到端加密中继�
 
 daemon 还可以自己提供浏览器网页应用，这样你无需托管版应用也能使用完整界面。参见[自托管网页界面](/docs/web-ui)。
 
-配置和本地状态位于 `PASEO_HOME` 下（默认为 `~/.paseo`）。
+配置和本地状态位于 `PASEO_HOME` 下（默认为 `~/.qiandaolake`）。
 
 ## Docker {#docker}
 

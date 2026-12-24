@@ -10,7 +10,10 @@ export PASEO_LISTEN="${PASEO_LISTEN:-127.0.0.1:6768}"
 configure_dev_paseo_home
 
 if [ -z "${PASEO_LOCAL_MODELS_DIR}" ]; then
-  export PASEO_LOCAL_MODELS_DIR="$HOME/.paseo/models/local-speech"
+  export PASEO_LOCAL_MODELS_DIR="$PASEO_HOME/models/local-speech"
+  if [ -d "$HOME/.qiandaolake/models/local-speech" ]; then
+    export PASEO_LOCAL_MODELS_DIR="$HOME/.qiandaolake/models/local-speech"
+  fi
   mkdir -p "$PASEO_LOCAL_MODELS_DIR"
 fi
 

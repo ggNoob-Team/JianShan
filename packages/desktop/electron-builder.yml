@@ -1,9 +1,9 @@
 npmRebuild: false
 appId: sh.paseo.desktop
-productName: JianShan
-executableName: JianShan
+productName: QianDaoLake
+executableName: QianDaoLake
 protocols:
-  - name: JianShan agent link
+  - name: QianDaoLake agent link
     schemes:
       - paseo
 afterPack: ./scripts/after-pack.js
@@ -64,7 +64,7 @@ linux:
   icon: assets
   artifactName: "Paseo-${version}-${arch}.${ext}"
   maintainer: "Mohamed Boudra <hello@moboudra.com>"
-  vendor: "JianShan"
+  vendor: "QianDaoLake"
   extraResources:
     - from: bin/paseo
       to: bin/paseo
@@ -81,7 +81,7 @@ rpm:
   afterInstall: scripts/linux-sandbox/after-install.tpl
 appImage:
   # A nonempty argument list replaces builder's hardcoded --no-sandbox default.
-  executableArgs: ["--class=JianShan"]
+  executableArgs: ["--class=QianDaoLake"]
   # Keep the AppImage filename stable across versions (no ${version}) so
   # electron-updater overwrites the file in place instead of renaming it to a new
   # versioned path. A rename orphans the old binary, breaks desktop shortcuts, and

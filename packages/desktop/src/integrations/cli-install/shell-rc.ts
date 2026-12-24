@@ -212,7 +212,7 @@ export async function ensureCliPath(
     }
 
     await fs.mkdir(path.dirname(info.rcFile), { recursive: true });
-    await fs.appendFile(info.rcFile, `\n# Added by JianShan\n${info.exportLine}\n`);
+    await fs.appendFile(info.rcFile, `\n# Added by QianDaoLake\n${info.exportLine}\n`);
 
     return { shellUpdated: true };
   } catch (err) {

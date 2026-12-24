@@ -1341,7 +1341,7 @@ export const es: TranslationResources = {
           mergePrNoGithub:
             "FusionarPRno está disponible en este momento porqueGitHubno está conectado",
           archiveNotWorktree:
-            "El archivo no está disponible aquí porque este espacio de trabajo no se creó como un árbol de trabajo JianShan",
+            "El archivo no está disponible aquí porque este espacio de trabajo no se creó como un árbol de trabajo QianDaoLake",
           mergePrNoForge:
             "Fusionar {{noun}} no está disponible en este momento porque {{brand}} no está conectado",
           mergePrMissing:
@@ -1705,7 +1705,7 @@ export const es: TranslationResources = {
       discord: "Discord",
       github: "Crear incidencia en GitHub",
       whatsNew: "Novedades",
-      appName: "JianShan",
+      appName: "QianDaoLake",
     },
     sections: {
       sessions: "Historial",
@@ -1875,7 +1875,7 @@ export const es: TranslationResources = {
       close: "Cerrar ventana",
     },
     quitting: {
-      title: "Saliendo de JianShan...",
+      title: "Saliendo de QianDaoLake...",
       detail: "Deteniendo el demonio local.",
     },
     daemon: {
@@ -1890,15 +1890,15 @@ export const es: TranslationResources = {
       },
       management: {
         title: "Administrar demonio incorporado",
-        hint: "Deje que JianShan inicie y detenga el demonio incorporado",
+        hint: "Deje que QianDaoLake inicie y detenga el demonio incorporado",
         pauseTitle: "Pausar el demonio incorporado",
         pauseMessage:
           "Esto detendrá el demonio incorporado inmediatamente. Se detendrán los agentes en ejecución y los terminales conectados al demonio integrado.",
         pauseAndStop: "Pausa y para",
         registrationFailed:
-          "Built-in daemon started, but JianShan could not save the localhost connection. Toggle daemon management off and on again, or add localhost manually.",
+          "Built-in daemon started, but QianDaoLake could not save the localhost connection. Toggle daemon management off and on again, or add localhost manually.",
         pausedStopFailed:
-          "La gestión del demonio integrado se pausó, pero JianShan no pudo detener el demonio.",
+          "La gestión del demonio integrado se pausó, pero QianDaoLake no pudo detener el demonio.",
         updateFailed: "No se puede actualizar la gestión de demonios integrada.",
       },
       startAtLogin: {
@@ -1907,7 +1907,7 @@ export const es: TranslationResources = {
       },
       keepRunning: {
         title: "Mantener el demonio en ejecución después de salir",
-        hint: "Daemonsigue ejecutándose cuando sales de JianShan",
+        hint: "Daemonsigue ejecutándose cuando sales de QianDaoLake",
       },
       admin: {
         title: "Consola de administración local",
@@ -1986,7 +1986,7 @@ export const es: TranslationResources = {
     rosetta: {
       title: "Descargue la compilaciónApple Silicon",
       runningIntel:
-        "Estás ejecutando la compilación Intel de JianShan en Rosetta en Apple Silicon.",
+        "Estás ejecutando la compilación Intel de QianDaoLake en Rosetta en Apple Silicon.",
       highCpu:
         "Esto provoca un uso elevado de la CPU. Descargue la compilaciónApple Siliconpara solucionarlo.",
       download: "Descargar",
@@ -2033,7 +2033,7 @@ export const es: TranslationResources = {
         microphone: "El estado del micrófono aún no se ha comprobado.",
       },
       testNotification: {
-        title: "Prueba de notificación JianShan",
+        title: "Prueba de notificación QianDaoLake",
         body: "Si puede ver esto, las notificaciones de escritorio funcionan.",
         notDelivered:
           "La notificación no fue entregada. Verifique Configuración del sistema> Notificaciones.",
@@ -2043,12 +2043,12 @@ export const es: TranslationResources = {
     integrations: {
       cli: {
         statusFailed: "No se puede verificar el estado de instalación deCLI.",
-        installFailed: "No se puede instalar el JianShan CLI.",
+        installFailed: "No se puede instalar el QianDaoLake CLI.",
       },
     },
   },
   rootError: {
-    title: "JianShan tuvo un problema.",
+    title: "QianDaoLake tuvo un problema.",
     body: "Vuelve a intentarlo para recargar la app. Si sigue ocurriendo, incluye los detalles de abajo al reportarlo.",
     details: "Detalles",
   },
@@ -2145,7 +2145,7 @@ export const es: TranslationResources = {
     },
   },
   onboarding: {
-    title: "Bienvenido a JianShan",
+    title: "Bienvenido a QianDaoLake",
     subtitle: "Conecte su computadora para comenzar",
     actions: {
       settings: "Ajustes",
@@ -2253,7 +2253,7 @@ export const es: TranslationResources = {
     },
     direct: {
       title: "Conexión directa",
-      helper: "Ingrese la dirección de un servidor JianShan.",
+      helper: "Ingrese la dirección de un servidor QianDaoLake.",
       fields: {
         host: "Host",
         port: "Puerto",
@@ -2296,7 +2296,7 @@ export const es: TranslationResources = {
     },
     remoteSsh: {
       title: "SSH remoto",
-      helper: "Conéctate a un daemon de JianShan en el host remoto.",
+      helper: "Conéctate a un daemon de QianDaoLake en el host remoto.",
       fields: {
         target: "Host SSH",
         password: "Contraseña del daemon",
@@ -2360,15 +2360,15 @@ export const es: TranslationResources = {
       enableDescription:
         "El relé permite conectar este dispositivo desde cualquier lugar. El tráfico de emparejamiento está cifrado de extremo a extremo.",
       relayDocs: "Cómo funciona el relé",
-      relayDocsAccessibility: "Leer cómo funciona el relé de JianShan",
+      relayDocsAccessibility: "Leer cómo funciona el relé de QianDaoLake",
       enableRelay: "Habilitar relé",
       enablingRelay: "Habilitando...",
       notNow: "Ahora no",
       directConnectionHint:
         "Sin relé, conéctese directamente por TCP, Tailscale u otra VPN. No se crea ningún código QR.",
-      updateRequired: "Actualice el host para habilitar el relé desde JianShan Desktop.",
+      updateRequired: "Actualice el host para habilitar el relé desde QianDaoLake Desktop.",
       unavailable: "Oferta de maridaje no disponible.",
-      hint: "Escanee este código QR con JianShan en su teléfono o copie el enlace a continuación.",
+      hint: "Escanee este código QR con QianDaoLake en su teléfono o copie el enlace a continuación.",
       securityWarning:
         "Trata este enlace de emparejamiento como una contraseña. Cualquiera que lo tenga puede acceder a este daemon.",
       qrUnavailable: "CódigoQRno disponible.",
@@ -2403,7 +2403,7 @@ export const es: TranslationResources = {
   serviceUrl: {
     title: "Servicio abiertoURL",
     message: "¿Abrir{{url}}?",
-    inPaseo: "En JianShan",
+    inPaseo: "En QianDaoLake",
     externalBrowser: "Navegador externo",
     dontAskAgain: "no vuelvas a preguntar",
   },
@@ -2450,7 +2450,7 @@ export const es: TranslationResources = {
         alwaysUseFilename: "Usar siempre para {{filename}}",
         option: "{{title}} — {{owner}}",
         builtin: {
-          owner: "JianShan",
+          owner: "QianDaoLake",
           markdown: "Markdown",
           html: "HTML",
           image: "Imagen",
@@ -2541,8 +2541,8 @@ export const es: TranslationResources = {
       other: "usó {{count}} herramientas adicionales",
     },
     paseoCalls: {
-      one: "llamó a JianShan {{count}} vez",
-      other: "llamó a JianShan {{count}} veces",
+      one: "llamó a QianDaoLake {{count}} vez",
+      other: "llamó a QianDaoLake {{count}} veces",
     },
     and: "y",
   },
@@ -2713,7 +2713,7 @@ export const es: TranslationResources = {
       send: "Enviar",
       sending: "Enviando...",
       sentTitle: "Notificación de prueba enviada",
-      sentDescription: "JianShan entregó la notificación al sistema operativo.",
+      sentDescription: "QianDaoLake entregó la notificación al sistema operativo.",
       sendFailedTitle: "No se pudo enviar la notificación de prueba",
     },
     hostSections: {
@@ -2733,14 +2733,14 @@ export const es: TranslationResources = {
     metadataGeneration: {
       title: "Generación de metadatos",
       description:
-        "Elige el modelo que JianShan usa para títulos de espacios de trabajo, nombres de ramas, mensajes de commit y borradores de pull requests",
+        "Elige el modelo que QianDaoLake usa para títulos de espacios de trabajo, nombres de ramas, mensajes de commit y borradores de pull requests",
       selection: "Selección de modelo",
       automatic: "Automática",
       preferred: "Manual",
-      automaticHint: "JianShan elige un modelo rápido disponible",
-      preferredHint: "Elige el modelo que usa JianShan",
+      automaticHint: "QianDaoLake elige un modelo rápido disponible",
+      preferredHint: "Elige el modelo que usa QianDaoLake",
       model: "Modelo",
-      modelHint: "Solo se usa este modelo. Si falla, JianShan no prueba otro modelo",
+      modelHint: "Solo se usa este modelo. Si falla, QianDaoLake no prueba otro modelo",
       docs: "Documentación",
       saveError: "No se pudo actualizar la generación de metadatos",
     },
@@ -2756,7 +2756,7 @@ export const es: TranslationResources = {
         },
         options: {
           system: "Navegador del sistema",
-          webview: "Pestaña de JianShan",
+          webview: "Pestaña de QianDaoLake",
         },
       },
       quickInput: {
@@ -2769,7 +2769,7 @@ export const es: TranslationResources = {
         title: "Datos del navegador",
         siteData: "Cookies y datos de sitios",
         description:
-          "Las pestañas del navegador comparten inicios de sesión y datos de sitios en JianShan.",
+          "Las pestañas del navegador comparten inicios de sesión y datos de sitios en QianDaoLake.",
         clear: "Borrar datos del navegador",
         clearing: "Borrando...",
         confirmTitle: "¿Borrar los datos del navegador?",
@@ -2797,7 +2797,7 @@ export const es: TranslationResources = {
       serviceUrls: {
         options: {
           ask: "Preguntar",
-          inApp: "En JianShan",
+          inApp: "En QianDaoLake",
           external: "Navegador externo",
         },
       },
@@ -2898,7 +2898,7 @@ export const es: TranslationResources = {
         label: "Actualizaciones de aplicaciones",
         readyToInstall: "Listo para instalar:{{version}}",
         installTitle: "Instalar actualización de escritorio",
-        installMessage: "Esto actualiza JianShan en esta computadora.",
+        installMessage: "Esto actualiza QianDaoLake en esta computadora.",
         installConfirm: "Instalar actualización",
         update: "Actualizar",
         updateTo: "Actualización a{{version}}",
@@ -3181,11 +3181,11 @@ export const es: TranslationResources = {
         title: "Habilidades de orquestación",
         description: "Enseñe a sus agentes a orquestar a través delCLI",
         updateAvailable: "Actualización disponible",
-        updateTitle: "¿Actualizar las habilidades de JianShan?",
+        updateTitle: "¿Actualizar las habilidades de QianDaoLake?",
         updateFallback: "Sincronice las habilidades incluidas con su máquina.",
-        uninstallTitle: "¿Desinstalar las habilidades JianShan?",
+        uninstallTitle: "¿Desinstalar las habilidades QianDaoLake?",
         uninstallMessage:
-          "Elimina todas las habilidades de orquestación JianShan de ~/.agents, ~/.claude, ~/.codex.",
+          "Elimina todas las habilidades de orquestación QianDaoLake de ~/.agents, ~/.claude, ~/.codex.",
         choose: "Elegir habilidades",
         chooseAll: "Todas las habilidades",
         chooseAllHint:
@@ -3222,9 +3222,9 @@ export const es: TranslationResources = {
         title: "Orquestación",
         unavailable: "Conéctese a este host para administrar la orquestación",
         enableTools: {
-          title: "Habilitar herramientas JianShan",
+          title: "Habilitar herramientas QianDaoLake",
           hint: "Los agentes podrán gestionar árboles de trabajo, agentes y horarios.",
-          accessibilityLabel: "Inyectar herramientas JianShan",
+          accessibilityLabel: "Inyectar herramientas QianDaoLake",
         },
         systemPrompt: {
           title: "Aviso del sistema",
@@ -3328,16 +3328,16 @@ export const es: TranslationResources = {
             "Este host no está conectado. Espere a que se conecte antes de reiniciar.",
           offlineTitle: "Hostfuera de línea",
           offlineMessage:
-            "Este anfitrión está desconectado.JianShan se vuelve a conectar automáticamente; espere hasta que vuelva a estar en línea antes de reiniciar.",
+            "Este anfitrión está desconectado.QianDaoLake se vuelve a conectar automáticamente; espere hasta que vuelva a estar en línea antes de reiniciar.",
           requestFailedTitle: "Error",
           requestFailedMessage:
-            "No se pudo enviar la solicitud de reinicio.JianShan se vuelve a conectar automáticamente; inténtelo nuevamente una vez que el host se muestre en línea.",
+            "No se pudo enviar la solicitud de reinicio.QianDaoLake se vuelve a conectar automáticamente; inténtelo nuevamente una vez que el host se muestre en línea.",
           dialogFailedMessage:
             "No se puede abrir el cuadro de diálogo de confirmación de reinicio.",
         },
         update: {
           desktopManagedHint:
-            "Este daemon está administrado por JianShan Desktop. Actualiza JianShan Desktop en el host.",
+            "Este daemon está administrado por QianDaoLake Desktop. Actualiza QianDaoLake Desktop en el host.",
           title: "Update daemon",
           hint: "Update the daemon to the latest version and restart it",
           confirm: "Update",
@@ -3498,7 +3498,7 @@ export const es: TranslationResources = {
         newScript: "Nuevo guión",
         editScript: "Editar{{name}}",
         runAsService: "Ejecutar como servicio",
-        serviceHint: "JianShan supervisa el proceso y asigna un puerto vía $PASEO_PORT",
+        serviceHint: "QianDaoLake supervisa el proceso y asigna un puerto vía $PASEO_PORT",
         actions: {
           add: "Agregar guión",
           edit: "Editar",
@@ -3507,7 +3507,7 @@ export const es: TranslationResources = {
       },
       metadata: {
         title: "Generación de metadatos",
-        info: "Instrucciones específicas del proyecto inyectadas en los mensajes de IA que JianShan utiliza para generar metadatos; úselas para hacer cumplir las convenciones de su equipo, como la denominación de ramas, el estilo de confirmación o el formato PR.",
+        info: "Instrucciones específicas del proyecto inyectadas en los mensajes de IA que QianDaoLake utiliza para generar metadatos; úselas para hacer cumplir las convenciones de su equipo, como la denominación de ramas, el estilo de confirmación o el formato PR.",
         branchName: "Nombres de sucursales",
         branchNamePlaceholder: "Prefijo ramas con feat/ o fix/, mb/ para ramas personales",
         commitMessage: "Confirmar mensajes",

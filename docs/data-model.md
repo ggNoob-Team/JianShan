@@ -32,7 +32,11 @@ checkout from `mainRepoRoot`, then restores the relative path from `worktreeRoot
 
 Paseo uses **file-based JSON persistence** instead of a traditional database. All data is validated at runtime with Zod schemas. Most stores write atomically (write to temp file, then rename); a few still use plain `writeFile` — see each section. There is no schema-versioning/migration framework — schemas rely on optional fields with defaults for forward compatibility, with a small amount of inline normalization in `persisted-config.ts` for legacy provider/speech entries.
 
-All server-side stores live under `$PASEO_HOME` (defaults to `~/.paseo`).
+## Default home
+
+The daemon, desktop and GitHub npm CLI share `~/.qiandaolake`. The exact previous default `~/.paseo` in `PASEO_HOME` or `--home` selects the new default. Other paths remain independent. To inspect or stop a still-running legacy supervisor, specify `--home ~/.paseo` explicitly.
+
+Keep the old daemon stopped while migrating. If the new home is absent, first use copies persistent files into a private sibling directory before publishing it. PID locks, live credentials, admin endpoints, managed process records and sockets belong to the old processes. An existing new home is never merged with the old one. If you ran the old daemon after migration, reconcile changes before switching. Keep the original directory: existing Git worktrees and saved absolute paths can still refer to it.
 
 ## Store Surface Rules
 

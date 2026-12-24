@@ -60,6 +60,7 @@ export async function launchLocalDaemon(options: {
       foreground: options.foreground,
       timeoutMs: options.timeoutMs,
       signal: abort.signal,
+      onMigrationProgress: (message) => process.stderr.write(`${message}\n`),
       onReady: options.foreground
         ? (instance) =>
             process.stdout.write(`Listening on ${instance.listen} (PID ${instance.pid})\n`)

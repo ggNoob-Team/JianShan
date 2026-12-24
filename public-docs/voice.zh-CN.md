@@ -51,7 +51,7 @@ Paseo 对语音提供一流的支持，可用于口述输入，以及与编程�
   },
   "providers": {
     "local": {
-      "modelsDir": "~/.paseo/models/local-speech"
+      "modelsDir": "~/.qiandaolake/models/local-speech"
     }
   }
 }

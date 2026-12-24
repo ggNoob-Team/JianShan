@@ -840,7 +840,7 @@
     };
   }
 
-  window.JianShanTeamReference = Object.freeze({ create });
+  window.QianDaoLakeTeamReference = Object.freeze({ create });
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.body.dataset.teamMode !== "public") return;
@@ -852,7 +852,7 @@
         return response.json();
       },
     });
-    window.JianShanTeamReferenceInstance = instance;
+    window.QianDaoLakeTeamReferenceInstance = instance;
     void instance.reload();
   });
 })();

@@ -40,7 +40,7 @@ export async function installCli(): Promise<InstallStatus> {
       "@echo off",
       `set "BUNDLED_CLI=${shimPath}"`,
       `if not exist "%BUNDLED_CLI%" (`,
-      `  echo JianShan CLI not found at %BUNDLED_CLI% — is JianShan installed? 1>&2`,
+      `  echo QianDaoLake CLI not found at %BUNDLED_CLI% — is QianDaoLake installed? 1>&2`,
       `  exit /b 1`,
       `)`,
       `call "%BUNDLED_CLI%" %*`,

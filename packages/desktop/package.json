@@ -2,7 +2,7 @@
   "name": "@getpaseo/desktop",
   "version": "0.14.7",
   "private": true,
-  "description": "JianShan desktop app (Electron wrapper)",
+  "description": "QianDaoLake desktop app (Electron wrapper)",
   "homepage": "https://paseo.sh",
   "license": "Apache-2.0",
   "author": {
@@ -47,5 +47,5 @@
     "vitest": "^4.1.6",
     "wait-on": "8.0.5"
   },
-  "desktopName": "JianShan.desktop"
+  "desktopName": "QianDaoLake.desktop"
 }

@@ -69,7 +69,7 @@ function resolveSecretFile(params) {
 
 const variants = {
   production: {
-    name: "见山",
+    name: "QianDaoLake",
     packageId: "sh.paseo",
     googleServicesFile: resolveSecretFile({
       envKey: "GOOGLE_SERVICES_FILE_PROD",
@@ -81,7 +81,7 @@ const variants = {
     }),
   },
   development: {
-    name: "见山 Debug",
+    name: "QianDaoLake Debug",
     packageId: "sh.paseo.debug",
     googleServicesFile: resolveSecretFile({
       envKey: "GOOGLE_SERVICES_FILE_DEBUG",
@@ -167,7 +167,7 @@ export default {
         "expo-media-library",
         {
           photosPermission:
-            "Allow JianShan to access your photos so you can attach recent images to a message.",
+            "Allow QianDaoLake to access your photos so you can attach recent images to a message.",
           savePhotosPermission: false,
           granularPermissions: ["photo"],
         },

@@ -468,7 +468,7 @@ Providers that can accept native tool definitions should set `supportsNativePase
 
 ## Storage
 
-`$PASEO_HOME` defaults to `~/.paseo`. The most important files:
+See [default home and upgrades](data-model.md#default-home) for `$PASEO_HOME` selection. The most important files:
 
 ```
 $PASEO_HOME/

@@ -60,6 +60,11 @@ jobs:
             --version "${{ inputs.version }}" \
             --output "$RUNNER_TEMP/paseo-npm"
 
+      - name: Verify fresh installation and legacy upgrade before publication
+        run: node --test scripts/daemon-launch-contract.test.mjs
+        env:
+          PASEO_TEST_PACKS: ${{ runner.temp }}/paseo-npm
+
       - name: Upload package artifact
         if: inputs.publish != 'true'
         uses: actions/upload-artifact@v4

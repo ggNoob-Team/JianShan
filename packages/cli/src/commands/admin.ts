@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { initializeDefaultPaseoHome } from "@getpaseo/server/daemon-control";
 
 import {
   ensureAdminKey,
@@ -33,7 +34,9 @@ export function createAdminCommand(): Command {
     .description("Print the admin login key, creating it on first use")
     .action(
       withOutput(async (options: CommandOptions, _command: Command) => {
-        const key = await ensureAdminKey(requireLocalHome(options));
+        const home = requireLocalHome(options);
+        await initializeDefaultPaseoHome(home);
+        const key = await ensureAdminKey(home);
         return single("key", key);
       }),
     );
@@ -43,7 +46,9 @@ export function createAdminCommand(): Command {
     .description("Rotate the admin login key and invalidate existing console sessions")
     .action(
       withOutput(async (options: CommandOptions, _command: Command) => {
-        const key = await rotateAdminKey(requireLocalHome(options));
+        const home = requireLocalHome(options);
+        await initializeDefaultPaseoHome(home);
+        const key = await rotateAdminKey(home);
         return single("key", key);
       }),
     );
@@ -64,6 +69,7 @@ export function createAdminCommand(): Command {
         if (!listen.host || !Number.isInteger(listen.port)) {
           throw new Error("--listen requires a host:port value");
         }
+        await initializeDefaultPaseoHome(home);
         const server = await startAdminServer({ paseoHome: home, listen });
         await new Promise<void>((resolve) => {
           process.once("SIGINT", resolve);

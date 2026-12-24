@@ -34,7 +34,7 @@ http://localhost:6767
 - 安装 Paseo daemon 和 CLI
 - 提供内置的网页界面
 - 在容器内监听 `0.0.0.0:6767`
-- 把 daemon 状态保存在 `/home/paseo/.paseo` 下
+- 把 daemon 状态保存在 `/home/paseo/.qiandaolake` 下
 - 以非 root 的 `paseo` 用户运行 daemon 和启动的 Agent
 
 该镜像不包含 Claude Code、Codex、OpenCode、Copilot、Pi 或 Muse Code 等 Agent CLI。请用一个小的子镜像添加你使用的 Agent。
@@ -161,4 +161,4 @@ Agent 可以访问你挂载到 `/workspace` 的任何内容，以及你放在 `/
 - **403 Host not allowed**：把 `PASEO_HOSTNAMES` 设置为你使用的 DNS 名称。
 - **Provider 不可用**：在子镜像中安装该 Agent CLI，或确保二进制文件在 `PATH` 中。
 - **`/workspace` 中的权限错误**：让挂载的目录对 uid/gid `1000:1000` 可写，或以宿主机的 uid/gid 运行容器。
-- **日志**：运行 `docker logs paseo`，或在容器内查看 `/home/paseo/.paseo/daemon.log`。
+- **日志**：运行 `docker logs paseo`，或在容器内查看 `/home/paseo/.qiandaolake/daemon.log`。

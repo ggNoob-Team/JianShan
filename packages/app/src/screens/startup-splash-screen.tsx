@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { BookOpen, Copy, RotateCw, TriangleAlert } from "lucide-react-native";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
-import { JIANSHAN_LOGO_SVG_MARKUP, PaseoLogo } from "@/components/icons/paseo-logo";
+import { QIANDAOLAKE_LOGO_SVG_MARKUP, PaseoLogo } from "@/components/icons/paseo-logo";
 import { Button } from "@/components/ui/button";
 import { getDesktopDaemonLogs, type DesktopDaemonLogs } from "@/desktop/daemon/desktop-daemon";
 import { TitlebarDragRegion } from "@/components/desktop/titlebar-drag-region";
@@ -98,7 +98,7 @@ function WebLogoShimmer({ color }: { color: string }) {
     () => ({
       width: LOGO_SIZE,
       height: LOGO_SIZE,
-      WebkitMaskImage: `url("data:image/svg+xml,${encodeURIComponent(JIANSHAN_LOGO_SVG_MARKUP)}")`,
+      WebkitMaskImage: `url("data:image/svg+xml,${encodeURIComponent(QIANDAOLAKE_LOGO_SVG_MARKUP)}")`,
       WebkitMaskSize: "contain",
       WebkitMaskRepeat: "no-repeat",
       WebkitMaskPosition: "center",

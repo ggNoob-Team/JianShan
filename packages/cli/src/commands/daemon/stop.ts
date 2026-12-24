@@ -3,7 +3,7 @@ import { stopDaemonInstance, type DaemonInstance } from "@getpaseo/server/daemon
 import { connectToDaemon } from "../../utils/client.js";
 import { withOutput, type CommandOptions } from "../../output/index.js";
 import { addJsonAndDaemonHostOptions } from "../../utils/command-options.js";
-import { describeDaemonTarget } from "../../utils/daemon-target.js";
+import { describeDaemonTarget, lifecycleTarget } from "../../utils/daemon-target.js";
 import { parseTimeoutMs } from "./local-daemon.js";
 
 export function daemonStopCommand(): Command {
@@ -15,7 +15,7 @@ export function daemonStopCommand(): Command {
 }
 
 export async function runStopCommand(options: CommandOptions, _command: Command) {
-  const target = options.daemonTarget;
+  const target = await lifecycleTarget(options);
   const timeoutMs = parseTimeoutMs(options.timeout, 15_000);
   const deadline = Date.now() + timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());

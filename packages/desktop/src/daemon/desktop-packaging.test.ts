@@ -25,18 +25,18 @@ function createFakeMacBundle(options: { includeHelper: boolean }): {
   shimPath: string;
 } {
   const root = mkdtempSync(join(tmpdir(), "paseo-cli-shim-test-"));
-  const appPath = join(root, "JianShan.app");
+  const appPath = join(root, "QianDaoLake.app");
   const contentsPath = join(appPath, "Contents");
   const resourcesPath = join(contentsPath, "Resources");
   const shimPath = join(resourcesPath, "bin", "paseo");
-  const mainPath = join(contentsPath, "MacOS", "JianShan");
+  const mainPath = join(contentsPath, "MacOS", "QianDaoLake");
   const helperPath = join(
     contentsPath,
     "Frameworks",
-    "JianShan Helper.app",
+    "QianDaoLake Helper.app",
     "Contents",
     "MacOS",
-    "JianShan Helper",
+    "QianDaoLake Helper",
   );
 
   mkdirSync(dirname(shimPath), { recursive: true });
@@ -140,10 +140,10 @@ describe("desktop packaging", () => {
     expect(runtimeTrace).toContain('"packages/server/dist/server/skills/**"');
   });
 
-  it("registers JianShan agent links with the operating system", () => {
+  it("registers QianDaoLake agent links with the operating system", () => {
     const config = readFileSync(join(packageRoot, "electron-builder.yml"), "utf8");
 
-    expect(config).toContain("name: JianShan agent link");
+    expect(config).toContain("name: QianDaoLake agent link");
     expect(config).toContain("- paseo");
   });
 
@@ -191,7 +191,7 @@ describe("desktop packaging", () => {
       const result = spawnSync(bundle.shimPath, ["--version"], { encoding: "utf8" });
 
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain("Bundled JianShan Helper executable not found");
+      expect(result.stderr).toContain("Bundled QianDaoLake Helper executable not found");
       expect(result.stdout).not.toContain("main-executable");
     } finally {
       rmSync(bundle.root, { recursive: true, force: true });

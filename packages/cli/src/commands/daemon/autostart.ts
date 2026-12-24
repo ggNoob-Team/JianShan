@@ -1,6 +1,13 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import {
+  defaultPaseoHome,
+  initializeDefaultPaseoHome,
+  legacyPaseoHome,
+} from "@getpaseo/server/daemon-control";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -25,6 +32,7 @@ export function daemonAutostartCommand(): Command {
           if (options.daemonTarget.kind !== "instance") {
             throw new Error("Autostart requires a local Paseo home.");
           }
+          if (action !== "status") await initializeDefaultPaseoHome(options.daemonTarget.home);
           const state = await runAutostart(
             action,
             options.daemonTarget.home,
@@ -79,12 +87,98 @@ export async function ensureDaemonAutostart(
   paseoHome: string,
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
+  mode: "install" | "refresh-only" = "install",
 ): Promise<AutostartState | null> {
   if (env.PASEO_AUTOSTART_DISABLED === "1") return null;
   if ((await readAutostartPreference(paseoHome)).userDisabled) return null;
   const current = await runAutostart("status", paseoHome, platform, env);
-  if (current.state === "enabled") return current;
+  if (current.state === "enabled") {
+    if (paseoHome === defaultPaseoHome()) await refreshLegacyStartup(current, env);
+    return current;
+  }
+  if (mode === "refresh-only") return current;
   return await runAutostart("enable", paseoHome, platform, env);
+}
+
+// COMPAT(legacyHome): added in v0.14.7, remove after 2028-01-01.
+// Match the generated command lines, not arbitrary .paseo paths in user files.
+export function updatedStartup(
+  contents: string,
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv,
+): string {
+  const legacy = legacyPaseoHome();
+  const home = defaultPaseoHome();
+  if (platform === "win32") {
+    const lines = contents.split("\r\n");
+    const command = lines[2];
+    if (
+      lines.length !== 5 ||
+      lines[0] !== "@echo off" ||
+      lines[1] !== "setlocal" ||
+      lines[3] !== "endlocal"
+    )
+      return contents;
+    if (
+      !command?.startsWith('start "" /min "') ||
+      !command.endsWith(` "daemon" "start" "--home" ${cmdQuote(legacy)}`)
+    )
+      return contents;
+    return windowsStartup(home, env);
+  }
+  const lines = contents.split("\n");
+  const environment = `Environment=${systemdQuote(`PASEO_HOME=${legacy}`)}`;
+  const index = lines.indexOf(environment);
+  if (index < 0 || !lines.includes("Type=oneshot") || !lines.includes("RemainAfterExit=yes"))
+    return contents;
+  const start = lines[index + 1];
+  const stop = lines[index + 2];
+  if (
+    !start?.startsWith('ExecStart="') ||
+    !start.endsWith(` "daemon" "start" "--home" ${systemdQuote(legacy)}`)
+  )
+    return contents;
+  if (
+    !stop?.startsWith('ExecStop="') ||
+    !stop.endsWith(` "daemon" "stop" "--home" ${systemdQuote(legacy)}`)
+  )
+    return contents;
+  lines.splice(index, 3, ...linuxCommands(home, env));
+  return lines
+    .join("\n")
+    .replace(
+      /^Description=JianShan daemon and local admin console$/m,
+      "Description=QianDaoLake daemon and local admin console",
+    );
+}
+
+async function refreshLegacyStartup(current: AutostartState, env: NodeJS.ProcessEnv) {
+  if (!(await lstat(current.path)).isFile()) return;
+  const previous = await readFile(current.path, "utf8");
+  const updated = updatedStartup(previous, current.platform, env);
+  if (updated === previous) return;
+  const staging = `${current.path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(staging, updated, { mode: 0o600, flag: "wx" });
+    await rename(staging, current.path);
+  } finally {
+    await rm(staging, { force: true });
+  }
+  // Restarting the unit here would stop the daemon that just became ready.
+  if (current.platform === "linux") await execFileAsync("systemctl", ["--user", "daemon-reload"]);
+}
+
+function linuxCommands(home: string, env: NodeJS.ProcessEnv) {
+  return [
+    `Environment=${systemdQuote(`PASEO_HOME=${home}`)}`,
+    `ExecStart=${autostartInvocation("start", home, env).map(systemdQuote).join(" ")}`,
+    `ExecStop=${autostartInvocation("stop", home, env).map(systemdQuote).join(" ")}`,
+  ];
+}
+
+function windowsStartup(home: string, env: NodeJS.ProcessEnv) {
+  const invocation = autostartInvocation("start", home, env).map(cmdQuote).join(" ");
+  return ["@echo off", "setlocal", `start "" /min ${invocation}`, "endlocal", ""].join("\r\n");
 }
 
 function resolveAutostartPreferencePath(paseoHome: string): string {
@@ -139,23 +233,19 @@ async function runLinuxAutostart(
     };
   }
 
-  const command = autostartInvocation("start", paseoHome, env).map(systemdQuote).join(" ");
-  const stopCommand = autostartInvocation("stop", paseoHome, env).map(systemdQuote).join(" ");
   await mkdir(path.dirname(unitPath), { recursive: true, mode: 0o700 });
   await writeFile(
     unitPath,
     [
       "[Unit]",
-      "Description=JianShan daemon and local admin console",
+      "Description=QianDaoLake daemon and local admin console",
       "After=network-online.target",
       "Wants=network-online.target",
       "",
       "[Service]",
       "Type=oneshot",
       "RemainAfterExit=yes",
-      `Environment=${systemdQuote(`PASEO_HOME=${paseoHome}`)}`,
-      `ExecStart=${command}`,
-      `ExecStop=${stopCommand}`,
+      ...linuxCommands(paseoHome, env),
       "",
       "[Install]",
       "WantedBy=default.target",
@@ -197,12 +287,7 @@ async function runWindowsAutostart(
     };
   }
   await mkdir(startupDir, { recursive: true });
-  const invocation = autostartInvocation("start", paseoHome, env).map(cmdQuote).join(" ");
-  await writeFile(
-    startupPath,
-    ["@echo off", "setlocal", `start "" /min ${invocation}`, "endlocal", ""].join("\r\n"),
-    { mode: 0o600 },
-  );
+  await writeFile(startupPath, windowsStartup(paseoHome, env), { mode: 0o600 });
   return { platform: "win32", state: "enabled", path: startupPath };
 }
 
@@ -212,8 +297,13 @@ function autostartInvocation(
   env: NodeJS.ProcessEnv,
 ): string[] {
   const cliShim = env.PASEO_CLI?.trim();
+  // During global installation argv[1] is postinstall.js, not the CLI.
+  const entry =
+    env.npm_lifecycle_event === "postinstall"
+      ? fileURLToPath(new URL("../../index.js", import.meta.url))
+      : process.argv[1]!;
   return [
-    ...(cliShim ? [cliShim] : [process.execPath, process.argv[1]!]),
+    ...(cliShim ? [cliShim] : [process.execPath, entry]),
     "daemon",
     action,
     "--home",

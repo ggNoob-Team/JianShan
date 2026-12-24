@@ -593,7 +593,7 @@ test("reports workspace setup failures without deleting the created worktree", a
   rmSync(repoRoot, { recursive: true, force: true });
 }, 60000);
 
-test("creates agent in ~/.paseo/worktrees/{hash} when worktree is requested", async () => {
+test("creates agent in ~/.qiandaolake/worktrees/{hash} when worktree is requested", async () => {
   const cwd = tmpCwd();
   const projectHash = await deriveWorktreeProjectHash(cwd);
 

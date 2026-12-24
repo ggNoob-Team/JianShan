@@ -10,10 +10,10 @@ nav: 配置
 
 ## 配置存放在哪里 {#where-config-lives}
 
-Paseo 默认使用 `~/.paseo` 作为主目录。配置文件是：
+Paseo 默认使用 `~/.qiandaolake` 作为主目录。配置文件是：
 
 ```bash
-~/.paseo/config.json
+~/.qiandaolake/config.json
 ```
 
 你可以通过设置 `PASEO_HOME` 或在 CLI 命令上使用 `--home` 来更改主目录。

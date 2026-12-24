@@ -3,10 +3,10 @@ import pino from "pino";
 import { startAdminServer } from "../src/server/admin/index.js";
 import { resolvePaseoHome } from "../src/server/paseo-home.js";
 
-process.title = "JianShan Admin";
+process.title = "QianDaoLake Admin";
 
 const paseoHome = resolvePaseoHome();
-const logger = pino({ name: "jianshan-admin" });
+const logger = pino({ name: "qiandaolake-admin" });
 const parentPid = Number(process.env.PASEO_ADMIN_PARENT_PID || process.ppid);
 let stopping = false;
 const server = await startAdminServer({ paseoHome, logger });
