@@ -2,23 +2,23 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "见山 HarmonyOS shell"
+      "value": "千岛湖鸿蒙客户端"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "见山"
+      "value": "千岛湖"
     },
     {
       "name": "EntryAbility_label",
-      "value": "见山"
+      "value": "千岛湖"
     },
     {
       "name": "mic_reason",
-      "value": "见山 uses the microphone for voice input to your agents."
+      "value": "千岛湖使用麦克风向 Agent 输入语音。"
     },
     {
       "name": "camera_reason",
-      "value": "见山 uses the camera to scan a pairing QR code."
+      "value": "千岛湖使用相机扫描配对二维码。"
     }
   ]
 }
