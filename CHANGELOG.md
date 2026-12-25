@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.14.8 - 2026-12-25
+
+JianShan is now QianDaoLake. You can run tasks on shared computers, customize your message bubbles, and restart a Dream direction without losing the conversation.
+
+### Upgrading
+
+- Stop the old daemon before starting QianDaoLake. If ~/.qiandaolake does not exist, the first launch copies persistent data from ~/.paseo. Keep the old directory for existing worktrees and saved paths. The two directories are not merged.
+
+### Added
+
+- Give shared devices recognizable names with remarks. Agents can look up authorized devices, run commands with or without a workspace, check job progress, and delegate project tasks.
+- Choose from seven styles for your own messages in Settings → Chat and preview changes immediately.
+- See the status of each Dream direction and restart from a selected node while keeping the same agent, workspace, and conversation.
+
+### Improved
+
+- Long conversations load older messages in smaller pages and fetch tool details when you expand a call.
+
 ## 0.14.7 - 2026-12-09
 
 Reference-style Dream direction graphs, compact round details, stable graph interaction, and direction-level forks.

@@ -1,4 +1,22 @@
-const ENGLISH_RELEASE_NOTES = `## 0.14.7 - 2026-12-09
+const ENGLISH_RELEASE_NOTES = `## 0.14.8 - 2026-12-25
+
+JianShan is now QianDaoLake. You can run tasks on shared computers, customize your message bubbles, and restart a Dream direction without losing the conversation.
+
+### Upgrading
+
+- Stop the old daemon before starting QianDaoLake. If ~/.qiandaolake does not exist, the first launch copies persistent data from ~/.paseo. Keep the old directory for existing worktrees and saved paths. The two directories are not merged.
+
+### Added
+
+- Give shared devices recognizable names with remarks. Agents can look up authorized devices, run commands with or without a workspace, check job progress, and delegate project tasks.
+- Choose from seven styles for your own messages in Settings → Chat and preview changes immediately.
+- See the status of each Dream direction and restart from a selected node while keeping the same agent, workspace, and conversation.
+
+### Improved
+
+- Long conversations load older messages in smaller pages and fetch tool details when you expand a call.
+
+## 0.14.7 - 2026-12-09
 
 Reference-style Dream direction graphs, compact round details, stable graph interaction, and direction-level forks.
 
@@ -214,7 +232,25 @@ JianShan branding, QR pairing on HarmonyOS, workspace link tabs, faster startup,
 - Fixed the app sometimes remaining on the splash screen when settings or workspace hydration stalled.
 `;
 
-const CHINESE_RELEASE_NOTES = `## 0.14.7 - 2026-12-09
+const CHINESE_RELEASE_NOTES = `## 0.14.8 - 2026-12-25
+
+见山更名为千岛湖（QianDaoLake）。你可以在共享设备上执行任务、自定义消息气泡，并保留当前对话重启筑梦方向。
+
+### 升级提示
+
+- 启动新版前请先停止旧版守护进程。若 ~/.qiandaolake 尚不存在，首次启动会从 ~/.paseo 复制持久化数据。两个目录不会自动合并，请保留旧目录，已有工作树和已保存的路径可能仍会用到它。
+
+### 新增
+
+- 共享设备支持设置备注。Agent 可按名称或备注查找已授权的设备、执行命令、查看进度和委派项目任务。执行系统命令无需先创建工作区。
+- 在「设置 → 聊天」中可选择七种用户消息气泡样式，并实时预览效果。
+- 筑梦进化图显示各个方向的状态。选中节点重启方向时，可保留当前 Agent、工作区和对话历史。
+
+### 改进
+
+- 长对话分批加载较早的消息，展开工具调用时再加载详情，减少翻阅历史时的数据传输。
+
+## 0.14.7 - 2026-12-09
 
 参考样式筑梦方向进化图、紧凑轮次详情、稳定的图谱交互，以及方向级分叉。
 
