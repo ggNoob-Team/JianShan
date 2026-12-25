@@ -2582,16 +2582,9 @@ export class Session {
     if (!this.localJobService) {
       throw new SessionRequestError("local_jobs_unavailable", "Local jobs are unavailable");
     }
-    const workspace = await this.workspaceRegistry.get(msg.workspaceId);
-    if (!workspace || workspace.archivedAt !== null) {
-      throw new SessionRequestError(
-        "workspace_not_found",
-        `Workspace not found: ${msg.workspaceId}`,
-      );
-    }
+    const placement = await this.localJobPlacement(msg);
     const job = await this.localJobService.start({
-      workspaceId: workspace.workspaceId,
-      cwd: workspace.cwd,
+      ...placement,
       command: msg.command,
       args: msg.args,
       ...(msg.timeoutMs === undefined ? {} : { timeoutMs: msg.timeoutMs }),
@@ -2600,6 +2593,29 @@ export class Session {
       type: "local.job.start.response",
       payload: { requestId: msg.requestId, job },
     });
+  }
+
+  private async localJobPlacement(
+    msg: Extract<SessionInboundMessage, { type: "local.job.start.request" }>,
+  ) {
+    if (msg.scope === "system") {
+      if (msg.workspaceId !== undefined)
+        throw new SessionRequestError("invalid_scope", "A system job cannot specify a workspace");
+      return { scope: "system" as const };
+    }
+    if (!msg.workspaceId)
+      throw new SessionRequestError(
+        "workspace_required",
+        "Specify a workspace or explicit system scope",
+      );
+    const workspace = await this.workspaceRegistry.get(msg.workspaceId);
+    if (!workspace || workspace.archivedAt !== null) {
+      throw new SessionRequestError(
+        "workspace_not_found",
+        `Workspace not found: ${msg.workspaceId}`,
+      );
+    }
+    return { workspaceId: workspace.workspaceId, cwd: workspace.cwd };
   }
 
   private handleLocalJobGetRequest(

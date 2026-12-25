@@ -115,6 +115,32 @@ export class ConnectedHosts {
       hosts: this.rows.map((row) => this.summary(row)),
     };
   }
+  async sharedDevices(clientName?: string) {
+    await this.ready;
+    return this.rows
+      .filter(
+        (row) => row.metadata.autoRegistered === "local" && row.serverId !== this.self.serverId,
+      )
+      .map((row) => {
+        const live = this.live.get(row.registrationId);
+        const online = row.status === "online" && !!live?.accepted && live.client.isConnected;
+        const allowed = this.allowsSameUser(row, clientName);
+        const info = online && allowed ? live.client.getLastServerInfoMessage() : undefined;
+        return {
+          registrationId: row.registrationId,
+          serverId: row.serverId,
+          name: row.label,
+          remark: this.remarkFor(row),
+          status: row.status,
+          enabled: row.enabled,
+          online,
+          allowed,
+          sameUserOnly: row.metadata.onlySameUser === "true",
+          permissions: info?.permissions,
+          localJobs: info?.features?.localJobs === true,
+        };
+      });
+  }
   async listFor(actor: HostActor): Promise<HostDirectory> {
     await this.ready;
     const visibleRows = this.rows.filter(
@@ -379,12 +405,24 @@ export class ConnectedHosts {
       const rows = this.rows.map((entry) => (entry === previous ? row : entry));
       await this.persist(rows);
       if (restart) this.stop(id, row.enabled ? "host_offline" : "host_disabled");
+      this.closeChangedSharingRoutes(previous, row);
       Object.assign(previous, row);
       this.rows = rows.map((entry) => (entry === row ? previous : entry));
       if (restart) this.start(previous);
       this.changed(previous);
       return this.summary(previous);
     });
+  }
+  private closeChangedSharingRoutes(previous: Saved, row: Saved): void {
+    const changed =
+      row.metadata.autoRegistered !== previous.metadata.autoRegistered ||
+      row.metadata.onlySameUser !== previous.metadata.onlySameUser ||
+      row.sharedClientName !== previous.sharedClientName;
+    if (!changed) return;
+    for (const route of this.routes) {
+      if (route.registrationId === row.registrationId)
+        route.close("permission_denied", "Device sharing policy changed");
+    }
   }
   remove(id: string, actor: HostActor): Promise<void> {
     return this.mutate(async () => {
@@ -538,6 +576,7 @@ export class ConnectedHosts {
   }
   async openRoute(input: {
     serverId: string;
+    deviceRegistrationId?: string;
     scopeId: string;
     sourceId: string;
     manageSources: boolean;
@@ -552,6 +591,9 @@ export class ConnectedHosts {
     const candidates = this.rows.filter(
       (entry) =>
         entry.serverId === input.serverId &&
+        (input.deviceRegistrationId === undefined ||
+          (entry.registrationId === input.deviceRegistrationId &&
+            entry.metadata.autoRegistered === "local")) &&
         (input.manageSources || entry.source.id === input.sourceId),
     );
     if (candidates.length === 0)
@@ -700,6 +742,8 @@ export class ConnectedHosts {
             JSON.stringify({
               ...hello,
               clientId,
+              // Use the same actor for target attribution as for reverse-share admission.
+              clientName: input.clientName,
               routed: true,
               producer: { serverId: this.self.serverId, sourceId: input.sourceId },
               sessionPermissions: input.permissions,

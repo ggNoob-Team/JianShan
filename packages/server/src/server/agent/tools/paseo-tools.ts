@@ -137,6 +137,7 @@ import {
 } from "./types.js";
 import type { ProviderPaseoToolsPolicy } from "@getpaseo/protocol/provider-config";
 import { isPaseoToolEnabled } from "../paseo-tool-policy.js";
+import { registerDeviceTools } from "./device-tools.js";
 
 export interface PaseoToolHostDependencies {
   agentMessages?: () => AgentMessageDelivery;
@@ -798,6 +799,31 @@ function createToolCatalog(
       },
     },
   });
+  const notifyChild = (
+    destination: string,
+    childAgentId: string,
+    pin?: { registrationId: string; clientName?: string },
+  ) => {
+    if (!callerAgentId) return;
+    setupFinishWait({
+      agentMessages: agentMessages(),
+      agentManager,
+      agentStorage,
+      originServerId: options.serverId,
+      childServerId: destination,
+      childAgentId,
+      callerAgentId,
+      logger: childLogger,
+      wait: (signal) =>
+        hostResolver.use(destination, (host) => host.wait(childAgentId, signal), pin),
+      afterPermission: (requestId, signal) =>
+        hostResolver.use(
+          destination,
+          (host) => waitForPermissionChange(host, childAgentId, requestId, signal),
+          pin,
+        ),
+    });
+  };
   const registerTool = (
     name: string,
     config: PaseoToolConfig,
@@ -846,23 +872,8 @@ function createToolCatalog(
           } else if (name === "send_agent_prompt" && destination !== options.serverId) {
             childAgentId = input.agentId as string;
           }
-          if (childAgentId && callerAgentId && input.notifyOnFinish !== false) {
-            setupFinishWait({
-              agentMessages: agentMessages(),
-              agentManager,
-              agentStorage,
-              originServerId: options.serverId,
-              childServerId: destination,
-              childAgentId,
-              callerAgentId,
-              logger: childLogger,
-              wait: (signal) =>
-                hostResolver.use(destination, (host) => host.wait(childAgentId, signal)),
-              afterPermission: (requestId, signal) =>
-                hostResolver.use(destination, (host) =>
-                  waitForPermissionChange(host, childAgentId, requestId, signal),
-                ),
-            });
+          if (childAgentId && input.notifyOnFinish !== false) {
+            notifyChild(destination ?? "self", childAgentId);
           }
           return {
             ...response,
@@ -1581,6 +1592,24 @@ function createToolCatalog(
     });
   }
 
+  if (options.hosts && !callerContext?.lockedCwd) {
+    registerDeviceTools({
+      registerTool,
+      hosts: options.hosts,
+      resolver: hostResolver,
+      callerAgentId,
+      logger: childLogger,
+      enabled: (name) => isPaseoToolEnabled(options.paseoToolPolicy, name),
+      notify: notifyChild,
+      actor: () => {
+        const actor = callerAgentId ? agentManager.getLatestActor(callerAgentId) : null;
+        return {
+          clientName: actor?.clientName ?? undefined,
+          originServerId: actor?.originServerId,
+        };
+      },
+    });
+  }
   registerTool(
     "list_hosts",
     {
@@ -1602,10 +1631,10 @@ function createToolCatalog(
             ? labelOriginServerId.trim()
             : undefined;
       }
-      const current = directory.hosts.find(
-        (host) =>
-          (originServerId && host.serverId === originServerId) ||
-          (clientId && host.source.id.endsWith(`:${encodeURIComponent(clientId)}`)),
+      const current = directory.hosts.find((host) =>
+        originServerId
+          ? host.serverId === originServerId
+          : clientId && host.source.id.endsWith(`:${encodeURIComponent(clientId)}`),
       );
       const currentServerId = originServerId ?? current?.serverId;
       return {

@@ -213,6 +213,29 @@ export const PASEO_TOOL_CATALOG = {
     detail: { inputOrder: WORKSPACE_FIELDS, outputFields: ["workspaceId", "projectId"] },
   },
   list_hosts: { label: "List hosts" },
+  device_list: { label: "List shared devices" },
+  device_info: { label: "Inspect shared device", context: field("device") },
+  device_exec: {
+    label: "Run on device",
+    context: field("device"),
+    detail: {
+      inputOrder: ["device", "workspaceId", "command", "args"],
+      outputFields: ["serverId", "jobId", "status", "exitCode", "outputTail"],
+    },
+  },
+  device_job_status: {
+    label: "Check device job",
+    context: field("device"),
+    detail: { inputOrder: ["device", "jobId"], outputFields: ["status", "exitCode", "outputTail"] },
+  },
+  device_delegate: {
+    label: "Delegate to device",
+    context: field("device"),
+    detail: {
+      inputOrder: ["device", "project", "task"],
+      outputFields: ["serverId", "workspaceId", "provider", "agentId"],
+    },
+  },
   inspect_local_runtime: {
     label: "Inspect local runtime",
     context: field("serverId"),

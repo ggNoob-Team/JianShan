@@ -3173,6 +3173,7 @@ test("createAgent injects paseo MCP server only into provider launch config", as
     { workspaceId: undefined },
   );
 
+  expect(client.lastConfig?.daemonAppendSystemPrompt).toContain("device_list");
   expect(snapshot.config.mcpServers).toEqual({
     custom: {
       type: "stdio",

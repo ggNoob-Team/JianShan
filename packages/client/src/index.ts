@@ -12,7 +12,7 @@ export type {
 } from "@getpaseo/protocol/hosts";
 import type { OwnedSubscription } from "./connection/index.js";
 export type { OwnedSubscription, SubscriptionObserver } from "./connection/index.js";
-import type { DaemonClientConfig } from "./daemon-client.js";
+import type { DaemonClientConfig, LocalJobStartInput } from "./daemon-client.js";
 import type { AgentPermissionResponse } from "@getpaseo/protocol/agent-types";
 import type {
   AgentSnapshotPayload,
@@ -513,13 +513,7 @@ export interface PaseoApi {
 
 export interface PaseoLocalJobActions {
   inspect(requestId?: string): Promise<LocalRuntimeSnapshot>;
-  start(input: {
-    workspaceId: string;
-    command: string;
-    args?: string[];
-    timeoutMs?: number;
-    requestId?: string;
-  }): Promise<LocalJobSnapshot>;
+  start(input: LocalJobStartInput): Promise<LocalJobSnapshot>;
   get(
     jobId: string,
     requestId?: string,

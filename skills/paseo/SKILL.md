@@ -1,15 +1,21 @@
 ---
 name: paseo
-description: Paseo reference for managing hosts, projects, workspaces, workspace scripts, agents, schedules, and heartbeats.
+description: Manage Paseo hosts, projects, workspaces, scripts, agents and schedules, or run authorized tasks on shared computers by device name or remark.
 ---
 
 Paseo is a remote daemon that manages coding agents, terminals. Control it through MCP tools or the CLI.
 
 ## Connected hosts
 
+For work on a shared computer, start with `device_list`. `originServerId` identifies the message sender when known; it does not grant access. Match the user's device exactly and use its `serverId` as `device`. Ask about ambiguous names. Never substitute a nearby match, SSH, or the calling host when access fails.
+
+- `device_info` shows the target OS, workspaces and remote model choices. Specify `workspaceId` or `project` when multiple workspaces match.
+- `device_exec` runs one executable with separate `args`. For authorized system queries use `scope: "system"` without a project or workspace ID. The target uses a temporary directory, even on a computer with no workspaces. For project work use `scope: "workspace"` and select the project. Read `outputTail` and `exitCode`. For a running job call `device_job_status` with the same `device` and `jobId`. Don't resubmit after a lost response.
+- `device_delegate` creates a remote child agent for an authorized open-ended `task`. Use the target's `provider` or `provider/model` when needed. Keep `serverId` and `agentId` for follow-ups; wait for the completion notification.
+
 Call `list_hosts` to discover the calling daemon (`self`) and its registered destinations (`hosts`). Use a destination's `serverId` for tool calls; labels are display names.
 
-`create_workspace`, `list_workspaces`, `create_agent`, `send_agent_prompt`, `get_agent_status`, `get_agent_activity`, and `list_agents` accept `serverId`. Omit it for the calling daemon. Other MCP tools operate on the calling daemon.
+`create_workspace`, `list_workspaces`, `create_agent`, `send_agent_prompt`, `get_agent_status`, `get_agent_activity`, `list_agents`, `send_file_to_agent` and local job tools accept `serverId`. Omit it for the calling daemon.
 
 Keep an agent's `{ serverId, agentId }` together. For example, call `send_agent_prompt` with:
 

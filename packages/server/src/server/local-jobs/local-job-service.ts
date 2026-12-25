@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rmdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { LocalJobSnapshot } from "@getpaseo/protocol/messages";
 import type { TerminalManager } from "../../terminal/terminal-manager.js";
 import { captureTerminalLines } from "../../terminal/terminal-capture.js";
@@ -6,7 +9,7 @@ import type { TerminalExitInfo, TerminalSession } from "../../terminal/terminal.
 
 interface LocalJobRecord {
   jobId: string;
-  workspaceId: string;
+  workspaceId: string | null;
   command: string;
   args: string[];
   status: LocalJobSnapshot["status"];
@@ -22,14 +25,14 @@ interface LocalJobRecord {
   finish: () => void;
 }
 
+type LocalJobInput = {
+  command: string;
+  args: string[];
+  timeoutMs?: number;
+} & ({ scope: "system" } | { scope?: never; workspaceId: string; cwd: string });
+
 export interface LocalJobService {
-  start(input: {
-    workspaceId: string;
-    cwd: string;
-    command: string;
-    args: string[];
-    timeoutMs?: number;
-  }): Promise<LocalJobSnapshot>;
+  start(input: LocalJobInput): Promise<LocalJobSnapshot>;
   get(jobId: string): LocalJobSnapshot | null;
   cancel(jobId: string): Promise<LocalJobSnapshot | null>;
   wait(jobId: string, timeoutMs: number): Promise<LocalJobSnapshot | null>;
@@ -62,7 +65,8 @@ export function createLocalJobService(options: LocalJobServiceOptions): LocalJob
   function snapshot(record: LocalJobRecord): LocalJobSnapshot {
     return {
       jobId: record.jobId,
-      workspaceId: record.workspaceId,
+      workspaceId: record.workspaceId ?? "",
+      ...(record.workspaceId === null ? { scope: "system" as const } : {}),
       command: record.command,
       args: [...record.args],
       status: record.status,
@@ -126,21 +130,35 @@ export function createLocalJobService(options: LocalJobServiceOptions): LocalJob
     async start(input) {
       pruneCompletedJobs();
       const jobId = createJobId();
-      const session = await options.terminalManager.createTerminal({
-        id: jobId,
-        workspaceId: input.workspaceId,
-        cwd: input.cwd,
-        name: `Local job ${jobId.slice(-8)}`,
-        command: input.command,
-        args: input.args,
-      });
+      const workspaceId = input.scope === "system" ? null : input.workspaceId;
+      const cwd =
+        input.scope === "system" ? await mkdtemp(join(tmpdir(), "qiandaolake-job-")) : input.cwd;
+      const cleanup = async () => {
+        // Remove only an empty job directory. Never recursively delete command output.
+        if (workspaceId === null) await rmdir(cwd).catch(() => {});
+      };
+      let session: TerminalSession;
+      try {
+        session = await options.terminalManager.createTerminal({
+          id: jobId,
+          // Terminal grouping requires a nonempty key, even for an unregistered job.
+          workspaceId: workspaceId ?? jobId,
+          cwd,
+          name: `Local job ${jobId.slice(-8)}`,
+          command: input.command,
+          args: input.args,
+        });
+      } catch (error) {
+        await cleanup();
+        throw error;
+      }
       let finish!: () => void;
       const completed = new Promise<void>((resolve) => {
         finish = resolve;
       });
       const record: LocalJobRecord = {
         jobId,
-        workspaceId: input.workspaceId,
+        workspaceId,
         command: input.command,
         args: [...input.args],
         status: "running",
@@ -153,7 +171,9 @@ export function createLocalJobService(options: LocalJobServiceOptions): LocalJob
         timeout: null,
         termination: null,
         completed,
-        finish: () => finish(),
+        finish: () => {
+          void cleanup().then(finish);
+        },
       };
       jobs.set(jobId, record);
 

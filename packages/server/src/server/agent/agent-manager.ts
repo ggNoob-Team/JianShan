@@ -91,7 +91,7 @@ import { isStaleProviderSessionError } from "./stale-provider-session-error.js";
 import { stripInternalPaseoMcpServer, withRuntimePaseoMcpServer } from "./runtime-mcp-config.js";
 import { resolveCreateAgentTitles } from "./create-agent-title.js";
 import type { PaseoToolCatalogFactory } from "./tools/types.js";
-import { isPaseoToolPolicyEnabled } from "./paseo-tool-policy.js";
+import { isPaseoToolEnabled, isPaseoToolPolicyEnabled } from "./paseo-tool-policy.js";
 import {
   ProviderSubagentStore,
   type ProviderSubagentDescriptor,
@@ -5586,12 +5586,25 @@ export class AgentManager {
             : null,
         mcpAuthToken: this.mcpAuthToken,
       }),
+      paseoToolPolicy,
     );
     return { storedConfig, launchConfig, paseoToolPolicy };
   }
 
-  private applyDaemonAppendSystemPrompt(config: AgentSessionConfig): AgentSessionConfig {
-    const daemonAppendSystemPrompt = this.appendSystemPrompt.trim();
+  private applyDaemonAppendSystemPrompt(
+    config: AgentSessionConfig,
+    policy?: ProviderPaseoToolsPolicy,
+  ): AgentSessionConfig {
+    const devices =
+      (this.mcpBaseUrl || this.paseoToolCatalogFactory) &&
+      isPaseoToolEnabled(policy, "list_hosts") &&
+      isPaseoToolEnabled(policy, "device_list");
+    const deviceGuide = devices
+      ? "For work on a shared computer, use device_list first. Confirm the exact target; never substitute this host, SSH or a similar name. Use device_info for workspace and model choices, device_exec for a known command, device_job_status for its job, or device_delegate for an authorized remote agent task when available."
+      : "";
+    const daemonAppendSystemPrompt = [this.appendSystemPrompt.trim(), deviceGuide]
+      .filter(Boolean)
+      .join("\n\n");
     const next = { ...config };
     delete next.daemonAppendSystemPrompt;
 

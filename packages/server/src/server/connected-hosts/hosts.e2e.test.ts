@@ -611,6 +611,187 @@ test("agent tools resolve a local device by name or remark", async () => {
   }
 });
 
+test(
+  "device MCP pins a shared route, runs a job, delegates and honors revocation",
+  { timeout: 30000 },
+  async () => {
+    const host = await daemon();
+    const device = await daemon({ agentClients: createTestAgentClients() });
+    await upsertRole(host.paseoHome, "Alice", "admin");
+    const alice = await connectApi(host, crypto.randomUUID(), "Alice");
+    cleanup.push(alice.close);
+    const target = await connectApi(device, crypto.randomUUID(), "Alice");
+    cleanup.push(target.close);
+    const serverId = (await target.paseo.hosts.list()).self.serverId;
+    const connection = `127.0.0.1:${device.port}`;
+    await alice.paseo.hosts.add({
+      connection,
+      label: "Office PC",
+      metadata: { autoRegistered: "local" },
+      sourceKey: serverId,
+    });
+    const [shared] = (await online(alice.paseo)).hosts;
+    await alice.client.setHostDeviceRemark(shared!.registrationId, "Build PC");
+    const parentWorkspace = await alice.paseo.workspaces.create({
+      source: { kind: "directory", path: host.staticDir },
+    });
+    const parent = await parentWorkspace.agents.create({
+      config: { provider: "claude/claude-test" },
+      title: "Device parent",
+    });
+    const mcp = new Client({ name: "device-test", version: "1" });
+    cleanup.push(() => mcp.close());
+    await mcp.connect(
+      new StreamableHTTPClientTransport(
+        new URL(`http://127.0.0.1:${host.port}/mcp/agents?callerAgentId=${parent.id}`),
+      ),
+    );
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await mcp.callTool({ name, arguments: args });
+      expect(result.isError, JSON.stringify(result)).not.toBe(true);
+      return z.record(z.string(), z.unknown()).parse(result.structuredContent);
+    };
+    const list = await call("device_list", { controllableOnly: true });
+    expect(list.devices).toMatchObject([
+      { serverId, name: "Office PC", remark: "Build PC", controllable: true },
+    ]);
+    expect(JSON.stringify(list)).not.toContain("targetDescription");
+    const command = {
+      device: serverId,
+      command: process.execPath,
+      args: ["-e", "console.log('system-job-ok')"],
+    };
+    const system = await call("device_exec", { ...command, waitMs: 0 });
+    expect(system).toMatchObject({ serverId, scope: "system", workspaceId: null });
+    const completed = await call("device_job_status", {
+      device: serverId,
+      jobId: system.jobId,
+      waitMs: 10000,
+    });
+    expect(completed).toMatchObject({
+      scope: "system",
+      status: "succeeded",
+      exitCode: 0,
+      workspaceId: null,
+    });
+    expect(completed.outputTail).toContain("system-job-ok");
+    expect((await target.client.inspectLocalRuntime()).workspaces).toEqual([]);
+    for (const selector of [
+      { workspaceId: "missing" },
+      { project: "QDL" },
+      { scope: "workspace" },
+    ]) {
+      const missing = await mcp.callTool({
+        name: "device_exec",
+        arguments: { ...command, ...selector },
+      });
+      expect(missing.structuredContent).toMatchObject({ code: "workspace_not_found" });
+    }
+    const workspace = await target.paseo.workspaces.create({
+      source: { kind: "directory", path: device.staticDir },
+      title: "QDL",
+    });
+    const info = await call("device_info", { device: "build pc" });
+    expect(info).toMatchObject({
+      serverId,
+      platform: process.platform,
+      workspaces: [{ workspaceId: workspace.id }],
+    });
+    const job = await call("device_exec", {
+      device: "Office PC",
+      command: process.execPath,
+      args: ["-e", "console.log('device-test-ok')"],
+      waitMs: 0,
+    });
+    const done = await call("device_job_status", {
+      device: serverId,
+      jobId: job.jobId,
+      waitMs: 10000,
+    });
+    expect(done).toMatchObject({
+      serverId,
+      status: "succeeded",
+      exitCode: 0,
+      workspaceId: workspace.id,
+    });
+    expect(JSON.stringify(done.outputTail)).toContain("device-test-ok");
+    const child = await call("device_delegate", {
+      device: serverId,
+      project: "QDL",
+      task: "Report readiness",
+      provider: "claude",
+      notifyOnFinish: false,
+    });
+    expect(child).toMatchObject({ serverId, workspaceId: workspace.id, provider: "claude/haiku" });
+    expect((await target.client.fetchAgent(String(child.agentId)))?.agent.labels).toMatchObject({
+      "paseo.parent-agent-id": parent.id,
+    });
+    const quick = await call("device_exec", {
+      device: serverId,
+      command: process.execPath,
+      args: ["--version"],
+    });
+    expect(quick).toMatchObject({ status: "succeeded", exitCode: 0 });
+    await target.paseo.workspaces.create({
+      source: { kind: "directory", path: host.staticDir },
+      title: "Another project",
+    });
+    const ambiguousWorkspace = await mcp.callTool({
+      name: "device_exec",
+      arguments: { device: serverId, command: process.execPath, args: ["--version"] },
+    });
+    expect(ambiguousWorkspace.structuredContent).toMatchObject({ code: "workspace_ambiguous" });
+    expect(await call("device_exec", { ...command, scope: "system" })).toMatchObject({
+      scope: "system",
+      workspaceId: null,
+      status: "succeeded",
+    });
+    const conflict = await mcp.callTool({
+      name: "device_exec",
+      arguments: { ...command, scope: "system", workspaceId: workspace.id },
+    });
+    expect(conflict.structuredContent).toMatchObject({ code: "invalid_scope" });
+    const other = await daemon();
+    await alice.paseo.hosts.add({
+      connection: `127.0.0.1:${other.port}`,
+      label: "Office PC",
+      metadata: { autoRegistered: "local" },
+      sourceKey: other.daemon.getServerId(),
+    });
+    const ambiguous = await mcp.callTool({
+      name: "device_info",
+      arguments: { device: "Office PC" },
+    });
+    expect(ambiguous.structuredContent).toMatchObject({ code: "device_ambiguous" });
+    const second = (await alice.paseo.hosts.list()).hosts.find(
+      (row) => row.source.key === other.daemon.getServerId(),
+    )!;
+    await alice.paseo.hosts.remove(second.registrationId);
+    const bob = await connectApi(host, crypto.randomUUID(), "Bob");
+    cleanup.push(bob.close);
+    const privateDevice = await bob.paseo.hosts.add({
+      connection: `127.0.0.1:${other.port}`,
+      label: "Private PC",
+      metadata: { autoRegistered: "local", onlySameUser: "true" },
+      sourceKey: other.daemon.getServerId(),
+    });
+    await online(bob.paseo);
+    expect((await call("device_list", { controllableOnly: true })).devices).toHaveLength(1);
+    const restricted = await mcp.callTool({
+      name: "device_exec",
+      arguments: { device: "Private PC", command: process.execPath, args: ["--version"] },
+    });
+    expect(restricted.structuredContent).toMatchObject({ code: "permission_denied" });
+    await bob.paseo.hosts.remove(privateDevice.registrationId);
+    await alice.paseo.hosts.remove(shared!.registrationId);
+    await alice.paseo.hosts.add({ connection, label: "Office PC" });
+    await online(alice.paseo);
+    expect((await call("device_list", {})).devices).toEqual([]);
+    const denied = await mcp.callTool({ name: "device_info", arguments: { device: serverId } });
+    expect(denied.isError).toBe(true);
+  },
+);
+
 test("clients sharing a daemon cannot route another client's host", async () => {
   const shared = await daemon();
   const destination = await daemon();
@@ -629,7 +810,8 @@ test("clients sharing a daemon cannot route another client's host", async () => 
 test("a remote client inspects and runs a local job through a connected host", async () => {
   const b = await daemon();
   const a = await daemon();
-  const owner = await api(a);
+  const owner = await connectApi(a, crypto.randomUUID(), "Job owner");
+  cleanup.push(owner.close);
   await owner.paseo.hosts.add({ connection: `127.0.0.1:${b.port}` });
   const serverId = (await online(owner.paseo)).hosts[0]!.serverId!;
   const remote = await owner.paseo.hosts.client(serverId);
@@ -1830,7 +2012,9 @@ test(
       }),
     });
     const b = await daemon();
-    const { paseo, client: aClient } = await api(a);
+    const origin = await connectApi(a, crypto.randomUUID(), "Fleet owner");
+    cleanup.push(origin.close);
+    const { paseo, client: aClient } = origin;
     await paseo.hosts.add({ connection: `127.0.0.1:${b.port}`, label: "Fleet B" });
     const directory = await online(paseo);
     const workspace = await paseo.workspaces.create({

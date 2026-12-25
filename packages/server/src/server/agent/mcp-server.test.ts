@@ -917,7 +917,8 @@ describe("list_hosts MCP tool", () => {
       registrationId: "reg_" + serverId,
       serverId,
       label,
-      source: { id: "owner", key: serverId },
+      // The same desktop client previously registered another machine.
+      source: { id: "client:owner:cid-windows", key: serverId },
       metadata: {},
       enabled: true,
       status: "online",
@@ -1521,7 +1522,12 @@ describe("browser MCP tools", () => {
       browserToolsEnabled: true,
       browserToolsBroker: broker as BrowserToolsBroker,
       callerAgentId: "agent-1",
-      paseoToolPolicy: { disabledTools: ["list_agents", "browser_list_tabs"] },
+      hosts: () => {
+        throw new Error("Discovery should not connect to a host");
+      },
+      paseoToolPolicy: {
+        disabledTools: ["list_agents", "browser_list_tabs", "start_local_job", "list_models"],
+      },
       logger,
     });
     const client = await connectInMemoryMcpClient(server);
@@ -1532,6 +1538,9 @@ describe("browser MCP tools", () => {
 
       expect(toolNames).not.toContain("list_agents");
       expect(toolNames).not.toContain("browser_list_tabs");
+      expect(toolNames).toContain("device_list");
+      expect(toolNames).not.toContain("device_exec");
+      expect(toolNames).not.toContain("device_delegate");
       expect(toolNames).toEqual(expect.arrayContaining(["create_agent", "browser_snapshot"]));
       await expect(client.callTool({ name: "list_agents", arguments: {} })).resolves.toEqual({
         content: [{ type: "text", text: "MCP error -32602: Tool list_agents not found" }],

@@ -1,10 +1,20 @@
 # Local jobs
 
-Local jobs let a remote agent run a command in a workspace owned by another connected daemon. The
+Local jobs let a remote agent run a command on another connected daemon. The
 remote agent remains the orchestrator. The target daemon executes the command through its terminal
 manager and returns a bounded snapshot.
 
 ## Agent flow
+
+For computers shared through Settings → Devices, start with `device_list`. It shows shared registrations only. `controllable` reflects the current caller's routing policy, link grants and enabled tools, not whether a project or provider is ready. `device_info` queries a specific device. The `device` selector requires an exact name, remark or server ID; there is no default device. A shared route stays bound to its registration, even when a separately saved connection points to the same server.
+
+For machine-level commands use `device_exec` with `scope: "system"`. The target must advertise `localSystemJobs`. Each command starts in its own temporary directory with the daemon user's permissions. This changes the working directory, not the security boundary. No project is registered. Empty directories are removed on exit; use explicit paths for files you want to keep.
+
+For project work set `scope: "workspace"`. Without a scope or selectors, `device_exec` uses system scope only on an empty device. A missing or ambiguous project never falls back to system scope. `device_delegate` still needs a workspace. Select one by ID or a unique title, folder name or path.
+
+`device_exec` returns a job snapshot after up to ten seconds by default. `waitMs` bounds that wait, while `timeoutMs` bounds execution. Use `device_job_status` with the same device and job ID for later output. Terminal output combines stdout and stderr.
+
+### Lower-level host tools
 
 The remote agent discovers daemons with `list_hosts`, then calls `inspect_local_runtime` with the
 target `serverId`, device name, or admin-set device remark. The response lists the target platform,

@@ -698,6 +698,12 @@ type SubscribeTerminalPayload = SubscribeTerminalResponse["payload"];
 type CloseItemsPayload = CloseItemsResponse["payload"];
 type KillTerminalPayload = KillTerminalResponse["payload"];
 type CaptureTerminalPayload = CaptureTerminalResponse["payload"];
+export type LocalJobStartInput = {
+  command: string;
+  args?: string[];
+  timeoutMs?: number;
+  requestId?: string;
+} & ({ workspaceId: string; scope?: never } | { scope: "system"; workspaceId?: never });
 interface LocalJobResultPayload {
   job: LocalJobSnapshot | null;
   error: string | null;
@@ -7452,17 +7458,21 @@ export class DaemonClient {
     return payload.runtime;
   }
 
-  async startLocalJob(input: {
-    workspaceId: string;
-    command: string;
-    args?: string[];
-    timeoutMs?: number;
-    requestId?: string;
-  }): Promise<LocalJobSnapshot> {
+  async startLocalJob(input: LocalJobStartInput): Promise<LocalJobSnapshot> {
+    if (
+      input.scope === "system" &&
+      this.getLastServerInfoMessage()?.features?.localSystemJobs !== true
+    ) {
+      throw Object.assign(
+        new Error("Update the target daemon to run commands without a workspace."),
+        { code: "unsupported_capability" },
+      );
+    }
     const payload = await this.sendNamespacedCorrelatedSessionRequest<"local.job.start.response">({
       requestId: input.requestId,
       message: {
         type: "local.job.start.request",
+        scope: input.scope,
         workspaceId: input.workspaceId,
         command: input.command,
         args: input.args ?? [],

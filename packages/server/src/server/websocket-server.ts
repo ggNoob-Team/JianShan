@@ -2025,6 +2025,7 @@ export class VoiceAssistantWebSocketServer {
         deviceActivity: true,
         ...(this.advertiseTeamInsights ? { teamInsights: true } : {}),
         localJobs: this.localJobService !== null,
+        localSystemJobs: this.localJobService !== null,
         usageSources: true,
         ownedSubscriptions: true,
         agentRequestReceipts: true,

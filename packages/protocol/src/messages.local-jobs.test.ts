@@ -16,6 +16,22 @@ const job = {
 };
 
 describe("local job protocol", () => {
+  test("preserves explicit system placement through requests and snapshots", () => {
+    const request = {
+      type: "local.job.start.request",
+      requestId: "sys",
+      scope: "system",
+      command: "hostname",
+      args: [],
+    };
+    expect(SessionInboundMessageSchema.parse(request)).toEqual(request);
+    const response = {
+      type: "local.job.start.response",
+      payload: { requestId: "sys", job: { ...job, scope: "system", workspaceId: "" } },
+    };
+    expect(SessionOutboundMessageSchema.parse(response)).toEqual(response);
+  });
+
   test("parses a command job request and snapshot response", () => {
     const request = {
       type: "local.job.start.request" as const,

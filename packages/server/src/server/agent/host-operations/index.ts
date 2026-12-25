@@ -51,10 +51,12 @@ export interface HostOperations {
 }
 export interface ToolHosts {
   directory(): Promise<HostDirectory>;
+  sharedDevices?: ConnectedHosts["sharedDevices"];
   use<T>(
     serverId: string,
     action: (client: DaemonClient) => Promise<T>,
     clientName?: string,
+    deviceRegistrationId?: string,
   ): Promise<T>;
 }
 
@@ -62,7 +64,8 @@ export function withHostClientName(hosts: ToolHosts, clientName: string | undefi
   if (!clientName) return hosts;
   return {
     ...hosts,
-    use: (serverId, action) => hosts.use(serverId, action, clientName),
+    use: (serverId, action, actor, registration) =>
+      hosts.use(serverId, action, registration ? actor : clientName, registration),
   };
 }
 
@@ -153,7 +156,8 @@ function describeHostMatch(host: HostDirectory["hosts"][number]): string {
 export function createToolHosts(hosts: ConnectedHosts): ToolHosts {
   return {
     directory: () => hosts.listAll(),
-    async use(serverId, action, clientName) {
+    sharedDevices: (name) => hosts.sharedDevices(name),
+    async use(serverId, action, clientName, deviceRegistrationId) {
       const lifetime = new AbortController();
       const transportFactory: DaemonTransportFactory = () => {
         const opens = new Set<() => void>();
@@ -165,6 +169,7 @@ export function createToolHosts(hosts: ConnectedHosts): ToolHosts {
         void hosts
           .openRoute({
             serverId,
+            deviceRegistrationId,
             scopeId: randomUUID(),
             sourceId: "mcp",
             manageSources: true,
@@ -269,14 +274,17 @@ export function createHostResolver(input: {
     directory: () => input.hosts().directory(),
     async use<T>(
       serverId: string | undefined,
-      action: (host: HostOperations) => Promise<T>,
+      action: (host: HostOperations, client?: DaemonClient) => Promise<T>,
+      device?: { registrationId: string; clientName?: string },
     ): Promise<T> {
       const destination = serverId ?? input.serverId;
+      if (device && destination === input.serverId)
+        throw new Error("Shared device cannot target the calling daemon");
       if (destination === input.serverId) return action(input.local);
       if (input.lockedCwd)
         throw new Error("This caller is restricted to its local working directory");
-      return input.hosts().use(destination, async (client) =>
-        action({
+      const run = async (client: DaemonClient) => {
+        const operations: HostOperations = {
           async createAgent(args) {
             const parsed = remoteCreate.parse(args);
             const { provider, model } = resolveRequiredProviderModel(parsed.provider);
@@ -287,7 +295,10 @@ export function createHostResolver(input: {
             const labels = {
               ...parsed.labels,
               ...(input.callerAgentId
-                ? parentAddressLabels({ agentId: input.callerAgentId, serverId: input.serverId })
+                ? parentAddressLabels({
+                    agentId: input.callerAgentId,
+                    serverId: input.serverId,
+                  })
                 : {}),
             };
             const snapshot = await client.createAgent({
@@ -508,8 +519,10 @@ export function createHostResolver(input: {
               .waitForFinish(agentId, 0)
               .finally(() => signal.removeEventListener("abort", close));
           },
-        }),
-      );
+        };
+        return action(operations, client);
+      };
+      return input.hosts().use(destination, run, device?.clientName, device?.registrationId);
     },
   };
 }

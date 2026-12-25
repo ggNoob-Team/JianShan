@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -33,6 +34,20 @@ afterEach(async () => {
 });
 
 describe("local job service", () => {
+  test("system jobs run in a private temporary directory and release it after exit", async () => {
+    const service = createService();
+    const job = await service.start({
+      scope: "system",
+      command: process.execPath,
+      args: ["-e", "console.log(require('node:path').basename(process.cwd()))"],
+    });
+    const result = await service.wait(job.jobId, 5000);
+    expect(result).toMatchObject({ status: "succeeded", scope: "system", exitCode: 0 });
+    const directory = result!.outputTail.at(-1)!;
+    expect(directory).toMatch(/^qiandaolake-job-[\w-]+$/);
+    await expect.poll(() => existsSync(join(tmpdir(), directory))).toBe(false);
+  });
+
   test("runs a command and retains its successful output", async () => {
     const cwd = await createWorkspace();
     const service = createService();

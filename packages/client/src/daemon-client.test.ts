@@ -186,6 +186,24 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+test("system jobs require target support before submitting any command", async () => {
+  const mock = createMockTransport();
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "system-job-test",
+    transportFactory: () => mock.transport,
+    reconnect: { enabled: false },
+  });
+  clients.push(client);
+  const connected = client.connect();
+  mock.triggerOpen({ features: { localJobs: true } });
+  await connected;
+  await expect(
+    client.startLocalJob({ scope: "system", command: "hostname" }),
+  ).rejects.toMatchObject({ code: "unsupported_capability" });
+  expect(mock.sent).toEqual([]);
+});
+
 test("traces WebSocket frames, message types, and JSON parse duration", async () => {
   const mock = createMockTransport();
   const recorder = createTraceRecorder();

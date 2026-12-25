@@ -3404,6 +3404,8 @@ export const LocalJobStatusSchema = z.enum(["running", "succeeded", "failed", "c
 
 export const LocalJobSnapshotSchema = z.object({
   jobId: z.string(),
+  scope: z.literal("system").optional(),
+  // Keep the wire field for older readers; system jobs have no registry ID.
   workspaceId: z.string(),
   command: z.string(),
   args: z.array(z.string()),
@@ -3445,7 +3447,8 @@ export const LocalRuntimeInspectResponseSchema = z.object({
 export const LocalJobStartRequestSchema = z.object({
   type: z.literal("local.job.start.request"),
   requestId: z.string(),
-  workspaceId: z.string(),
+  workspaceId: z.string().optional(),
+  scope: z.literal("system").optional(),
   command: z.string().min(1).max(1024),
   args: z.array(z.string().max(4096)).max(128).default([]),
   timeoutMs: z
@@ -4300,6 +4303,7 @@ export const ServerInfoStatusPayloadSchema = z
         // COMPAT(teamInsights): added in v0.13.10, remove after 2027-11-19 once daemon floor >= v0.13.10.
         teamInsights: z.boolean().optional(),
         localJobs: z.boolean().optional(),
+        localSystemJobs: z.boolean().optional(),
         usageSources: z.boolean().optional(),
         // COMPAT(providersSnapshotCwd): added in v0.3.2, remove gate after 2027-02-10.
         providersSnapshotCwd: z.boolean().optional(),
