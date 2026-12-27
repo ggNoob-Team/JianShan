@@ -36,6 +36,7 @@ interface ProviderSubagentState {
     serverId: string,
     parentAgentId: string,
     subagents: ProviderSubagentDescriptorPayload[],
+    descriptorBaseline?: ReadonlyMap<string, ProviderSubagentDescriptorPayload>,
   ): void;
   applyUpdate(
     serverId: string,
@@ -88,10 +89,13 @@ export function refreshProviderSubagents(
   if (pending) return pending;
 
   useProviderSubagentStore.getState().trackParent(serverId, parentAgentId);
+  const descriptorBaseline = new Map(useProviderSubagentStore.getState().descriptors);
   const request = client
     .listProviderSubagents(parentAgentId)
     .then((payload) => {
-      useProviderSubagentStore.getState().replaceList(serverId, parentAgentId, payload.subagents);
+      useProviderSubagentStore
+        .getState()
+        .replaceList(serverId, parentAgentId, payload.subagents, descriptorBaseline);
       return undefined;
     })
     .finally(() => {
@@ -99,6 +103,21 @@ export function refreshProviderSubagents(
     });
   clientRequests.set(requestKey, request);
   return request;
+}
+
+function descriptorTimestamp(value: ProviderSubagentDescriptorPayload): number {
+  const timestamp = Date.parse(value.updatedAt);
+  return Number.isFinite(timestamp) ? timestamp : Number.NEGATIVE_INFINITY;
+}
+
+function preferDescriptor(
+  current: ProviderSubagentDescriptorPayload | undefined,
+  incoming: ProviderSubagentDescriptorPayload,
+): ProviderSubagentDescriptorPayload {
+  if (!current) return incoming;
+  // A list response is a snapshot and can race a live upsert. Keep the newer descriptor; equal
+  // timestamps are allowed because test doubles and some providers serialize a batch together.
+  return descriptorTimestamp(incoming) >= descriptorTimestamp(current) ? incoming : current;
 }
 
 function parentPrefix(serverId: string, parentAgentId: string): string {
@@ -190,17 +209,43 @@ export const useProviderSubagentStore = create<ProviderSubagentState>((set) => (
       return { hiddenFromTrack };
     });
   },
-  replaceList(serverId, parentAgentId, subagents) {
+  replaceList(serverId, parentAgentId, subagents, descriptorBaseline) {
     set((state) => {
       const prefix = parentPrefix(serverId, parentAgentId);
+      const incomingByKey = new Map(
+        subagents.map((subagent) => [
+          providerSubagentKey(serverId, parentAgentId, subagent.id),
+          subagent,
+        ]),
+      );
       const descriptors = new Map(
         [...state.descriptors].filter(([key]) => !key.startsWith(prefix)),
       );
       const hiddenFromTrack = new Set(state.hiddenFromTrack);
-      for (const subagent of subagents) {
-        const key = providerSubagentKey(serverId, parentAgentId, subagent.id);
-        descriptors.set(key, subagent);
-        if (subagent.status === "running") {
+      if (descriptorBaseline) {
+        for (const [key, current] of state.descriptors) {
+          if (key.startsWith(prefix) && current !== descriptorBaseline.get(key)) {
+            descriptors.set(key, current);
+          }
+        }
+      }
+      for (const [key, subagent] of incomingByKey) {
+        const baseline = descriptorBaseline?.get(key);
+        const current = state.descriptors.get(key);
+        const changedDuringRequest = descriptorBaseline
+          ? current !== baseline || (!current && descriptorBaseline.has(key))
+          : false;
+
+        // A live upsert/remove that happened after the request started wins over its snapshot.
+        // Without a request baseline, replaceList is an authoritative replacement.
+        if (changedDuringRequest) {
+          if (current) descriptors.set(key, current);
+          continue;
+        }
+
+        const resolved = preferDescriptor(current, subagent);
+        descriptors.set(key, resolved);
+        if (resolved.status === "running") {
           hiddenFromTrack.delete(key);
         }
       }
@@ -210,10 +255,11 @@ export const useProviderSubagentStore = create<ProviderSubagentState>((set) => (
       );
       for (const subagent of subagents) {
         const key = providerSubagentKey(serverId, parentAgentId, subagent.id);
+        const resolved = descriptors.get(key);
         const current = timelines.get(key);
         const previous = state.descriptors.get(key);
-        if (current && previous?.status !== subagent.status) {
-          timelines.set(key, settleTimeline(current, subagent));
+        if (current && resolved && previous?.status !== resolved.status) {
+          timelines.set(key, settleTimeline(current, resolved));
         }
       }
       return { descriptors, timelines, hiddenFromTrack };
@@ -230,15 +276,17 @@ export const useProviderSubagentStore = create<ProviderSubagentState>((set) => (
         const descriptors = new Map(state.descriptors);
         const hiddenFromTrack = new Set(state.hiddenFromTrack);
         const previous = descriptors.get(key);
-        descriptors.set(key, payload.subagent);
-        if (payload.subagent.status === "running") {
+        const resolved = preferDescriptor(previous, payload.subagent);
+        if (resolved === previous) return state;
+        descriptors.set(key, resolved);
+        if (resolved.status === "running") {
           hiddenFromTrack.delete(key);
         }
         let timelines = state.timelines;
         const current = state.timelines.get(key);
-        if (current && previous?.status !== payload.subagent.status) {
+        if (current && previous?.status !== resolved.status) {
           timelines = new Map(state.timelines);
-          timelines.set(key, settleTimeline(current, payload.subagent));
+          timelines.set(key, settleTimeline(current, resolved));
         }
         return { descriptors, timelines, hiddenFromTrack };
       }

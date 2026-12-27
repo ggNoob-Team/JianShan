@@ -95,6 +95,7 @@ import {
 } from "./codex/test-utils/fake-app-server.js";
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import { asInternals as castInternals, createStub } from "../../test-utils/class-mocks.js";
+import { ProviderSubagentStore } from "../provider-subagents/store.js";
 import { AgentManager } from "../agent-manager.js";
 import { buildProviderRegistry } from "../provider-registry.js";
 
@@ -4691,6 +4692,196 @@ describe("Codex app-server provider", () => {
     });
   });
 
+  test("reconciles a large persisted fan-out from child turns, not stale spawn state", async () => {
+    const session = createSession();
+    const completedChildren = Array.from({ length: 74 }, (_, index) => `done-${index}`);
+    const canceledChildren = Array.from({ length: 3 }, (_, index) => `canceled-${index}`);
+    const activeChild = "active-child";
+    const missingChild = "missing-child";
+    const childIds = [...completedChildren, ...canceledChildren, activeChild, missingChild];
+    const rootItems = childIds.map((childThreadId) => ({
+      type: "collabAgentToolCall",
+      id: `spawn-${childThreadId}`,
+      tool: "spawnAgent",
+      status: "completed",
+      prompt: `Task ${childThreadId}`,
+      receiverThreadIds: [childThreadId],
+      agentsStates: { [childThreadId]: { status: "pendingInit" } },
+    }));
+    session.client = {
+      request: vi.fn(async (_method: string, params: unknown) => {
+        const threadId = (params as { threadId?: string }).threadId;
+        if (threadId === "test-thread") return { thread: { turns: [{ items: rootItems }] } };
+        if (threadId === missingChild) throw new Error("child history unavailable");
+        if (completedChildren.includes(threadId ?? "")) {
+          return {
+            thread: {
+              turns: [{ items: [{ type: "event_msg", payload: { type: "task_complete" } }] }],
+            },
+          };
+        }
+        if (canceledChildren.includes(threadId ?? "")) {
+          return {
+            thread: {
+              turns: [{ items: [{ type: "event_msg", payload: { type: "turn_aborted" } }] }],
+            },
+          };
+        }
+        return { thread: { turns: [{ status: "inProgress", items: [] }] } };
+      }),
+    };
+
+    await asInternals(session).loadPersistedHistory(session.client);
+    const readStatuses = async () => {
+      const statuses: Record<string, string> = {};
+      for await (const event of session.streamHistory()) {
+        if (event.type === "provider_subagent" && event.event.type === "upsert") {
+          statuses[event.event.id] = event.event.status;
+        }
+      }
+      return statuses;
+    };
+    const first = await readStatuses();
+    expect(Object.values(first).filter((status) => status === "running")).toHaveLength(1);
+    expect(first[activeChild]).toBe("running");
+    expect(first[missingChild]).toBeUndefined();
+    expect(Object.values(first).filter((status) => status === "completed")).toHaveLength(74);
+    expect(Object.values(first).filter((status) => status === "canceled")).toHaveLength(3);
+
+    await asInternals(session).loadPersistedHistory(session.client);
+    const second = await readStatuses();
+    expect(second).toEqual(first);
+  });
+
+  describe("refreshing persisted Codex child routes", () => {
+    function fixture() {
+      const session = createSession();
+      const store = new ProviderSubagentStore();
+      const children = new Map<string, string[]>([["test-thread", ["child"]]]);
+      const turn = { id: "first", status: "inProgress" };
+      const apply = (event: AgentStreamEvent) => {
+        if (event.type === "provider_subagent") store.apply("root", "codex", event.event);
+      };
+      session.subscribe(apply);
+      const start = (id: string) =>
+        asInternals(session).handleNotification("turn/started", {
+          threadId: "child",
+          turn: { id },
+        });
+      async function refresh(onRead?: (threadId: string) => void) {
+        await asInternals(session).loadPersistedHistory({
+          async request(_method, params) {
+            const { threadId } = params as { threadId: string };
+            const items = (children.get(threadId) ?? []).map((id) => ({
+              type: "subAgentActivity",
+              id: `spawn-${id}`,
+              kind: "started",
+              agentThreadId: id,
+              agentPath: `/root/${id}`,
+            }));
+            onRead?.(threadId);
+            return { thread: { turns: [{ ...turn, items }] } };
+          },
+        });
+        for await (const event of session.streamHistory()) apply(event);
+      }
+      return { store, children, turn, start, refresh };
+    }
+
+    test("removes vanished root and nested routes without removing a visited grandchild", async () => {
+      const { store, children, refresh } = fixture();
+      children.set("test-thread", ["child", "gone"]);
+      children.set("child", ["nested", "old-nested"]);
+      await refresh();
+      expect(store.list("root")).toHaveLength(4);
+      children.set("test-thread", ["child"]);
+      children.set("child", ["nested"]);
+      await refresh();
+      expect(store.list("root")).toHaveLength(2);
+      expect(store.get("root", "nested")).toMatchObject({
+        parentSubagentId: "child",
+        status: "running",
+      });
+      children.clear();
+      await refresh();
+      expect(store.list("root")).toEqual([]);
+    });
+
+    test.each(["test-thread", "child"])(
+      "protects a turn started during %s read until its own terminal snapshot",
+      async (target) => {
+        const { store, turn, start, refresh } = fixture();
+        await refresh();
+        turn.status = "completed";
+        function startSecondTurnOnRead(id: string) {
+          if (id === target) start("second");
+        }
+        await refresh(startSecondTurnOnRead);
+        expect(store.get("root", "child")?.status).toBe("running");
+        await refresh();
+        expect(store.get("root", "child")?.status).toBe("running");
+        turn.id = "second";
+        await refresh();
+        expect(store.get("root", "child")?.status).toBe("completed");
+      },
+    );
+
+    test("repairs a missed live completion on the next read of the same turn", async () => {
+      const { store, turn, start, refresh } = fixture();
+      await refresh();
+      start("first");
+      turn.status = "interrupted";
+      await refresh();
+      expect(store.get("root", "child")?.status).toBe("canceled");
+    });
+  });
+
+  test("replays a live child turn that starts while persisted history is loading", async () => {
+    const session = createSession();
+    let sentLiveTurn = false;
+    session.client = {
+      request: vi.fn(async (_method: string, params: unknown) => {
+        const threadId = (params as { threadId?: string }).threadId;
+        if (threadId === "test-thread") {
+          return {
+            thread: {
+              turns: [
+                {
+                  items: [
+                    {
+                      type: "subAgentActivity",
+                      id: "child-started",
+                      kind: "started",
+                      agentThreadId: "child-thread",
+                      agentPath: "/root/child",
+                    },
+                  ],
+                },
+              ],
+            },
+          };
+        }
+        if (!sentLiveTurn) {
+          sentLiveTurn = true;
+          asInternals(session).handleNotification("turn/started", {
+            threadId: "child-thread",
+            turn: { id: "live-turn" },
+          });
+        }
+        return { thread: { turns: [{ status: "completed", items: [] }] } };
+      }),
+    };
+
+    await asInternals(session).loadPersistedHistory(session.client);
+    const upserts: AgentStreamEvent[] = [];
+    for await (const event of session.streamHistory()) {
+      if (event.type === "provider_subagent" && event.event.type === "upsert") upserts.push(event);
+    }
+    expect(upserts.at(-1)).toMatchObject({
+      event: { id: "child-thread", status: "running" },
+    });
+  });
+
   test("loads mixed legacy and MultiAgentV2 sub-agent history", async () => {
     const session = createSession();
     session.client = {
@@ -4704,6 +4895,7 @@ describe("Codex app-server provider", () => {
             thread: {
               turns: [
                 {
+                  status: "completed",
                   items: [
                     {
                       type: "agentMessage",
@@ -4904,11 +5096,12 @@ describe("Codex app-server provider", () => {
               agentPath: "/root/persisted-child/grandchild",
             },
           ],
+          "persisted-grandchild": [{ type: "event_msg", payload: { type: "task_complete" } }],
         } as const;
         const items = threadId ? itemsByThreadId[threadId as keyof typeof itemsByThreadId] : [];
         return {
           thread: {
-            turns: items ? [{ items }] : [],
+            turns: items ? [{ status: "completed", items }] : [],
           },
         };
       }),
@@ -5039,7 +5232,9 @@ describe("Codex app-server provider", () => {
           thread: {
             turns: [
               {
+                status: "completed",
                 items: [
+                  { type: "event_msg", payload: { type: "task_complete" } },
                   {
                     type: "subAgentActivity",
                     id: "parent-interacted",

@@ -77,6 +77,15 @@ describe("buildSubagentPillPresentation", () => {
     });
   });
 
+  it("ignores stale open turns on seven idle children", () => {
+    const children = Array.from({ length: 7 }, (_, index) =>
+      row({ id: String(index), status: "idle", turn: row({ id: "old", status: "running" }).turn }),
+    );
+    expect(buildSubagentPillPresentation(i18n.t, children).segments).toEqual([
+      { bucket: null, text: expect.any(String) },
+    ]);
+  });
+
   it("names what it opens once every child is done", () => {
     expect(pill([row({ id: "a" }), row({ id: "b" })])).toEqual({
       segments: [{ bucket: null, text: "2 subagents" }],

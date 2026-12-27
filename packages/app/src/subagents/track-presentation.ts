@@ -8,8 +8,8 @@ import { providerSubagentLifecycleStatus } from "./provider-store";
 
 function presentationStatus(row: SubagentRow) {
   if (row.kind === "paseo") {
-    if (row.turn.phase === "open") return "running";
-    return row.status === "running" ? "idle" : row.status;
+    if (row.status !== "running") return row.status;
+    return row.turn.phase === "open" ? "running" : "idle";
   }
   return providerSubagentLifecycleStatus(row.status);
 }

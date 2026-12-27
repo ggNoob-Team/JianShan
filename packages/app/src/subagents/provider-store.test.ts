@@ -121,6 +121,160 @@ describe("provider subagent client store", () => {
     ).toBe("Older history.New live output.");
   });
 
+  test("does not let an older list snapshot rewind a newer live status", () => {
+    const store = useProviderSubagentStore.getState();
+    const running = {
+      id: SUBAGENT_ID,
+      parentAgentId: PARENT_ID,
+      provider: "codex" as const,
+      title: "Live child",
+      description: null,
+      status: "running" as const,
+      createdAt: "2026-07-12T10:00:00.000Z",
+      updatedAt: "2026-07-12T10:00:03.000Z",
+      toolCallId: "call-1",
+    };
+    store.applyUpdate(SERVER_ID, { kind: "upsert", subagent: running });
+    store.replaceList(SERVER_ID, PARENT_ID, [
+      { ...running, status: "completed", updatedAt: "2026-07-12T10:00:02.000Z" },
+    ]);
+
+    expect(
+      useProviderSubagentStore
+        .getState()
+        .descriptors.get(providerSubagentKey(SERVER_ID, PARENT_ID, SUBAGENT_ID))?.status,
+    ).toBe("running");
+  });
+
+  test("keeps a live child when a deferred list snapshot omits it", async () => {
+    let resolveList!: (subagents: ProviderSubagentDescriptorPayload[]) => void;
+    const list = new Promise<ProviderSubagentDescriptorPayload[]>((resolve) => {
+      resolveList = resolve;
+    });
+    const refresh = refreshProviderSubagents(
+      {
+        listProviderSubagents: async () => ({
+          requestId: "list",
+          parentAgentId: PARENT_ID,
+          subagents: await list,
+          error: null,
+        }),
+      },
+      SERVER_ID,
+      PARENT_ID,
+    );
+
+    useProviderSubagentStore.getState().applyUpdate(SERVER_ID, {
+      kind: "upsert",
+      subagent: {
+        id: SUBAGENT_ID,
+        parentAgentId: PARENT_ID,
+        provider: "codex",
+        title: "Live child",
+        description: null,
+        status: "running",
+        createdAt: "2026-07-12T10:00:00.000Z",
+        updatedAt: "2026-07-12T10:00:03.000Z",
+        toolCallId: "call-1",
+      },
+    });
+    resolveList([]);
+    await refresh;
+
+    expect(
+      useProviderSubagentStore
+        .getState()
+        .descriptors.has(providerSubagentKey(SERVER_ID, PARENT_ID, SUBAGENT_ID)),
+    ).toBe(true);
+  });
+
+  test("clears a live child and its timeline when a later refresh omits it", async () => {
+    const child = {
+      id: SUBAGENT_ID,
+      parentAgentId: PARENT_ID,
+      provider: "codex" as const,
+      title: "Live child",
+      description: null,
+      status: "running" as const,
+      createdAt: "2026-07-12T10:00:00.000Z",
+      updatedAt: "2026-07-12T10:00:03.000Z",
+      toolCallId: "call-1",
+    };
+    const store = useProviderSubagentStore.getState();
+    store.applyUpdate(SERVER_ID, { kind: "upsert", subagent: child });
+    store.applyUpdate(SERVER_ID, {
+      kind: "timeline",
+      parentAgentId: PARENT_ID,
+      subagentId: SUBAGENT_ID,
+      provider: "codex",
+      epoch: "epoch-1",
+      seq: 1,
+      timestamp: "2026-07-12T10:00:01.000Z",
+      item: { type: "assistant_message", text: "Live output." },
+    });
+
+    await refreshProviderSubagents(
+      {
+        listProviderSubagents: async () => ({
+          requestId: "list",
+          parentAgentId: PARENT_ID,
+          subagents: [],
+          error: null,
+        }),
+      },
+      SERVER_ID,
+      PARENT_ID,
+    );
+
+    const key = providerSubagentKey(SERVER_ID, PARENT_ID, SUBAGENT_ID);
+    expect(useProviderSubagentStore.getState().descriptors.has(key)).toBe(false);
+    expect(useProviderSubagentStore.getState().timelines.has(key)).toBe(false);
+  });
+
+  test("does not revive a child removed while a list request is pending", async () => {
+    let resolveList!: (subagents: ProviderSubagentDescriptorPayload[]) => void;
+    const list = new Promise<ProviderSubagentDescriptorPayload[]>((resolve) => {
+      resolveList = resolve;
+    });
+    const store = useProviderSubagentStore.getState();
+    const child = {
+      id: SUBAGENT_ID,
+      parentAgentId: PARENT_ID,
+      provider: "codex" as const,
+      title: "Live child",
+      description: null,
+      status: "running" as const,
+      createdAt: "2026-07-12T10:00:00.000Z",
+      updatedAt: "2026-07-12T10:00:00.000Z",
+      toolCallId: "call-1",
+    };
+    store.applyUpdate(SERVER_ID, { kind: "upsert", subagent: child });
+    const refresh = refreshProviderSubagents(
+      {
+        listProviderSubagents: async () => ({
+          requestId: "list",
+          parentAgentId: PARENT_ID,
+          subagents: await list,
+          error: null,
+        }),
+      },
+      SERVER_ID,
+      PARENT_ID,
+    );
+
+    store.applyUpdate(SERVER_ID, {
+      kind: "remove",
+      parentAgentId: PARENT_ID,
+      subagentId: SUBAGENT_ID,
+    });
+    resolveList([child]);
+    await refresh;
+
+    const key = providerSubagentKey(SERVER_ID, PARENT_ID, SUBAGENT_ID);
+    expect(useProviderSubagentStore.getState().descriptors.has(key)).toBe(false);
+    expect(useProviderSubagentStore.getState().timelines.has(key)).toBe(false);
+  });
+
   test("removes timelines for children no longer returned by the provider", () => {
     const store = useProviderSubagentStore.getState();
     store.applyUpdate(SERVER_ID, {

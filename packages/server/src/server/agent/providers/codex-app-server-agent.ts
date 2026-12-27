@@ -498,10 +498,16 @@ interface PersistedTimelineEntry {
 
 interface PersistedSubAgentRoute {
   childThreadId: string;
+  timeline: PersistedTimelineEntry[];
+  timelineIndex: number;
   toolCall: ToolCallTimelineItem;
 }
 
+type PersistedSubAgentStatus = ToolCallTimelineItem["status"] | undefined;
+
 interface CodexThreadHistoryProjection {
+  turnIds: Set<string>;
+  latestTurnStatus: PersistedSubAgentStatus;
   timeline: PersistedTimelineEntry[];
   subAgentRoutes: PersistedSubAgentRoute[];
 }
@@ -1859,6 +1865,15 @@ function shouldIgnoreMirroredLifecycleItem(source: "item" | "codex_event", item:
   return source === "codex_event" && !readCodexSubAgentActivity(item);
 }
 
+function withSubAgentStatus(
+  item: ToolCallTimelineItem,
+  status: ToolCallTimelineItem["status"],
+): ToolCallTimelineItem {
+  return status === "failed"
+    ? { ...item, status, error: item.error ?? { message: "Sub-agent failed" } }
+    : { ...item, status, error: null };
+}
+
 function settleHistoricalSubAgentActivity(
   item: ToolCallTimelineItem,
   kind: CodexSubAgentActivity["kind"],
@@ -2046,6 +2061,74 @@ function mcpToolResultImagesToTimeline(item: unknown): AgentTimelineItem[] {
     .filter((timelineItem): timelineItem is AgentTimelineItem => timelineItem !== null);
 }
 
+const PERSISTED_STATUS_BY_NAME = new Map<string, ToolCallTimelineItem["status"]>([
+  ["completed", "completed"],
+  ["complete", "completed"],
+  ["done", "completed"],
+  ["success", "completed"],
+  ["succeeded", "completed"],
+  ["failed", "failed"],
+  ["failure", "failed"],
+  ["error", "failed"],
+  ["errored", "failed"],
+  ["interrupted", "canceled"],
+  ["canceled", "canceled"],
+  ["cancelled", "canceled"],
+  ["aborted", "canceled"],
+  ["inprogress", "running"],
+  ["in_progress", "running"],
+  ["running", "running"],
+  ["started", "running"],
+  ["pending", "running"],
+  ["pendinginit", "running"],
+  ["pending_init", "running"],
+]);
+
+function persistedStatusFromString(status: unknown): PersistedSubAgentStatus {
+  return typeof status === "string"
+    ? PERSISTED_STATUS_BY_NAME.get(status.trim().toLowerCase())
+    : undefined;
+}
+
+function persistedStatusFromHistoryItem(item: unknown): PersistedSubAgentStatus {
+  const record = toObjectRecord(item);
+  if (!record) return undefined;
+  const payload = toObjectRecord(record.payload) ?? toObjectRecord(record.msg);
+  const eventType = payload?.type ?? record.type;
+  if (typeof eventType !== "string") return undefined;
+  switch (eventType.trim().toLowerCase()) {
+    case "task_complete":
+    case "taskcomplete":
+    case "turn_completed":
+    case "turncompleted":
+      return "completed";
+    case "turn_aborted":
+    case "turnaborted":
+      return "canceled";
+    case "task_failed":
+    case "taskfailed":
+    case "turn_failed":
+    case "turnfailed":
+      return "failed";
+    default:
+      return undefined;
+  }
+}
+
+function latestPersistedSubAgentStatus(
+  turns: ReadonlyArray<{ items: unknown[]; [key: string]: unknown }>,
+): PersistedSubAgentStatus {
+  const turn = turns.at(-1);
+  if (!turn) return undefined;
+  const turnStatus = persistedStatusFromString(turn.status);
+  if (turnStatus) return turnStatus;
+  for (let itemIndex = turn.items.length - 1; itemIndex >= 0; itemIndex -= 1) {
+    const itemStatus = persistedStatusFromHistoryItem(turn.items[itemIndex]);
+    if (itemStatus) return itemStatus;
+  }
+  return undefined;
+}
+
 function threadItemToTimelineEntries(
   item: unknown,
   options?: { includeUserMessage?: boolean; cwd?: string | null },
@@ -2140,11 +2223,18 @@ async function loadCodexThreadHistoryTimeline(params: {
     ([childThreadId, timelineIndex]): PersistedSubAgentRoute[] => {
       const item = timeline[timelineIndex]?.item;
       return item?.type === "tool_call" && item.detail.type === "sub_agent"
-        ? [{ childThreadId, toolCall: item }]
+        ? [{ childThreadId, timeline, timelineIndex, toolCall: item }]
         : [];
     },
   );
-  return { timeline, subAgentRoutes };
+  return {
+    turnIds: new Set(
+      response.thread.turns.flatMap((turn) => (typeof turn.id === "string" ? [turn.id] : [])),
+    ),
+    latestTurnStatus: latestPersistedSubAgentStatus(response.thread.turns),
+    timeline,
+    subAgentRoutes,
+  };
 }
 
 function readCodexThread(client: CodexAppServerClientLike, threadId: string): Promise<unknown> {
@@ -3403,6 +3493,92 @@ interface CodexSubAgentCallState {
   childItemOrder: string[];
   childItems: Map<string, AgentTimelineItem>;
   childThreadIds: Set<string>;
+  lastRealtimeRevision: number;
+  liveTurnId?: string;
+  providerSubagentVisible: boolean;
+}
+
+function createCodexSubAgentCallState(params: {
+  timelineItem: ToolCallTimelineItem;
+  parentCallId: string | null;
+  parentSubagentId: string | null;
+  source: "history" | "live";
+  status?: ToolCallTimelineItem["status"];
+}): CodexSubAgentCallState {
+  return {
+    callId: params.timelineItem.callId,
+    toolCall: params.timelineItem,
+    parentCallId: params.parentCallId,
+    parentSubagentId: params.parentSubagentId,
+    activityItemIds: new Set<string>(),
+    pendingCommandOutputDeltas: new Map<string, string[]>(),
+    pendingFileChangeOutputDeltas: new Map<string, string[]>(),
+    childItemOrder: [],
+    childItems: new Map<string, AgentTimelineItem>(),
+    childThreadIds: new Set<string>(),
+    lastRealtimeRevision: 0,
+    providerSubagentVisible: params.source !== "history" || params.status !== undefined,
+  };
+}
+
+function updateCodexSubAgentCallState(
+  state: CodexSubAgentCallState,
+  params: {
+    timelineItem: ToolCallTimelineItem;
+    rawItem: { [key: string]: unknown };
+    parentCallId: string | null;
+    parentSubagentId: string | null;
+    source: "history" | "live";
+    status?: ToolCallTimelineItem["status"];
+  },
+): void {
+  const detail =
+    params.timelineItem.detail.type === "sub_agent"
+      ? {
+          ...params.timelineItem.detail,
+          log:
+            params.timelineItem.detail.log ||
+            (state.toolCall.detail.type === "sub_agent" ? state.toolCall.detail.log : ""),
+        }
+      : params.timelineItem.detail;
+  state.toolCall = withSubAgentStatus(
+    { ...params.timelineItem, detail },
+    params.status ?? params.timelineItem.status,
+  );
+  state.providerSubagentVisible = params.source === "history" ? params.status !== undefined : true;
+  state.parentCallId ??= params.parentCallId;
+  state.parentSubagentId ??= params.parentSubagentId;
+  const activity = readCodexSubAgentActivity(params.rawItem);
+  if (activity?.id) state.activityItemIds.add(activity.id);
+}
+
+function readSubAgentChildThreadIds(
+  rawItem: { [key: string]: unknown },
+  currentThreadId: string | null,
+): string[] {
+  const receiverThreadIds = Array.isArray(rawItem.receiverThreadIds)
+    ? rawItem.receiverThreadIds.filter((value): value is string => typeof value === "string")
+    : [];
+  const agentThreadId =
+    typeof rawItem.agentThreadId === "string" && rawItem.agentThreadId.length > 0
+      ? rawItem.agentThreadId
+      : null;
+  return Array.from(
+    new Set(agentThreadId ? [...receiverThreadIds, agentThreadId] : receiverThreadIds),
+  ).filter((threadId) => threadId !== currentThreadId);
+}
+
+function shouldKeepSubAgentOwner(
+  existing: CodexSubAgentCallState | undefined,
+  incomingCallId: string,
+  source: "history" | "live",
+  readStartRevision?: number,
+): boolean {
+  if (!existing || existing.callId === incomingCallId) return false;
+  if (source === "history") {
+    return readStartRevision !== undefined && existing.lastRealtimeRevision > readStartRevision;
+  }
+  return !isTerminalSubAgentStatus(existing.toolCall.status);
 }
 
 function resolveCodexParentSubagentId(
@@ -3465,6 +3641,8 @@ export class CodexAppServerAgentSession implements AgentSession {
   private persistedHistory: PersistedTimelineEntry[] = [];
   private loadingPersistedHistory = false;
   private persistedProviderSubagentEvents: AgentStreamEvent[] = [];
+  private persistedSubagentHistoryRootThreadId: string | null = null;
+  private persistedSubagentHistoryLoaded = new Set<string>();
   private pendingPermissions = new Map<string, AgentPermissionRequest>();
   private mcpElicitationPermissionIds = new Map<number, string>();
   private pendingPermissionHandlers = new Map<string, CodexPendingPermissionHandler>();
@@ -3487,6 +3665,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   private emittedItemCompletedIds = new Set<string>();
   private emittedProviderSubagentUserMessageKeys = new Set<string>();
   private subAgentCallsByCallId = new Map<string, CodexSubAgentCallState>();
+  private subAgentRealtimeRevision = 0;
   private subAgentCallIdByChildThreadId = new Map<string, string>();
   private pendingSubAgentNotificationsByThreadId = new Map<string, ParsedCodexNotification[]>();
   private warnedUnknownNotificationMethods = new Set<string>();
@@ -3984,6 +4163,8 @@ export class CodexAppServerAgentSession implements AgentSession {
   private async loadPersistedHistory(client: CodexAppServerClientLike | null): Promise<void> {
     if (!client || !this.currentThreadId) return;
     const threadId = this.currentThreadId;
+    const readStartRevision = this.subAgentRealtimeRevision;
+    const previousChildThreadIds = new Set(this.subAgentCallIdByChildThreadId.keys());
 
     const history = await loadCodexThreadHistoryTimeline({
       threadId,
@@ -3992,17 +4173,51 @@ export class CodexAppServerAgentSession implements AgentSession {
         return readCodexThread(client, threadIdToRead);
       },
     });
-    const { timeline, subAgentRoutes } = history;
-    this.subAgentCallsByCallId.clear();
-    this.subAgentCallIdByChildThreadId.clear();
-    this.pendingSubAgentNotificationsByThreadId.clear();
+    let { timeline } = history;
+    const { subAgentRoutes } = history;
+    const unknownSubAgentCallIds = new Set<string>();
+    this.resetPersistedSubagentHistoryCache(threadId);
+    const visitedChildThreadIds = new Set([threadId]);
+    // Keep live call state and notifications received while thread/read was in flight. They are
+    // newer than the persisted snapshot and are replayed as soon as each child route is registered.
     this.persistedProviderSubagentEvents = [];
     this.loadingPersistedHistory = true;
     try {
-      await this.loadPersistedSubAgentHistories(client, subAgentRoutes);
+      await this.loadPersistedSubAgentHistories(
+        client,
+        subAgentRoutes,
+        unknownSubAgentCallIds,
+        visitedChildThreadIds,
+        readStartRevision,
+      );
+      this.removeStalePersistedSubagents(
+        previousChildThreadIds,
+        visitedChildThreadIds,
+        readStartRevision,
+      );
     } finally {
       this.loadingPersistedHistory = false;
     }
+    // Any buffered thread that was not in the bounded route walk cannot be safely attributed.
+    this.pendingSubAgentNotificationsByThreadId.clear();
+    if (unknownSubAgentCallIds.size > 0) {
+      timeline = timeline.filter(
+        (entry) =>
+          entry.item.type !== "tool_call" || !unknownSubAgentCallIds.has(entry.item.callId),
+      );
+    }
+    this.restorePersistedUserTurns(timeline);
+    this.persistedHistory = timeline;
+    this.historyPending = timeline.length > 0;
+  }
+
+  private resetPersistedSubagentHistoryCache(threadId: string): void {
+    if (this.persistedSubagentHistoryRootThreadId === threadId) return;
+    this.persistedSubagentHistoryRootThreadId = threadId;
+    this.persistedSubagentHistoryLoaded.clear();
+  }
+
+  private restorePersistedUserTurns(timeline: PersistedTimelineEntry[]): void {
     this.resetCodexUserMessageTurns();
     for (const entry of timeline) {
       if (entry.item.type === "tool_call" && entry.item.name === "request_user_input_async") {
@@ -4012,55 +4227,128 @@ export class CodexAppServerAgentSession implements AgentSession {
         this.rememberCodexUserMessageTurn(entry.item.messageId, entry.providerTurnId);
       }
     }
-    this.persistedHistory = timeline;
-    this.historyPending = timeline.length > 0;
+  }
+
+  private removeStalePersistedSubagents(
+    previousChildThreadIds: ReadonlySet<string>,
+    visitedChildThreadIds: ReadonlySet<string>,
+    readStartRevision: number,
+  ): void {
+    for (const childThreadId of previousChildThreadIds) {
+      if (visitedChildThreadIds.has(childThreadId)) continue;
+      const callId = this.subAgentCallIdByChildThreadId.get(childThreadId);
+      const state = callId ? this.subAgentCallsByCallId.get(callId) : undefined;
+      if (state && state.lastRealtimeRevision > readStartRevision) continue;
+      this.subAgentCallIdByChildThreadId.delete(childThreadId);
+      state?.childThreadIds.delete(childThreadId);
+      if (state?.childThreadIds.size === 0) this.subAgentCallsByCallId.delete(state.callId);
+      this.persistedSubagentHistoryLoaded.delete(childThreadId);
+      this.emitProviderSubagentRemove(childThreadId);
+    }
   }
 
   private async loadPersistedSubAgentHistories(
     client: CodexAppServerClientLike,
     rootRoutes: readonly PersistedSubAgentRoute[],
+    unknownSubAgentCallIds: Set<string>,
+    visitedChildThreadIds: Set<string>,
+    readStartRevision: number,
   ): Promise<void> {
     const queue = rootRoutes.map((route) => ({
       route,
       parentCallId: null as string | null,
       parentSubagentId: null as string | null,
     }));
-    const visitedThreadIds = new Set(this.currentThreadId ? [this.currentThreadId] : []);
-    while (queue.length > 0 && visitedThreadIds.size < 100) {
+    while (queue.length > 0 && visitedChildThreadIds.size < 100) {
       const next = queue.shift();
-      if (!next || visitedThreadIds.has(next.route.childThreadId)) {
-        continue;
-      }
-      visitedThreadIds.add(next.route.childThreadId);
+      if (!next || visitedChildThreadIds.has(next.route.childThreadId)) continue;
+      const { childThreadId, toolCall } = next.route;
+      visitedChildThreadIds.add(childThreadId);
+      const childHistory = await this.readPersistedChildHistory(client, childThreadId);
+      const state = this.subAgentCallsByCallId.get(toolCall.callId);
+      const status = this.resolvePersistedChildStatus(
+        toolCall,
+        childHistory,
+        state,
+        readStartRevision,
+      );
       this.registerSubAgentToolCall({
-        timelineItem: next.route.toolCall,
-        rawItem: { agentThreadId: next.route.childThreadId },
+        timelineItem: status ? withSubAgentStatus(toolCall, status) : toolCall,
+        rawItem: { agentThreadId: childThreadId },
         parentCallId: next.parentCallId,
         parentSubagentId: next.parentSubagentId,
+        source: "history",
+        status,
+        readStartRevision,
       });
-      try {
-        const childHistory = await loadCodexThreadHistoryTimeline({
-          threadId: next.route.childThreadId,
-          cwd: this.config.cwd ?? null,
-          requestThread: (childThreadId) => readCodexThread(client, childThreadId),
-        });
-        for (const entry of childHistory.timeline) {
-          this.emitProviderSubagentTimeline(next.route.childThreadId, entry.item, entry.timestamp);
-        }
+      if (childHistory && status) {
+        this.emitPersistedChildTimeline(childThreadId, childHistory.timeline);
         for (const route of childHistory.subAgentRoutes) {
-          queue.push({
-            route,
-            parentCallId: next.route.toolCall.callId,
-            parentSubagentId: next.route.childThreadId,
-          });
+          queue.push({ route, parentCallId: toolCall.callId, parentSubagentId: childThreadId });
         }
-      } catch (error) {
-        this.logger.trace(
-          { err: error, childThreadId: next.route.childThreadId },
-          "Failed to load persisted Codex child history",
-        );
       }
+      this.replayPendingSubAgentNotifications([childThreadId]);
+      const current = this.subAgentCallsByCallId.get(toolCall.callId);
+      const entry = next.route.timeline[next.route.timelineIndex];
+      if (!current?.providerSubagentVisible) unknownSubAgentCallIds.add(toolCall.callId);
+      else if (entry) entry.item = current.toolCall;
     }
+  }
+
+  private async readPersistedChildHistory(
+    client: CodexAppServerClientLike,
+    childThreadId: string,
+  ): Promise<CodexThreadHistoryProjection | undefined> {
+    try {
+      return await loadCodexThreadHistoryTimeline({
+        threadId: childThreadId,
+        cwd: this.config.cwd ?? null,
+        requestThread: (threadId) => readCodexThread(client, threadId),
+      });
+    } catch (error) {
+      this.logger.trace(
+        { err: error, childThreadId },
+        "Failed to load persisted Codex child history",
+      );
+      return undefined;
+    }
+  }
+
+  private resolvePersistedChildStatus(
+    routeToolCall: ToolCallTimelineItem,
+    childHistory: CodexThreadHistoryProjection | undefined,
+    state: CodexSubAgentCallState | undefined,
+    readStartRevision: number,
+  ): PersistedSubAgentStatus {
+    // A live start can precede its appearance in thread/read. Once the snapshot includes that
+    // turn (or its successor), it can repair a missed completion on a subsequent refresh.
+    if (state && state.lastRealtimeRevision > readStartRevision) return state.toolCall.status;
+    if (
+      state?.liveTurnId &&
+      childHistory?.turnIds.size &&
+      !childHistory.turnIds.has(state.liveTurnId)
+    ) {
+      return state.toolCall.status;
+    }
+    const status = childHistory?.latestTurnStatus;
+    if (state && status && isTerminalSubAgentStatus(status)) state.liveTurnId = undefined;
+    return (
+      status ??
+      (routeToolCall.status === "failed" || routeToolCall.status === "canceled"
+        ? routeToolCall.status
+        : undefined)
+    );
+  }
+
+  private emitPersistedChildTimeline(
+    childThreadId: string,
+    timeline: readonly PersistedTimelineEntry[],
+  ): void {
+    if (this.persistedSubagentHistoryLoaded.has(childThreadId)) return;
+    for (const entry of timeline) {
+      this.emitProviderSubagentTimeline(childThreadId, entry.item, entry.timestamp);
+    }
+    this.persistedSubagentHistoryLoaded.add(childThreadId);
   }
 
   private async ensureThreadLoaded(): Promise<void> {
@@ -5635,63 +5923,35 @@ export class CodexAppServerAgentSession implements AgentSession {
     rawItem: { [key: string]: unknown };
     parentCallId: string | null;
     parentSubagentId: string | null;
+    source?: "history" | "live";
+    status?: ToolCallTimelineItem["status"];
+    readStartRevision?: number;
   }): string[] {
-    const { timelineItem, rawItem, parentCallId, parentSubagentId } = params;
-    if (timelineItem.detail.type !== "sub_agent") {
-      return [];
-    }
+    if (params.timelineItem.detail.type !== "sub_agent") return [];
+    const source = params.source ?? "live";
+    const existing = this.subAgentCallsByCallId.get(params.timelineItem.callId);
+    const state = existing ?? createCodexSubAgentCallState({ ...params, source });
+    updateCodexSubAgentCallState(state, { ...params, source });
+    if (source === "live") state.lastRealtimeRevision = ++this.subAgentRealtimeRevision;
+    this.subAgentCallsByCallId.set(params.timelineItem.callId, state);
 
-    const existing = this.subAgentCallsByCallId.get(timelineItem.callId);
-    const state: CodexSubAgentCallState =
-      existing ??
-      ({
-        callId: timelineItem.callId,
-        toolCall: timelineItem,
-        parentCallId,
-        parentSubagentId,
-        activityItemIds: new Set<string>(),
-        pendingCommandOutputDeltas: new Map<string, string[]>(),
-        pendingFileChangeOutputDeltas: new Map<string, string[]>(),
-        childItemOrder: [],
-        childItems: new Map<string, AgentTimelineItem>(),
-        childThreadIds: new Set<string>(),
-      } satisfies CodexSubAgentCallState);
-
-    state.toolCall = {
-      ...timelineItem,
-      detail: {
-        ...timelineItem.detail,
-        log:
-          timelineItem.detail.log ||
-          (state.toolCall.detail.type === "sub_agent" ? state.toolCall.detail.log : ""),
-      },
-    };
-    state.parentCallId ??= parentCallId;
-    state.parentSubagentId ??= parentSubagentId;
-    const activity = readCodexSubAgentActivity(rawItem);
-    if (activity?.id) {
-      state.activityItemIds.add(activity.id);
-    }
-    this.subAgentCallsByCallId.set(timelineItem.callId, state);
-
-    const receiverThreadIds = Array.isArray(rawItem.receiverThreadIds)
-      ? rawItem.receiverThreadIds.filter((value): value is string => typeof value === "string")
-      : [];
-    const agentThreadId =
-      typeof rawItem.agentThreadId === "string" && rawItem.agentThreadId.length > 0
-        ? rawItem.agentThreadId
-        : null;
-    const childThreadIds = Array.from(
-      new Set(agentThreadId ? [...receiverThreadIds, agentThreadId] : receiverThreadIds),
-    ).filter((threadId) => threadId !== this.currentThreadId);
-    for (const receiverThreadId of childThreadIds) {
-      const owningCallId = this.subAgentCallIdByChildThreadId.get(receiverThreadId);
-      if (owningCallId && owningCallId !== timelineItem.callId) {
+    const childThreadIds = readSubAgentChildThreadIds(params.rawItem, this.currentThreadId);
+    for (const childThreadId of childThreadIds) {
+      const owner = this.subAgentCallsByCallId.get(
+        this.subAgentCallIdByChildThreadId.get(childThreadId) ?? "",
+      );
+      if (
+        shouldKeepSubAgentOwner(owner, params.timelineItem.callId, source, params.readStartRevision)
+      )
         continue;
+      this.subAgentCallIdByChildThreadId.set(childThreadId, params.timelineItem.callId);
+      state.childThreadIds.add(childThreadId);
+      if (state.providerSubagentVisible) {
+        this.emitProviderSubagentUpsert(childThreadId, state, state.toolCall.status);
+      } else {
+        this.persistedSubagentHistoryLoaded.delete(childThreadId);
+        this.emitProviderSubagentRemove(childThreadId);
       }
-      this.subAgentCallIdByChildThreadId.set(receiverThreadId, timelineItem.callId);
-      state.childThreadIds.add(receiverThreadId);
-      this.emitProviderSubagentUpsert(receiverThreadId, state, timelineItem.status);
     }
     return childThreadIds;
   }
@@ -5837,6 +6097,11 @@ export class CodexAppServerAgentSession implements AgentSession {
       return;
     }
     const childTimeline = this.getSubAgentChildTimeline(state);
+    if (status !== undefined) {
+      state.lastRealtimeRevision = ++this.subAgentRealtimeRevision;
+      if (isTerminalSubAgentStatus(status)) state.liveTurnId = undefined;
+      state.providerSubagentVisible = true;
+    }
     const log =
       childTimeline.length > 0
         ? curateAgentActivity(childTimeline, { labelAssistantMessages: true })
@@ -5849,8 +6114,10 @@ export class CodexAppServerAgentSession implements AgentSession {
     ) {
       resolvedStatus = state.toolCall.status;
     }
-    for (const childThreadId of state.childThreadIds) {
-      this.emitProviderSubagentUpsert(childThreadId, state, resolvedStatus);
+    if (state.providerSubagentVisible) {
+      for (const childThreadId of state.childThreadIds) {
+        this.emitProviderSubagentUpsert(childThreadId, state, resolvedStatus);
+      }
     }
     const baseToolCall = {
       ...state.toolCall,
@@ -5909,6 +6176,14 @@ export class CodexAppServerAgentSession implements AgentSession {
         toolCallId: state.callId,
         parentSubagentId: state.parentSubagentId,
       },
+    });
+  }
+
+  private emitProviderSubagentRemove(childThreadId: string): void {
+    this.emitEvent({
+      type: "provider_subagent",
+      provider: CODEX_PROVIDER,
+      event: { type: "remove", id: childThreadId },
     });
   }
 
@@ -6124,6 +6399,8 @@ export class CodexAppServerAgentSession implements AgentSession {
   ): void {
     const subAgentCallId = this.getSubAgentCallIdForThread(parsed.threadId);
     if (subAgentCallId) {
+      const state = this.subAgentCallsByCallId.get(subAgentCallId);
+      if (state) state.liveTurnId = parsed.turnId;
       this.emitSubAgentActivityUpdate(subAgentCallId, "running", { reopen: true });
       return;
     }
