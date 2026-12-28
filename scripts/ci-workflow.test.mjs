@@ -1521,7 +1521,7 @@ test("release console dispatches only selected targets at the approved revision"
     );
     for (const task of tasks) {
       assert.equal(task.ref, source.tag);
-      const workflow = readSource(`.github/workflows/${task.file}`);
+      const workflow = readFileSync(new URL(`.github/workflows/${task.file}`, repoRoot), "utf8");
       for (const key of Object.keys(task.inputs))
         assert.match(workflow, new RegExp(`^      ${key}:`, "m"));
       if (task.file === "desktop-release.yml") {
