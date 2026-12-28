@@ -2,6 +2,20 @@
 
 Every packaging and deployment workflow in this fork is manual. Pushing to `main` or a version tag does not build, publish, or deploy anything. `CI` is manual too.
 
+## Portal release console
+
+Open **发布日志与管理** on the portal (`/releases/`). The console dispatches the fork workflows against the newest stable Git tag on `main`, not the files in your checkout. Prepare and push the version and tag separately. Check the commit before confirming. Each selected destination has an independent result; a failed check does not roll back other destinations.
+
+Select both desktop platforms for automatic updates. For a single platform the console takes only the installers from a non-publishing build. The normal finalizer requires both update manifests, so running it for one platform could change the other platform's update channel. A single-platform upload never replaces a different binary with the same name. For the same reason, use a new tag for changed APKs. The console never requests npm overwrite.
+
+A green Actions entry describes a workflow, not all the destinations in a version. Check the batch and its verification events. If the console lost a dispatch receipt, check Actions before submitting again. Record external submissions and review decisions separately with the version and evidence. Never put credentials in a log entry.
+
+### Portal host
+
+Keep `scripts/release-console/` outside the web root. The portal vhost includes `portal.nginx.conf` behind the HTTPS proxy. `qdl-release.service` runs the server as a separate user with Node 22.20, `gh` and `unzip`. The service reads the GitHub CLI configuration through systemd credentials. Its account needs Actions and Contents write access to the fork. The only persistent writable locations are the private state directory and the APK publication directory. The SQLite database holds the password hash, release history and the last GitHub snapshot. Back it up with SQLite's backup API.
+
+For first setup only, pipe a random password of at least 20 characters into `node server.mjs init` as the service user with `STATE_DIRECTORY` set. Sign in as `release-admin` and change the password. Deploy updates by copying the console files to `/opt/qdl-release` and restarting **only** `qdl-release.service` when no publication is running. This invalidates browser sessions, not the release ledger.
+
 ## Before you start
 
 Open the repository's **Actions** tab. Select a workflow, choose **Run workflow**, and set **Use workflow from** to the ref that contains the code you want to build. Use `main` for the current fork release.

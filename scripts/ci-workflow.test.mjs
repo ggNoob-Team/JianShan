@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { relative as relativePath } from "node:path";
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
+import { relative as relativePath, join } from "node:path";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
+import { plan, checkRun, verifyAssets, targets, origin } from "./release-console/plan.mjs";
+import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import { store } from "./release-console/store.mjs";
+import { application, initialize } from "./release-console/server.mjs";
 
 const repoRoot = new URL("../", import.meta.url);
 const ciWorkflowPath = new URL(".github/workflows/ci.yml", repoRoot);
@@ -525,4 +530,181 @@ test("Windows units and integration run independently with complete routed cover
     assert.equal(selected(unitCondition, outputs, true), false);
     assert.equal(selected(integrationCondition, outputs, true), false);
   }
+});
+
+test("release console dispatches only selected targets at the approved revision", () => {
+  const source = { tag: "v1.2.3", sha: "a".repeat(40) };
+  const keys = Object.keys(targets);
+  for (let mask = 1; mask < 2 ** keys.length; mask++) {
+    const selected = keys.filter((_, i) => mask & (1 << i));
+    const tasks = plan({ ...source, selected });
+    assert.deepEqual(
+      tasks.flatMap((t) => (t.key === "desktop" ? ["windows", "macos"] : [t.key])).sort(),
+      selected.sort(),
+    );
+    for (const task of tasks) {
+      assert.equal(task.ref, source.tag);
+      const workflow = readSource(`.github/workflows/${task.file}`);
+      for (const key of Object.keys(task.inputs))
+        assert.match(workflow, new RegExp(`^      ${key}:`, "m"));
+      if (task.file === "desktop-release.yml") {
+        assert.equal(task.inputs.publish, String(task.key === "desktop"));
+        assert.equal(task.inputs.platform, task.key === "desktop" ? "all" : task.key);
+      }
+    }
+  }
+  for (const selected of [[], ["web", "web"], ["__proto__"], ["unlisted"], ["web", "ios"]])
+    assert.throws(() => plan({ ...source, selected }));
+  assert.throws(() => plan({ ...source, tag: "main", selected: ["web"] }));
+});
+
+test("release console never treats a dispatch or another revision as a successful publication", () => {
+  const task = { runId: 2, sha: "a".repeat(40), file: "deploy-app.yml" };
+  const run = {
+    id: 2,
+    head_sha: task.sha,
+    path: ".github/workflows/deploy-app.yml",
+    status: "completed",
+    conclusion: "success",
+    event: "workflow_dispatch",
+  };
+  assert.equal(checkRun(task, run), true);
+  assert.equal(checkRun(task, { ...run, status: "queued" }), false);
+  for (const change of [
+    { id: 3 },
+    { head_sha: "b".repeat(40) },
+    { conclusion: "failure" },
+    { conclusion: "cancelled" },
+    { path: "other" },
+  ])
+    assert.throws(() => checkRun(task, { ...run, ...change }));
+  const release = {
+    tag_name: "v1.2.3",
+    assets: [{ name: "paseo-1.2.3-arm64.apk", size: 23, state: "uploaded" }],
+  };
+  verifyAssets("apk", release, "v1.2.3");
+  assert.throws(() => verifyAssets("desktop", release, "v1.2.3"));
+  assert.throws(() => verifyAssets("apk", { ...release, draft: true }, "v1.2.3"));
+  assert.throws(() => verifyAssets("apk", release, "v1.2.4"));
+});
+
+test("release console persists batches, binds exact run IDs, isolates failures and never retries ambiguous dispatch", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "release-test-"));
+  const path = join(dir, "db");
+  const input = {
+    tag: "v1.0.0",
+    sha: "a".repeat(40),
+    confirm: "v1.0.0",
+    batch: randomUUID(),
+    selected: ["web", "npm", "docker"],
+  };
+  const sent = [];
+  const remote = {
+    source: async () => {},
+    dispatch: async (task) => {
+      sent.push(task);
+      if (task.key === "docker") throw new Error("timeout");
+      return sent.length;
+    },
+    run: async (id) => ({
+      id,
+      head_sha: input.sha,
+      event: "workflow_dispatch",
+      status: "completed",
+      conclusion: "success",
+      path: `.github/workflows/${sent[id - 1].file}`,
+    }),
+    verify: async (task) => {
+      if (task.key === "npm") throw new Error("registry unavailable");
+      return "ok";
+    },
+  };
+  let db = store(path, remote);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true });
+  });
+  await db.enqueue(input);
+  await db.enqueue(input);
+  await assert.rejects(db.enqueue({ ...input, batch: randomUUID() }));
+  await db.tick();
+  assert.deepEqual(
+    db.history().map((x) => x.state),
+    ["unknown", "running", "running"],
+  );
+  db.close();
+  db = store(path, remote);
+  await db.tick();
+  await db.tick();
+  assert.deepEqual(
+    sent.map((task) => task.key),
+    ["web", "npm", "docker"],
+  );
+  assert.deepEqual(
+    db.history().map((x) => x.state),
+    ["unknown", "failure", "success"],
+  );
+  assert.deepEqual(
+    db.events(1).map((x) => x.state),
+    ["queued", "dispatching", "running", "checking", "success"],
+  );
+  assert.match(db.history()[1].detail, /registry unavailable/);
+});
+
+test("release console requires login, same origin and confirmation, revokes old sessions after a password change", async (t) => {
+  const remote = {
+    snapshot: async () => ({ at: Date.now(), tags: [] }),
+    source: async () => {},
+    dispatch: async () => 101,
+  };
+  const db = store(":memory:", remote);
+  const password = randomUUID();
+  await initialize(db, password);
+  const { server } = application(db, remote);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let cookie = "";
+  function request(path, body, site = origin) {
+    return fetch(base + path, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", origin: site, "X-QDL": "1", cookie },
+      body: JSON.stringify(body),
+    });
+  }
+  assert.equal((await request("/state")).status, 401);
+  assert.equal((await request("/publish", {})).status, 401);
+  assert.equal(
+    (await request("/login", { username: "release-admin", password: "wrong" })).status,
+    401,
+  );
+  const login = await request("/login", { username: "release-admin", password });
+  assert.equal(login.status, 200);
+  const header = login.headers.get("set-cookie");
+  assert.match(header, /HttpOnly; Secure; SameSite=Strict/);
+  cookie = header.split(";")[0];
+  assert.equal((await request("/state")).status, 200);
+  const input = { tag: "v1.0.0", sha: "a".repeat(40), batch: randomUUID(), selected: ["web"] };
+  assert.equal((await request("/publish", input, "https://example.org")).status, 400);
+  assert.equal((await request("/publish", input)).status, 400);
+  assert.equal(db.history().length, 0);
+  assert.equal((await request("/publish", { ...input, confirm: input.tag })).status, 202);
+  assert.equal(db.history()[0].target, "web");
+  assert.equal(
+    (
+      await request("/record", {
+        target: "harmony",
+        tag: "v1.0.1",
+        state: "review",
+        detail: "invitation",
+      })
+    ).status,
+    201,
+  );
+  assert.equal(db.history()[0].state, "review");
+  assert.equal((await request("/password", { password, next: randomUUID() })).status, 200);
+  assert.equal((await request("/state")).status, 401);
 });
