@@ -1,6 +1,6 @@
 import type { AppReleaseChannel } from "./app-update-types.js";
 
-const REPOSITORY = { owner: "ggNoob-Team", repo: "paseo" } as const;
+const REPOSITORY = { owner: "ggNoob-Team", repo: "JianShan" } as const;
 
 /**
  * Configures an electron-updater instance for `releaseChannel`.

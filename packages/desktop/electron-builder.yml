@@ -41,7 +41,7 @@ extraResources:
 publish:
   provider: github
   owner: ggNoob-Team
-  repo: paseo
+  repo: JianShan
 mac:
   artifactName: "Paseo-${version}-${arch}.${ext}"
   minimumSystemVersion: "13.0.0"

@@ -85,7 +85,7 @@ function launchDesktop(args: string[]): void {
   const desktopApp = findDesktopApp();
   if (!desktopApp) {
     throw new Error(
-      "QianDaoLake desktop app not found. Install it from https://github.com/ggNoob-Team/paseo/releases",
+      "QianDaoLake desktop app not found. Install it from https://github.com/ggNoob-Team/JianShan/releases",
     );
   }
 

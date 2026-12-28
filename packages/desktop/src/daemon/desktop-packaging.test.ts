@@ -104,6 +104,13 @@ describe("desktop packaging", () => {
     expect(electronMajor).toBeGreaterThanOrEqual(44);
   });
 
+  it("packages the JianShan GitHub release feed for desktop updates", () => {
+    const config = readFileSync(join(packageRoot, "electron-builder.yml"), "utf8");
+    expect(config).toContain(
+      "publish:\n  provider: github\n  owner: ggNoob-Team\n  repo: JianShan\n",
+    );
+  });
+
   it("requires macOS 13 or newer in the packaged application", () => {
     const config = readFileSync(join(packageRoot, "electron-builder.yml"), "utf8");
 

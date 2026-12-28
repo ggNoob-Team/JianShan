@@ -30,7 +30,7 @@ import { listPrunedNightlyReleases } from "../../../../scripts/nightly-release.m
 import { configureAppUpdateFeed } from "./app-update-feed";
 import type { AppReleaseChannel } from "./app-update-types";
 
-const RELEASES_PATH = "/ggNoob-Team/paseo/releases";
+const RELEASES_PATH = "/ggNoob-Team/JianShan/releases";
 // GitHub's releases.atom lists this many of the newest releases and tags.
 const ATOM_FEED_SIZE = 10;
 
@@ -219,7 +219,7 @@ type Reader = (updater: HarnessUpdater) => void;
 /** The configuration Paseo shipped before Nightly, reading app-update.yml's GitHub feed. */
 function shippedReader(channel: "stable" | "beta"): Reader {
   return (updater) => {
-    updater.setFeedURL({ provider: "github", owner: "ggNoob-Team", repo: "paseo" });
+    updater.setFeedURL({ provider: "github", owner: "ggNoob-Team", repo: "JianShan" });
     updater.allowPrerelease = channel === "beta";
     updater.channel = channel === "beta" ? "beta" : "latest";
     updater.allowDowngrade = false;
@@ -356,15 +356,15 @@ describe("updates across 30 pruned per-Nightly releases followed by a Stable", (
     const expectedByPlatform: [NodeJS.Platform, string][] = [
       [
         "darwin",
-        `https://github.com/ggNoob-Team/paseo/releases/download/v${version}/Paseo-${version}-arm64.zip`,
+        `https://github.com/ggNoob-Team/JianShan/releases/download/v${version}/Paseo-${version}-arm64.zip`,
       ],
       [
         "linux",
-        `https://github.com/ggNoob-Team/paseo/releases/download/v${version}/Paseo-x86_64.AppImage`,
+        `https://github.com/ggNoob-Team/JianShan/releases/download/v${version}/Paseo-x86_64.AppImage`,
       ],
       [
         "win32",
-        `https://github.com/ggNoob-Team/paseo/releases/download/v${version}/Paseo-Setup-${version}.exe`,
+        `https://github.com/ggNoob-Team/JianShan/releases/download/v${version}/Paseo-Setup-${version}.exe`,
       ],
     ];
 
@@ -387,7 +387,7 @@ describe("updates across 30 pruned per-Nightly releases followed by a Stable", (
     try {
       const { updater, configuredOptions } = await fixture.createUpdater();
       expect(configuredOptions).toEqual([
-        { provider: "github", owner: "ggNoob-Team", repo: "paseo" },
+        { provider: "github", owner: "ggNoob-Team", repo: "JianShan" },
       ]);
       const checkResult = await updater.checkForUpdates();
       expect(checkResult?.isUpdateAvailable).toBe(true);
@@ -405,7 +405,9 @@ describe("updates across 30 pruned per-Nightly releases followed by a Stable", (
       fixture.setServedPayload(Buffer.from("tampered-nightly-appimage-binary-payload!"));
       const { updater: tamperUpdater, configuredOptions: tamperOptions } =
         await fixture.createUpdater();
-      expect(tamperOptions).toEqual([{ provider: "github", owner: "ggNoob-Team", repo: "paseo" }]);
+      expect(tamperOptions).toEqual([
+        { provider: "github", owner: "ggNoob-Team", repo: "JianShan" },
+      ]);
       const tamperCheck = await tamperUpdater.checkForUpdates();
       await expect(tamperUpdater.downloadUpdate(tamperCheck?.cancellationToken)).rejects.toThrow(
         /sha512 checksum mismatch/i,
@@ -486,7 +488,7 @@ async function startLoopbackNightlyFixture({
     const configPath = path.join(cacheDir, "app-update.yml");
     await writeFile(
       configPath,
-      "provider: github\nowner: ggNoob-Team\nrepo: paseo\nupdaterCacheDirName: paseo-updater\n",
+      "provider: github\nowner: ggNoob-Team\nrepo: JianShan\nupdaterCacheDirName: paseo-updater\n",
     );
     const updater = new AppImageUpdater(null, {
       version: "0.21.3",
