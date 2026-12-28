@@ -1,39 +1,84 @@
 import * as Linking from "expo-linking";
-import { queryClient } from "@/data/query-client";
+import type { PaseoInternalLinkTarget } from "@getpaseo/protocol/internal-link";
+import { classifyLink } from "@getpaseo/protocol/link-classification";
+import { isWeb } from "@/constants/platform";
 import { getDesktopHost } from "@/desktop/host";
+import { authorizeMobileExternalProtocol } from "@/external-protocol";
+import { openInternalLink } from "@/navigation/open-internal-link";
+import { queryClient } from "@/data/query-client";
 import {
   APP_SETTINGS_QUERY_KEY,
   DEFAULT_CLIENT_SETTINGS,
   normalizeAppSettings,
 } from "@/hooks/use-settings/storage";
-import { isWeb } from "@/constants/platform";
 import { openUrlInWorkspaceTab } from "@/workspace-tabs/url-opener";
 
-import { isHttpUrl } from "./http-url";
-
-export async function openExternalUrl(url: string): Promise<void> {
-  if (!isHttpUrl(url)) return;
-  if (getLinkOpenBehavior() === "webview" && openUrlInWorkspaceTab(url)) {
-    return;
-  }
-  await openInSystemBrowser(url);
+export interface LinkOpenerDeps {
+  isWeb: boolean;
+  getDesktopOpenUrl: () => ((url: string) => Promise<void>) | undefined;
+  openBrowserWindow: (url: string) => void;
+  openNativeUrl: (url: string) => Promise<unknown>;
+  authorizeMobileExternalProtocol: (url: string) => Promise<boolean>;
+  openInternalLink: (target: PaseoInternalLinkTarget) => void;
+  openWebInWorkspace?: (url: string) => boolean;
 }
 
-/** Opens a URL outside Paseo, bypassing the workspace-tab preference. */
-export async function openInSystemBrowser(url: string): Promise<void> {
-  if (!isHttpUrl(url)) return;
-  if (isWeb) {
-    const opener = getDesktopHost()?.opener?.openUrl;
-    if (typeof opener === "function") {
-      await opener(url);
+const DEFAULT_DEPS: LinkOpenerDeps = {
+  isWeb,
+  getDesktopOpenUrl: () => getDesktopHost()?.opener?.openUrl,
+  openBrowserWindow: (url) => {
+    window.open(url, "_blank", "noopener,noreferrer");
+  },
+  openNativeUrl: (url) => Linking.openURL(url),
+  authorizeMobileExternalProtocol,
+  openInternalLink,
+};
+
+export function createLinkOpener(deps: LinkOpenerDeps): (url: string) => Promise<void> {
+  return async function openLink(url: string): Promise<void> {
+    const classified = classifyLink(url);
+    if (classified.kind === "block") {
       return;
     }
 
-    window.open(url, "_blank", "noopener,noreferrer");
-    return;
-  }
+    if (classified.kind === "internal") {
+      deps.openInternalLink(classified.target);
+      return;
+    }
 
-  await Linking.openURL(url);
+    if (classified.kind === "web" && deps.openWebInWorkspace?.(classified.url)) return;
+
+    if (deps.isWeb) {
+      const opener = deps.getDesktopOpenUrl();
+      if (typeof opener === "function") {
+        await opener(classified.url);
+        return;
+      }
+
+      deps.openBrowserWindow(classified.url);
+      return;
+    }
+
+    if (classified.kind === "external-protocol") {
+      const allowed = await deps.authorizeMobileExternalProtocol(classified.url);
+      if (!allowed) {
+        return;
+      }
+    }
+
+    await deps.openNativeUrl(classified.url);
+  };
+}
+
+const openLink = createLinkOpener(DEFAULT_DEPS);
+export const openExternalUrl = createLinkOpener({
+  ...DEFAULT_DEPS,
+  openWebInWorkspace: (url) => getLinkOpenBehavior() === "webview" && openUrlInWorkspaceTab(url),
+});
+
+/** Opens web links outside the current workspace regardless of the tab preference. */
+export async function openInSystemBrowser(url: string): Promise<void> {
+  if (classifyLink(url).kind === "web") await openLink(url);
 }
 
 function getLinkOpenBehavior() {

@@ -12,17 +12,15 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  ArrowUpRight,
-  Check,
-  Crop,
-  Pencil,
-  RotateCcw,
-  Square,
-  Type as TypeIcon,
-  Undo2,
-  X,
-} from "lucide-react-native";
+import ArrowUpRight from "lucide-react-native/icons/arrow-up-right";
+import Check from "lucide-react-native/icons/check";
+import Crop from "lucide-react-native/icons/crop";
+import Pencil from "lucide-react-native/icons/pencil";
+import RotateCcw from "lucide-react-native/icons/rotate-ccw";
+import Square from "lucide-react-native/icons/square";
+import TypeIcon from "lucide-react-native/icons/type";
+import Undo2 from "lucide-react-native/icons/undo-2";
+import X from "lucide-react-native/icons/x";
 import { ImageFormat, Skia, useCanvasRef, useImage } from "@shopify/react-native-skia";
 import {
   Canvas,
@@ -34,7 +32,8 @@ import {
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { persistAttachmentFromBytes } from "@/attachments/service";
 import type { AttachmentMetadata } from "@/attachments/types";
-import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { StyleSheet as UniStyleSheet, withUnistyles } from "react-native-unistyles";
 import { clampCropRect, cropDisplayRectToSource, type CropRect, type Size } from "./model";
@@ -76,12 +75,6 @@ const ThemedSquare = withUnistyles(Square);
 const ThemedType = withUnistyles(TypeIcon);
 const ThemedUndo2 = withUnistyles(Undo2);
 const ThemedX = withUnistyles(X);
-const ThemedTextInput = withUnistyles(EditingTextInput, (theme: Theme) => ({
-  color: theme.colors.foreground,
-  backgroundColor: theme.colors.surface0,
-  borderColor: theme.colors.border,
-  placeholderTextColor: theme.colors.foregroundMuted,
-}));
 const mutedIconMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 const foregroundIconMapping = (theme: Theme) => ({ color: theme.colors.foreground });
 
@@ -700,7 +693,8 @@ export function ScreenshotEditor({
                     },
                   ]}
                 >
-                  <ThemedTextInput
+                  <FormTextInput
+                    appearance="flush"
                     accessibilityLabel={t("screenshot.textPlaceholder")}
                     autoFocus
                     blurOnSubmit
@@ -713,7 +707,7 @@ export function ScreenshotEditor({
                     placeholder={t("screenshot.textPlaceholder")}
                     ref={textInputRef}
                     returnKeyType="done"
-                    style={styles.textInput}
+                    frameStyle={styles.textInputFrame}
                     testID="screenshot-text-input"
                   />
                   <Pressable
@@ -914,13 +908,13 @@ const styles = UniStyleSheet.create((theme) => ({
     backgroundColor: theme.colors.surface0,
     zIndex: 2,
   },
-  textInput: {
+  textInputFrame: {
     flex: 1,
+    minWidth: 0,
     minHeight: 34,
     paddingHorizontal: theme.spacing[2],
     paddingVertical: theme.spacing[1],
     borderRadius: theme.borderRadius.sm,
-    fontSize: theme.fontSize.base,
   },
   textAddButton: {
     width: 34,

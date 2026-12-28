@@ -7,8 +7,8 @@ import { buildAgentDeepLink, type AgentDeepLinkTarget } from "@getpaseo/protocol
 function findDesktopApp(): string | null {
   if (process.platform === "darwin") {
     const candidates = [
-      "/Applications/Paseo.app",
-      path.join(homedir(), "Applications", "Paseo.app"),
+      "/Applications/QianDaoLake.app",
+      path.join(homedir(), "Applications", "QianDaoLake.app"),
     ];
 
     for (const candidate of candidates) {
@@ -22,8 +22,15 @@ function findDesktopApp(): string | null {
 
   if (process.platform === "linux") {
     const candidates = [
-      "/usr/bin/Paseo",
-      "/opt/Paseo/Paseo",
+      "/usr/bin/QianDaoLake",
+      "/opt/QianDaoLake/QianDaoLake",
+      path.join(homedir(), "Applications", "QianDaoLake.AppImage"),
+      // Keep the stable AppImage artifact name used by electron-builder and the updater.
+      path.join(
+        homedir(),
+        "Applications",
+        `Paseo-${process.arch === "x64" ? "x86_64" : process.arch}.AppImage`,
+      ),
       path.join(homedir(), "Applications", "Paseo.AppImage"),
     ];
 
@@ -42,7 +49,7 @@ function findDesktopApp(): string | null {
       return null;
     }
 
-    const candidate = path.join(localAppData, "Programs", "Paseo", "Paseo.exe");
+    const candidate = path.join(localAppData, "Programs", "QianDaoLake", "QianDaoLake.exe");
     return existsSync(candidate) ? candidate : null;
   }
 
@@ -70,13 +77,15 @@ function spawnDetached(command: string, args: string[]): void {
 
 function launchDesktop(args: string[]): void {
   if (process.env.PASEO_DESKTOP_CLI === "1") {
-    throw new Error("Cannot open Paseo Desktop while running in desktop CLI passthrough mode.");
+    throw new Error(
+      "Cannot open QianDaoLake Desktop while running in desktop CLI passthrough mode.",
+    );
   }
 
   const desktopApp = findDesktopApp();
   if (!desktopApp) {
     throw new Error(
-      "Paseo desktop app not found. Install it from https://github.com/getpaseo/paseo/releases",
+      "QianDaoLake desktop app not found. Install it from https://github.com/ggNoob-Team/JianShan/releases",
     );
   }
 

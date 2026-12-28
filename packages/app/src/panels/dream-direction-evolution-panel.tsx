@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AlertTriangle,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  GitBranch,
-  RefreshCw,
-} from "lucide-react-native";
+import AlertTriangle from "lucide-react-native/icons/triangle-alert";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import ChevronUp from "lucide-react-native/icons/chevron-up";
+import GitBranch from "lucide-react-native/icons/git-branch";
+import RefreshCw from "lucide-react-native/icons/refresh-cw";
 import { ActivityIndicator, ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
 import Svg, {
   Circle,
@@ -1176,7 +1174,7 @@ function DirectionEvolutionContent({
         <View style={styles.graphHeaderActions}>
           {forkSupported ? (
             <Button
-              size="xs"
+              size="sm"
               variant="outline"
               leftIcon={GitBranch}
               disabled={!canForkSelected || forking}
@@ -1190,7 +1188,7 @@ function DirectionEvolutionContent({
             </Button>
           ) : null}
           <Button
-            size="xs"
+            size="sm"
             variant="outline"
             leftIcon={expandedNodeIds.size > 0 ? ChevronUp : ChevronDown}
             onPress={expandedNodeIds.size > 0 ? onCollapseAll : onExpandAll}
@@ -1298,12 +1296,15 @@ function DirectionEvolutionContent({
 
 export function DreamDirectionEvolutionPanel() {
   const { t, i18n } = useTranslation();
-  const { serverId, workspaceId, target } = usePaneContext();
+  const {
+    workspace: { serverId, workspaceId },
+    target,
+  } = usePaneContext();
   const client = useHostRuntimeClient(serverId);
   const supported = useHostFeature(serverId, "dreamEvolutionDirection");
   const forkSupported = useHostFeature(serverId, "dreamEvolutionForkDirectionRestart");
   const workspace = useWorkspace(serverId, workspaceId);
-  const projectName = workspace?.projectDisplayName.trim() || "Paseo";
+  const projectName = workspace?.projectDisplayName?.trim() || "Paseo";
   const [selectedDirectionId, setSelectedDirectionId] = useState<string | null>(null);
   const [selectedProgressId, setSelectedProgressId] = useState<string | null>(null);
   const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(new Set());
@@ -1483,7 +1484,7 @@ export function DreamDirectionEvolutionPanel() {
           ) : null}
         </View>
         <Button
-          size="xs"
+          size="sm"
           variant="ghost"
           leftIcon={RefreshCw}
           disabled={query.isFetching}

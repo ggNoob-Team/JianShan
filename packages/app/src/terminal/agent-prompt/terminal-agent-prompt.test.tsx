@@ -170,9 +170,9 @@ vi.mock("@/hooks/use-agent-form-state", () => ({
   }),
 }));
 
-vi.mock("@/components/ui/text-input", async () => {
+vi.mock("@/components/ui/form-field", async () => {
   const ReactModule = await import("react");
-  const EditingTextInput = ReactModule.forwardRef(function MockEditingTextInput(
+  const FormTextInput = ReactModule.forwardRef(function MockFormTextInput(
     {
       initialValue,
       onChangeText,
@@ -222,7 +222,7 @@ vi.mock("@/components/ui/text-input", async () => {
       },
     });
   });
-  return { EditingTextInput };
+  return { FormTextInput };
 });
 
 vi.mock("@/components/ui/button", async () => {
@@ -262,12 +262,6 @@ vi.mock("react-i18next", () => ({
     t: (key: string) => key,
   }),
 }));
-
-vi.mock("lucide-react-native", async () => {
-  const ReactModule = await import("react");
-  const Icon = () => ReactModule.createElement("span");
-  return { ArrowUp: Icon, X: Icon };
-});
 
 vi.mock("./terminal-model-selector", () => ({
   TerminalModelSelector: () => null,

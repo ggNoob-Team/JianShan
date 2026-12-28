@@ -1,27 +1,11 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
+import { describe, expect, test } from "vitest";
 
 import { FileAgentUsageLedger } from "./agent-usage-ledger.js";
 
-const directories: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
-
-async function fixture(): Promise<string> {
-  const directory = await mkdtemp(path.join(tmpdir(), "paseo-agent-usage-ledger-"));
-  directories.push(directory);
-  return directory;
-}
-
 describe("FileAgentUsageLedger", () => {
   test("persists and deduplicates usage by turn", async () => {
-    const directory = await fixture();
+    const directory = await createTempDir("paseo-agent-usage-ledger-");
     const ledger = new FileAgentUsageLedger(directory);
     const entry = {
       agentId: "agent-1",

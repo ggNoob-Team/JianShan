@@ -1,46 +1,33 @@
 import { router, usePathname } from "expo-router";
-import {
-  CalendarClock,
-  Clock3,
-  History,
-  NotebookPen,
-  Plus,
-  Search,
-  UsersRound,
-  Zap,
-} from "lucide-react-native";
-import { memo, useCallback, useMemo, useRef, type ComponentType, type ReactNode } from "react";
+import UsersRound from "lucide-react-native/icons/users-round";
 import { useTranslation } from "react-i18next";
-import { View, type StyleProp, type ViewStyle } from "react-native";
-import { StyleSheet } from "react-native-unistyles";
 import { SidebarHeaderRow } from "@/components/sidebar/sidebar-header-row";
-import { useShortcutKeys } from "@/hooks/use-shortcut-keys";
 import { useHostRouteServerId } from "@/navigation/host-route-context";
 import { canShowHostTeam } from "@/runtime/host-client-identity";
 import { useHostClientIdentity } from "@/runtime/use-host-client-identity";
+import { useCallback, useMemo, useRef } from "react";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 import { PluginSidebarItem } from "@/plugins/sidebar-items";
 import { canCreateWorktreeForProjectKind } from "@/projects/host-projects";
-import { useHostFeature } from "@/runtime/host-features";
+import { selectHostFeature } from "@/runtime/host-features";
 import {
+  builtinSidebarNavIcon,
   builtinSidebarNavLabelKey,
-  builtinSidebarNavShortcutAction,
-  type BuiltinSidebarNavId,
-} from "@/sidebar-nav/model";
-import { useSidebarNavItems } from "@/sidebar-nav/use-sidebar-nav-items";
-import { useKeyboardShortcutsStore } from "@/stores/keyboard-shortcuts-store";
+  shownSidebarItems,
+  useSidebarArrangement,
+} from "@/sidebar-nav";
 import {
   useActiveWorkspaceSelection,
   useLastWorkspaceSelection,
 } from "@/stores/navigation-active-workspace-store";
-import { useWorkspace } from "@/stores/session-store-hooks";
+import { useSessionStore } from "@/stores/session-store";
+import { selectWorkspace } from "@/stores/session-store-hooks/selectors";
 import {
   buildNewWorkspaceRoute,
   buildNotesRoute,
-  buildHostQuickInputRoute,
-  buildHostTeamRoute,
   buildRecentRoute,
-  buildSchedulesRoute,
-  buildSessionsRoute,
+  buildHostTeamRoute,
+  buildHostQuickInputRoute,
 } from "@/utils/host-routes";
 
 interface SidebarNavRowProps {
@@ -50,32 +37,44 @@ interface SidebarNavRowProps {
 interface SidebarNavRowsProps extends SidebarNavRowProps {
   /** Style for the group wrapper, which the sidebar owns. */
   style?: StyleProp<ViewStyle>;
-  /** Sits to the right of the first row, which shrinks to make room. */
-  firstRowTrailing?: ReactNode;
-  /** Renders the role-gated team row inside the same bordered group after nav preferences. */
-  showTeamRow?: boolean;
+  nav: ReturnType<typeof useVisibleSidebarNavItems>;
 }
 
-/**
- * Top-level sidebar navigation, ordered and filtered by the user's
- * `sidebarNavItems` preference. Renders nothing — not even the bordered group
- * wrapper — when every item is hidden and there is no `firstRowTrailing`.
- */
-export function SidebarNavRows({
-  style,
-  onBeforeNavigate,
-  firstRowTrailing,
-  showTeamRow = false,
-}: SidebarNavRowsProps) {
-  const { items } = useSidebarNavItems("header");
-  const visibleItems = useMemo(() => items.filter((item) => item.visible), [items]);
+export function useVisibleSidebarNavItems(compact = false) {
+  const { arrangement } = useSidebarArrangement(compact ? "compact" : "wide");
+  const teamServerId = useTeamServerId();
+  return useMemo(() => {
+    const items = shownSidebarItems(arrangement.shortcuts);
+    const plugins = "header" in arrangement ? shownSidebarItems(arrangement.header) : [];
+    return {
+      items,
+      plugins,
+      teamServerId,
+      visible: !!teamServerId || items.length + plugins.length > 0,
+    };
+  }, [arrangement, teamServerId]);
+}
+
+export function SidebarNavRows({ style, onBeforeNavigate, nav }: SidebarNavRowsProps) {
+  const { items, plugins, teamServerId, visible } = nav;
   const groupRef = useRef<View | null>(null);
-
-  if (visibleItems.length === 0 && !firstRowTrailing && !showTeamRow) return null;
-
-  const [firstRow, ...restRows] = visibleItems.map((item) => {
-    if (item.kind === "plugin") {
-      return (
+  if (!visible) return null;
+  return (
+    <View ref={groupRef} collapsable={false} style={style}>
+      {items.map(({ id }) => {
+        switch (id) {
+          case "recent":
+            return <SidebarRecentRow key={id} onBeforeNavigate={onBeforeNavigate} />;
+          case "notes":
+            return <SidebarNotesRow key={id} onBeforeNavigate={onBeforeNavigate} />;
+          case "quick-input":
+            return <SidebarQuickInputRow key={id} onBeforeNavigate={onBeforeNavigate} />;
+        }
+      })}
+      {teamServerId ? (
+        <SidebarTeamRow serverId={teamServerId} onBeforeNavigate={onBeforeNavigate} />
+      ) : null}
+      {plugins.map((item) => (
         <PluginSidebarItem
           key={item.key}
           group={item.group}
@@ -83,133 +82,8 @@ export function SidebarNavRows({
           fallbackAnchorRef={groupRef}
           onBeforeNavigate={onBeforeNavigate}
         />
-      );
-    }
-    const Row = BUILTIN_ROWS[item.id];
-    return <Row key={item.key} onBeforeNavigate={onBeforeNavigate} />;
-  });
-
-  return (
-    <View ref={groupRef} collapsable={false} style={style}>
-      {firstRowTrailing ? (
-        <View style={styles.firstRow}>
-          <View style={styles.firstRowItem}>{firstRow}</View>
-          {firstRowTrailing}
-        </View>
-      ) : (
-        firstRow
-      )}
-      {restRows}
-      {showTeamRow ? <SidebarTeamRow onBeforeNavigate={onBeforeNavigate} /> : null}
+      ))}
     </View>
-  );
-}
-
-const SidebarNewWorkspaceRow = memo(function SidebarNewWorkspaceRow({
-  onBeforeNavigate,
-}: SidebarNavRowProps) {
-  const { t } = useTranslation();
-  const shortcutKeys = useShortcutKeys(builtinSidebarNavShortcutAction("new-workspace"));
-  const activeWorkspaceSelection = useActiveWorkspaceSelection();
-  const activeWorkspaceServerId = activeWorkspaceSelection?.serverId ?? null;
-  const activeWorkspaceId = activeWorkspaceSelection?.workspaceId ?? null;
-  const activeWorkspace = useWorkspace(activeWorkspaceServerId, activeWorkspaceId);
-  const supportsWorkspaceMultiplicity = useHostFeature(
-    activeWorkspaceServerId,
-    "workspaceMultiplicity",
-  );
-  const canUseActiveWorkspaceContext = Boolean(
-    activeWorkspace &&
-    (supportsWorkspaceMultiplicity || canCreateWorktreeForProjectKind(activeWorkspace.projectKind)),
-  );
-
-  const handlePress = useCallback(() => {
-    onBeforeNavigate?.();
-    router.push(
-      activeWorkspaceServerId
-        ? buildNewWorkspaceRoute(
-            activeWorkspace && canUseActiveWorkspaceContext
-              ? {
-                  serverId: activeWorkspaceServerId,
-                  sourceDirectory: activeWorkspace.projectRootPath,
-                  projectId: activeWorkspace.projectId,
-                }
-              : { serverId: activeWorkspaceServerId },
-          )
-        : buildNewWorkspaceRoute(),
-    );
-  }, [activeWorkspace, activeWorkspaceServerId, canUseActiveWorkspaceContext, onBeforeNavigate]);
-
-  return (
-    <SidebarHeaderRow
-      icon={Plus}
-      label={t(builtinSidebarNavLabelKey("new-workspace"))}
-      onPress={handlePress}
-      testID="sidebar-global-new-workspace"
-      variant="compact"
-      shortcutKeys={shortcutKeys}
-    />
-  );
-});
-
-function SidebarHistoryRow({ onBeforeNavigate }: SidebarNavRowProps) {
-  const { t } = useTranslation();
-  const pathname = usePathname();
-  const handlePress = useCallback(() => {
-    onBeforeNavigate?.();
-    router.push(buildSessionsRoute());
-  }, [onBeforeNavigate]);
-
-  return (
-    <SidebarHeaderRow
-      icon={History}
-      label={t(builtinSidebarNavLabelKey("history"))}
-      onPress={handlePress}
-      isActive={pathname.includes("/sessions")}
-      testID="sidebar-sessions"
-      variant="compact"
-    />
-  );
-}
-
-function SidebarSearchRow({ onBeforeNavigate }: SidebarNavRowProps) {
-  const { t } = useTranslation();
-  const shortcutKeys = useShortcutKeys(builtinSidebarNavShortcutAction("search"));
-  const setCommandCenterOpen = useKeyboardShortcutsStore((state) => state.setCommandCenterOpen);
-  const handlePress = useCallback(() => {
-    onBeforeNavigate?.();
-    setCommandCenterOpen(true);
-  }, [onBeforeNavigate, setCommandCenterOpen]);
-
-  return (
-    <SidebarHeaderRow
-      icon={Search}
-      label={t(builtinSidebarNavLabelKey("search"))}
-      onPress={handlePress}
-      testID="sidebar-search"
-      variant="compact"
-      shortcutKeys={shortcutKeys}
-    />
-  );
-}
-
-function SidebarSchedulesRow({ onBeforeNavigate }: SidebarNavRowProps) {
-  const { t } = useTranslation();
-  const pathname = usePathname();
-  const handlePress = useCallback(() => {
-    onBeforeNavigate?.();
-    router.push(buildSchedulesRoute());
-  }, [onBeforeNavigate]);
-
-  return (
-    <SidebarHeaderRow
-      icon={CalendarClock}
-      label={t(builtinSidebarNavLabelKey("schedules"))}
-      onPress={handlePress}
-      isActive={pathname.includes("/schedules")}
-      testID="sidebar-schedules"
-      variant="compact"
-    />
   );
 }
 
@@ -223,7 +97,7 @@ function SidebarRecentRow({ onBeforeNavigate }: SidebarNavRowProps) {
 
   return (
     <SidebarHeaderRow
-      icon={Clock3}
+      icon={builtinSidebarNavIcon("recent")}
       label={t(builtinSidebarNavLabelKey("recent"))}
       onPress={handlePress}
       isActive={pathname.includes("/recent")}
@@ -243,7 +117,7 @@ function SidebarNotesRow({ onBeforeNavigate }: SidebarNavRowProps) {
 
   return (
     <SidebarHeaderRow
-      icon={NotebookPen}
+      icon={builtinSidebarNavIcon("notes")}
       label={t(builtinSidebarNavLabelKey("notes"))}
       onPress={handlePress}
       isActive={pathname.includes("/notes")}
@@ -253,24 +127,29 @@ function SidebarNotesRow({ onBeforeNavigate }: SidebarNavRowProps) {
   );
 }
 
-export function SidebarTeamRow({ onBeforeNavigate }: SidebarNavRowProps) {
-  const { t } = useTranslation();
-  const pathname = usePathname();
+function useSidebarServerId() {
   const routeServerId = useHostRouteServerId();
   const activeWorkspaceSelection = useActiveWorkspaceSelection();
   const lastWorkspaceSelection = useLastWorkspaceSelection();
   const serverId =
     routeServerId ?? activeWorkspaceSelection?.serverId ?? lastWorkspaceSelection?.serverId ?? null;
-  const identity = useHostClientIdentity(serverId);
-  const isAdmin = canShowHostTeam(identity);
+  return serverId;
+}
+
+function useTeamServerId() {
+  const serverId = useSidebarServerId();
+  return canShowHostTeam(useHostClientIdentity(serverId)) ? serverId : null;
+}
+
+function SidebarTeamRow({ onBeforeNavigate, serverId }: SidebarNavRowProps & { serverId: string }) {
+  const { t } = useTranslation();
+  const pathname = usePathname();
 
   const handlePress = useCallback(() => {
     if (!serverId) return;
     onBeforeNavigate?.();
     router.push(buildHostTeamRoute(serverId));
   }, [onBeforeNavigate, serverId]);
-
-  if (!serverId || !isAdmin) return null;
 
   return (
     <SidebarHeaderRow
@@ -287,11 +166,7 @@ export function SidebarTeamRow({ onBeforeNavigate }: SidebarNavRowProps) {
 function SidebarQuickInputRow({ onBeforeNavigate }: SidebarNavRowProps) {
   const { t } = useTranslation();
   const pathname = usePathname();
-  const routeServerId = useHostRouteServerId();
-  const activeWorkspaceSelection = useActiveWorkspaceSelection();
-  const lastWorkspaceSelection = useLastWorkspaceSelection();
-  const serverId =
-    routeServerId ?? activeWorkspaceSelection?.serverId ?? lastWorkspaceSelection?.serverId ?? null;
+  const serverId = useSidebarServerId();
   const handlePress = useCallback(() => {
     if (!serverId) {
       return;
@@ -302,7 +177,7 @@ function SidebarQuickInputRow({ onBeforeNavigate }: SidebarNavRowProps) {
 
   return (
     <SidebarHeaderRow
-      icon={Zap}
+      icon={builtinSidebarNavIcon("quick-input")}
       label={t(builtinSidebarNavLabelKey("quick-input"))}
       onPress={handlePress}
       isActive={pathname.includes("/quick-input")}
@@ -312,23 +187,59 @@ function SidebarQuickInputRow({ onBeforeNavigate }: SidebarNavRowProps) {
   );
 }
 
-const BUILTIN_ROWS: Record<BuiltinSidebarNavId, ComponentType<SidebarNavRowProps>> = {
-  "new-workspace": SidebarNewWorkspaceRow,
-  history: SidebarHistoryRow,
-  search: SidebarSearchRow,
-  schedules: SidebarSchedulesRow,
-  recent: SidebarRecentRow,
-  notes: SidebarNotesRow,
-  "quick-input": SidebarQuickInputRow,
-};
+export function resolveOpenNewWorkspaceRoute(
+  sessionState: ReturnType<typeof useSessionStore.getState>,
+  serverId: string | null,
+  workspaceId: string | null,
+) {
+  if (!serverId) {
+    return buildNewWorkspaceRoute();
+  }
 
-const styles = StyleSheet.create({
-  firstRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  firstRowItem: {
-    flex: 1,
-    minWidth: 0,
-  },
-});
+  const activeWorkspace = selectWorkspace(sessionState, serverId, workspaceId);
+  // The next workspace starts where the active one is: with no project when it has none.
+  if (activeWorkspace?.projectId === null) {
+    const noProject = selectHostFeature(sessionState, serverId, "projectlessWorkspaces");
+    return buildNewWorkspaceRoute({ serverId, noProject });
+  }
+  if (!activeWorkspace?.projectId || !activeWorkspace.projectRootPath) {
+    return buildNewWorkspaceRoute({ serverId });
+  }
+  const supportsWorkspaceMultiplicity = selectHostFeature(
+    sessionState,
+    serverId,
+    "workspaceMultiplicity",
+  );
+  if (
+    !supportsWorkspaceMultiplicity &&
+    !canCreateWorktreeForProjectKind(activeWorkspace.projectKind)
+  ) {
+    return buildNewWorkspaceRoute({ serverId });
+  }
+  return buildNewWorkspaceRoute({
+    serverId,
+    sourceDirectory: activeWorkspace.projectRootPath,
+    projectId: activeWorkspace.projectId,
+  });
+}
+
+/**
+ * Opens New workspace in the active workspace's project when its host can make another one, or
+ * with no project when the active workspace has none.
+ */
+export function useOpenNewWorkspace(onBeforeNavigate?: () => void): () => void {
+  const activeWorkspaceSelection = useActiveWorkspaceSelection();
+  const activeWorkspaceServerId = activeWorkspaceSelection?.serverId ?? null;
+  const activeWorkspaceId = activeWorkspaceSelection?.workspaceId ?? null;
+
+  return useCallback(() => {
+    onBeforeNavigate?.();
+    router.navigate(
+      resolveOpenNewWorkspaceRoute(
+        useSessionStore.getState(),
+        activeWorkspaceServerId,
+        activeWorkspaceId,
+      ),
+    );
+  }, [activeWorkspaceId, activeWorkspaceServerId, onBeforeNavigate]);
+}

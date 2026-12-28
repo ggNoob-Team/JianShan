@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
-import {
-  BrainCircuit,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Database,
-  GitBranch,
-  Layers,
-  Network,
-  RefreshCw,
-  Search,
-  Trash2,
-  Workflow,
-} from "lucide-react-native";
+import BrainCircuit from "lucide-react-native/icons/brain-circuit";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronUp from "lucide-react-native/icons/chevron-up";
+import Database from "lucide-react-native/icons/database";
+import GitBranch from "lucide-react-native/icons/git-branch";
+import Layers from "lucide-react-native/icons/layers";
+import Network from "lucide-react-native/icons/network";
+import RefreshCw from "lucide-react-native/icons/refresh-cw";
+import Trash2 from "lucide-react-native/icons/trash";
+import Workflow from "lucide-react-native/icons/workflow";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import invariant from "tiny-invariant";
 import {
@@ -34,7 +31,8 @@ import { Button } from "@/components/ui/button";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { EditingTextInput as TextInput } from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import { SearchField } from "@/components/ui/search-field";
 import { useFetchQuery } from "@/data/query";
 import { FileHtmlPreview } from "@/file-panels/html-preview";
 import { useFormPreferences } from "@/hooks/use-form-preferences";
@@ -279,7 +277,7 @@ function ArchifyTypeOption({
   return (
     <Button
       variant={selected ? "secondary" : "ghost"}
-      size="xs"
+      size="sm"
       disabled={disabled}
       accessibilityState={accessibilityState}
       onPress={handlePress}
@@ -394,7 +392,7 @@ function ArchifyGenerationDiagramRow({
         {generatorAgentId ? (
           <Button
             variant="ghost"
-            size="xs"
+            size="sm"
             leftIcon={BrainCircuit}
             onPress={handleOpenTrace}
             style={styles.diagramTraceButton}
@@ -489,7 +487,11 @@ function ArchifyAnchorRow({
 // eslint-disable-next-line complexity
 function ArchifyPanel(): ReactElement {
   const { t } = useTranslation();
-  const { serverId, workspaceId, target, openAgentTab } = usePaneContext();
+  const {
+    workspace: { serverId, workspaceId },
+    target,
+    openAgentTab,
+  } = usePaneContext();
   invariant(target.kind === "archify", "ArchifyPanel requires archify target");
   const client = useHostRuntimeClient(serverId);
   const archifyHost = useHostFeature(serverId, "archify");
@@ -945,15 +947,13 @@ function ArchifyPanel(): ReactElement {
     <View style={styles.root}>
       <View style={styles.toolbar}>
         <View style={styles.searchBox}>
-          <Search size={15} color={styles.mutedColor.color} />
-          <TextInput
-            initialValue={searchQuery}
+          <SearchField
+            value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder={t("archify.searchPlaceholder")}
-            placeholderTextColor={styles.mutedColor.color}
-            style={styles.searchInput}
-            autoCorrect={false}
-            autoCapitalize="none"
+            clearAccessibilityLabel={t("shell.commandCenter.clearSearch")}
+            fullWidth
+            size="sm"
           />
         </View>
         {canDeleteArtifacts ? (
@@ -1117,22 +1117,23 @@ function ArchifyPanel(): ReactElement {
             ))}
           </View>
           <View style={styles.inputRow}>
-            <TextInput
+            <FormTextInput
+              size="sm"
               initialValue={request}
               onChangeText={setRequest}
               placeholder={t("archify.requestPlaceholder")}
-              placeholderTextColor={styles.mutedColor.color}
-              style={[styles.formInput, styles.requestInput]}
+              frameStyle={styles.formInput}
+              inputStyle={styles.requestInput}
               multiline
             />
           </View>
           <View style={styles.inputRow}>
-            <TextInput
+            <FormTextInput
+              size="sm"
               initialValue={scope}
               onChangeText={setScope}
               placeholder={t("archify.scopePlaceholder")}
-              placeholderTextColor={styles.mutedColor.color}
-              style={styles.formInput}
+              frameStyle={styles.formInput}
             />
             <ArchifyGenerateButton
               disabled={generating || selectedTypes.length === 0 || !agentConfig}
@@ -1175,24 +1176,7 @@ const styles = StyleSheet.create((theme) => ({
     borderBottomWidth: theme.borderWidth[1],
     borderBottomColor: theme.colors.border,
   },
-  searchBox: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing[2],
-    paddingHorizontal: theme.spacing[3],
-    height: 36,
-    borderRadius: theme.borderRadius.md,
-    backgroundColor: theme.colors.surface2,
-  },
-  searchInput: {
-    flex: 1,
-    minWidth: 0,
-    color: theme.colors.foreground,
-    fontSize: theme.fontSize.sm,
-    paddingVertical: 0,
-  },
+  searchBox: { flex: 1, minWidth: 0 },
   results: {
     maxHeight: 220,
     borderBottomWidth: theme.borderWidth[1],
@@ -1409,19 +1393,7 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "flex-end",
     gap: theme.spacing[2],
   },
-  formInput: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 34,
-    paddingHorizontal: theme.spacing[2],
-    paddingVertical: theme.spacing[1],
-    borderWidth: theme.borderWidth[1],
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.sm,
-    color: theme.colors.foreground,
-    backgroundColor: theme.colors.surface0,
-    fontSize: theme.fontSize.sm,
-  },
+  formInput: { flex: 1, minWidth: 0 },
   requestInput: {
     minHeight: 48,
     textAlignVertical: "top",

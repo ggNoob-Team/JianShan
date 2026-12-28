@@ -42,11 +42,17 @@ function RecentScreenContent(): ReactElement {
   const hosts = useHosts();
   // Recent is a cross-host view by definition, so it never reads the sidebar's
   // host/project/label filters: those narrow the sidebar list, not this history.
-  const { workspacePlacements, projects, isInitialLoad, isRevalidating, refreshAll } =
-    useSidebarWorkspacesList({ hostFilters: [] });
+  const {
+    workspacePlacements,
+    projects,
+    unownedWorkspaces,
+    isInitialLoad,
+    isRevalidating,
+    refreshAll,
+  } = useSidebarWorkspacesList({ hostFilters: [] });
   const entries = useSidebarWorkspaceEntries(workspacePlacements);
   const rows = useMemo(() => buildRecentWorkspaceRows(entries.values()), [entries]);
-  const showHostLabels = shouldShowSidebarHostLabels(projects);
+  const showHostLabels = shouldShowSidebarHostLabels({ projects, unownedWorkspaces });
   const hostLabelByServerId = useMemo(
     () => new Map(hosts.map((host) => [host.serverId, host.label.trim() || host.serverId])),
     [hosts],
@@ -123,6 +129,7 @@ function RecentWorkspaceRowItem({
 }): ReactElement {
   const { t } = useTranslation();
   const timeLabel = useCompactTimeAgo(row.activityAt);
+  const projectName = row.projectName ?? t("sidebar.noProject.title");
 
   const handlePress = useCallback(() => {
     navigateToWorkspace({ serverId: row.serverId, workspaceId: row.workspaceId });
@@ -138,7 +145,7 @@ function RecentWorkspaceRowItem({
     >
       <View style={styles.rowText}>
         <Text numberOfLines={1} style={styles.projectName}>
-          {hostLabel ? `${hostLabel} · ${row.projectName}` : row.projectName}
+          {hostLabel ? `${hostLabel} · ${projectName}` : projectName}
         </Text>
         <Text numberOfLines={1} style={styles.workspaceName}>
           {row.workspaceName}

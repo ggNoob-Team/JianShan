@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { ExternalLink, RotateCw } from "lucide-react-native";
+import ExternalLink from "lucide-react-native/icons/external-link";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { MenuHeader } from "@/components/headers/menu-header";
 import { Button } from "@/components/ui/button";

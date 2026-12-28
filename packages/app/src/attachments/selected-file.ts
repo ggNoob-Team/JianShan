@@ -1,5 +1,7 @@
 import { getMimeTypeFromPath } from "@/attachments/file-types";
-import { readDesktopFileChunk } from "@/desktop/local-files";
+import { FILE_UPLOAD_MAX_BYTES } from "@/attachments/upload-limit";
+import { i18n } from "@/i18n/i18next";
+import { readDesktopFileChunk, statDesktopFile } from "@/desktop/local-files";
 
 export interface SelectedFile {
   fileName: string;
@@ -64,4 +66,16 @@ export function selectedFileFromDesktopPath(path: string, size: number): Selecte
     readChunk: (offset, length) => readDesktopFileChunk({ path, offset, length }),
     close: async () => {},
   };
+}
+
+/** Terminal drops still use a bounded, in-memory payload. */
+export async function readDesktopFileBytes(path: string): Promise<Uint8Array> {
+  const { size } = await statDesktopFile(path);
+  const file = selectedFileFromDesktopPath(path, size);
+  if (size > FILE_UPLOAD_MAX_BYTES) {
+    throw new Error(
+      i18n.t("composer.errors.fileTooLarge", { size: "50MB", fileName: file.fileName }),
+    );
+  }
+  return readSelectedFileBytes(file);
 }

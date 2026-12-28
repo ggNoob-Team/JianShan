@@ -1,7 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 
 import { ensureAdminKey, rotateAdminKey } from "./admin-control.js";
 import { startAdminServer } from "./admin-server.js";
@@ -49,21 +47,16 @@ vi.mock("./admin-daemon.js", () => ({
     }),
 }));
 
-const directories: string[] = [];
 const handles: Array<Awaited<ReturnType<typeof startAdminServer>>> = [];
 
 afterEach(async () => {
   pairingRequests.length = 0;
   await Promise.all(handles.splice(0).map((handle) => handle.close()));
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
 });
 
 describe("admin server", () => {
   test("serves the new console and requires the generated key", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-admin-server-"));
-    directories.push(home);
+    const home = await createTempDir("paseo-admin-server-");
     const key = await ensureAdminKey(home);
     const handle = await startAdminServer({
       paseoHome: home,
@@ -133,8 +126,7 @@ describe("admin server", () => {
   });
 
   test("returns a browser-renderable QR image for a new role", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-admin-server-"));
-    directories.push(home);
+    const home = await createTempDir("paseo-admin-server-");
     const key = await ensureAdminKey(home);
     const handle = await startAdminServer({
       paseoHome: home,
@@ -177,8 +169,7 @@ describe("admin server", () => {
   });
 
   test("serves the same team data without an admin login", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-admin-server-"));
-    directories.push(home);
+    const home = await createTempDir("paseo-admin-server-");
     await ensureAdminKey(home);
     const handle = await startAdminServer({
       paseoHome: home,
@@ -200,8 +191,7 @@ describe("admin server", () => {
   });
 
   test("reads and saves the non-sensitive daemon config", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-admin-server-"));
-    directories.push(home);
+    const home = await createTempDir("paseo-admin-server-");
     const key = await ensureAdminKey(home);
     const handle = await startAdminServer({
       paseoHome: home,
@@ -261,8 +251,7 @@ describe("admin server", () => {
   });
 
   test("resets the admin key and invalidates existing sessions", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-admin-server-"));
-    directories.push(home);
+    const home = await createTempDir("paseo-admin-server-");
     const key = await ensureAdminKey(home);
     expect(key).toBe("123456");
     const handle = await startAdminServer({

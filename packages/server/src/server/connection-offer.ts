@@ -34,6 +34,7 @@ export async function createConnectionOfferV2(args: {
   relay: { endpoint: string; useTls?: boolean };
   clientName?: string;
   role?: PairingRole;
+  minimumSecurityMode?: "protected";
 }): Promise<ConnectionOffer> {
   return ConnectionOfferV2Schema.parse({
     v: 2,
@@ -42,6 +43,7 @@ export async function createConnectionOfferV2(args: {
     relay: args.relay,
     ...(args.clientName ? { clientName: args.clientName } : {}),
     ...(args.role ? { role: args.role } : {}),
+    ...(args.minimumSecurityMode ? { minimumSecurityMode: args.minimumSecurityMode } : {}),
   });
 }
 

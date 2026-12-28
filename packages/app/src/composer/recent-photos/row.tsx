@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Image, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
@@ -38,15 +38,9 @@ function RecentPhotoTile({
 }
 
 export function RecentPhotosRow({ onSelect }: { onSelect: (photo: RecentPhoto) => void }) {
-  const { open, bumpRevision } = useMenuContext("RecentPhotosRow");
+  const { open } = useMenuContext("RecentPhotosRow");
   const { photos, isLoading, hasLoaded } = useRecentPhotos({ enabled: open });
   const showSkeleton = photos.length === 0 && (!hasLoaded || isLoading);
-
-  useEffect(() => {
-    if (open) {
-      bumpRevision();
-    }
-  }, [bumpRevision, hasLoaded, isLoading, open, photos.length]);
 
   if (!showSkeleton && photos.length === 0) {
     return null;

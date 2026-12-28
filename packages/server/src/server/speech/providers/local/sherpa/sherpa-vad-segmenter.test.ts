@@ -1,17 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pino from "pino";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { createTempDirSync } from "../../../../../test-utils/temp-dir.js";
 
 import { SherpaVadSegmenter, type SherpaVadModule } from "./sherpa-vad-segmenter.js";
-
-const directories: string[] = [];
-afterEach(() => {
-  for (const directory of directories.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
 
 interface NativeSegment {
   start: number;
@@ -88,8 +81,7 @@ function createFakeVad(hooks?: {
 }
 
 function makeModelFile(): string {
-  const directory = mkdtempSync(join(tmpdir(), "paseo-vad-"));
-  directories.push(directory);
+  const directory = createTempDirSync("paseo-vad-");
   const modelPath = join(directory, "silero_vad.onnx");
   writeFileSync(modelPath, "");
   return modelPath;

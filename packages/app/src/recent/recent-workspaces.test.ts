@@ -59,6 +59,16 @@ describe("buildRecentWorkspaceRows", () => {
     expect(rows.map((row) => row.workspaceKey)).toEqual(["1", "2", "3"]);
   });
 
+  test("keeps projectless workspaces and orders them by name when activity ties", () => {
+    const rows = buildRecentWorkspaceRows([
+      entry({ workspaceKey: "b", projectName: null, name: "Beta" }),
+      entry({ workspaceKey: "c", projectName: "Alpha" }),
+      entry({ workspaceKey: "a", projectName: null, name: "Alpha" }),
+    ]);
+    expect(rows.map((row) => row.workspaceKey)).toEqual(["a", "b", "c"]);
+    expect(rows[0]?.projectName).toBeNull();
+  });
+
   test("carries everything a row needs to navigate", () => {
     const rows = buildRecentWorkspaceRows([
       entry({ workspaceKey: "srv_9:ws_1", serverId: "srv_9", workspaceId: "ws_1" }),

@@ -3,16 +3,15 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { Pencil } from "lucide-react-native";
+import Pencil from "lucide-react-native/icons/pencil";
 import { MAX_CLIENT_NAME_LENGTH, type PairingRole } from "@getpaseo/protocol/agent-actor";
 import { AdaptiveRenameModal } from "@/components/rename-modal";
-import { SettingsSection } from "@/components/settings/headings/settings-section";
+import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { DropdownTrigger } from "@/components/ui/dropdown-trigger";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useToast } from "@/contexts/toast-context";
 import { useHostMutations } from "@/runtime/host-runtime";
-import { settingsStyles } from "@/styles/settings";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { resolveHostClientName, resolveHostRole, type HostProfile } from "@/types/host-connection";
 import { resolveLocalHostRoleUpdate } from "./local-host-role";
@@ -76,12 +75,11 @@ export function HostClientRoleSection({ host }: { host: HostProfile }) {
 
   return (
     <SettingsSection title={t("settings.host.localRole.title")}>
-      <View style={settingsStyles.card} testID="host-client-role-section">
-        <View style={settingsStyles.row}>
-          <View style={settingsStyles.rowContent}>
-            <Text style={settingsStyles.rowTitle}>{t("settings.host.localRole.name.label")}</Text>
-            <Text style={settingsStyles.rowHint}>{t("settings.host.localRole.name.hint")}</Text>
-          </View>
+      <SettingsCard testID="host-client-role-section">
+        <SettingsRow
+          label={t("settings.host.localRole.name.label")}
+          hint={t("settings.host.localRole.name.hint")}
+        >
           <View style={styles.value}>
             <Text style={styles.valueText} numberOfLines={1}>
               {clientName ?? t("settings.host.localRole.name.unset")}
@@ -97,12 +95,11 @@ export function HostClientRoleSection({ host }: { host: HostProfile }) {
               <ThemedPencil size={ICON_SIZE.sm} uniProps={mutedColorMapping} />
             </PressHighlight>
           </View>
-        </View>
-        <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-          <View style={settingsStyles.rowContent}>
-            <Text style={settingsStyles.rowTitle}>{t("settings.host.localRole.type.label")}</Text>
-            <Text style={settingsStyles.rowHint}>{t("settings.host.localRole.type.hint")}</Text>
-          </View>
+        </SettingsRow>
+        <SettingsRow
+          label={t("settings.host.localRole.type.label")}
+          hint={t("settings.host.localRole.type.hint")}
+        >
           <DropdownMenu>
             <DropdownTrigger
               disabled={!clientName}
@@ -125,8 +122,8 @@ export function HostClientRoleSection({ host }: { host: HostProfile }) {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        </View>
-      </View>
+        </SettingsRow>
+      </SettingsCard>
 
       <AdaptiveRenameModal
         visible={isNameEditorOpen}

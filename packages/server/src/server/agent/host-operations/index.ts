@@ -1,38 +1,82 @@
+import type { AgentStreamEvent } from "../agent-sdk-types.js";
+import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import { parentAddressLabels } from "@getpaseo/protocol/agent-labels";
+import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
 import type {
-  ActiveTurnBehavior,
+  AgentActiveTurnBehavior,
   AgentSnapshotPayload,
+  DaemonPermission,
   LocalRuntimeSnapshot,
 } from "@getpaseo/protocol/messages";
+import { resolveWorkspaceIsolation } from "@getpaseo/protocol/workspace-isolation";
 import { randomUUID } from "node:crypto";
+import { posix, win32 } from "node:path";
 import { z } from "zod";
 import {
   DaemonClient,
+  DaemonConnectionError,
+  type FetchAgentsEntry,
   type FetchWorkspacesEntry,
   type WaitForFinishResult,
 } from "@getpaseo/client/internal/daemon-client";
 import type { DaemonTransportFactory } from "@getpaseo/client/internal/daemon-client-transport-types";
 import type { HostDirectory } from "@getpaseo/protocol/hosts";
-import { OWNER_PERMISSIONS } from "../../authorization/index.js";
 import type { ConnectedHosts } from "../../connected-hosts/index.js";
 import { resolveRequiredProviderModel } from "../mcp-shared.js";
-import { selectAgentListItems } from "../agent-projections.js";
+import {
+  selectCompatAgentMcpList,
+  selectCompatWorkspaceMcpList,
+  toAgentMcpListItem,
+  toWorkspaceMcpInspectPayload,
+  toWorkspaceMcpListItem,
+} from "../discovery-projections.js";
 import { summarizeAgentActivity } from "../activity-curator.js";
-import { expandUserPath } from "../../path-utils.js";
+import {
+  inheritAgentBackground,
+  inheritWorkspaceBackground,
+  type BackgroundCaller,
+} from "../create-agent/intent.js";
+import { applyRecordPatch } from "../../record-patch.js";
 import {
   PaseoToolInputError,
   type PaseoToolExecutionContext,
   type PaseoToolResult,
 } from "../tools/types.js";
+import type { AgentCallerPolicy } from "../agent-caller-policy.js";
+import {
+  describeSubscribedUpdates,
+  TOP_LEVEL_QUEUED_PROMPT_GUIDANCE,
+} from "../agent-messages/guidance.js";
 
+export class HostOperationRejectedError extends Error {
+  readonly code: unknown;
+  constructor(error: unknown) {
+    super(error instanceof Error ? error.message : String(error), { cause: error });
+    this.name = "HostOperationRejectedError";
+    this.code = error instanceof Error && "code" in error ? error.code : undefined;
+  }
+}
+function isAmbiguousPromptFailure(error: unknown): boolean {
+  if (error instanceof DaemonConnectionError) return true;
+  return error instanceof Error && error.message.startsWith("Timeout waiting for message");
+}
+export interface HostOperationContext extends PaseoToolExecutionContext {
+  /** The calling agent as the remote host cannot see it; absent for callers with no agent. */
+  remoteCaller?: {
+    canSteer: boolean;
+    isSubscribed: (resolvedAgentId: string) => boolean;
+  };
+}
 export type HostOperation = (
   input: Record<string, unknown>,
-  context: PaseoToolExecutionContext,
+  context: HostOperationContext,
 ) => Promise<PaseoToolResult>;
 export interface HostOperations {
   createAgent: HostOperation;
   createWorkspace: HostOperation;
   listWorkspaces: HostOperation;
+  inspectWorkspace: HostOperation;
+  updateWorkspace: HostOperation;
   sendPrompt: HostOperation;
   getStatus: HostOperation;
   getActivity: HostOperation;
@@ -42,11 +86,28 @@ export interface HostOperations {
   getLocalJob: HostOperation;
   cancelLocalJob: HostOperation;
   waitLocalJob: HostOperation;
+}
+/** Connection authority at the host boundary, independent of child lifecycle. */
+export class HostObservationError extends Error {
+  constructor(
+    readonly reason: "connecting" | "unreachable" | "removed",
+    cause?: unknown,
+  ) {
+    super(`Host observation ${reason}`, { cause });
+    this.name = "HostObservationError";
+  }
+}
+export interface HostObservation {
   wait(agentId: string, signal: AbortSignal): Promise<WaitForFinishResult>;
   observe(
     agentId: string,
-    handler: (snapshot: AgentSnapshotPayload | null) => void,
+    handler: (
+      snapshot: AgentSnapshotPayload | null,
+      event?: AgentStreamEvent,
+      lastMessage?: string | null,
+    ) => void,
     signal: AbortSignal,
+    onError: (error: unknown) => void,
   ): Promise<() => Promise<void>>;
 }
 export interface ToolHosts {
@@ -55,6 +116,7 @@ export interface ToolHosts {
   use<T>(
     serverId: string,
     action: (client: DaemonClient) => Promise<T>,
+    signal?: AbortSignal,
     clientName?: string,
     deviceRegistrationId?: string,
   ): Promise<T>;
@@ -64,8 +126,8 @@ export function withHostClientName(hosts: ToolHosts, clientName: string | undefi
   if (!clientName) return hosts;
   return {
     ...hosts,
-    use: (serverId, action, actor, registration) =>
-      hosts.use(serverId, action, registration ? actor : clientName, registration),
+    use: (serverId, action, signal, actor, registration) =>
+      hosts.use(serverId, action, signal, registration ? actor : clientName, registration),
   };
 }
 
@@ -152,13 +214,48 @@ function describeHostMatch(host: HostDirectory["hosts"][number]): string {
   }]`;
 }
 
-/** Daemon MCP has the daemon's authority, bounded by the destination's admission of its link. */
-export function createToolHosts(hosts: ConnectedHosts): ToolHosts {
+// A creation normally survives a disconnect until the client reconnects.
+// MCP routes are single-use and replaying a creation could duplicate it.
+class RoutedToolClient extends DaemonClient {
+  private resolveLoss!: (error: DaemonConnectionError) => void;
+  private readonly loss = new Promise<DaemonConnectionError>((resolve) => {
+    this.resolveLoss = resolve;
+  });
+
+  disconnectRoute(message: string) {
+    this.resolveLoss(new DaemonConnectionError(message, "DAEMON_CONNECTION_LOST"));
+  }
+
+  private async untilDisconnected<T>(creation: Promise<T>): Promise<T> {
+    const result = await Promise.race([creation, this.loss]);
+    if (result instanceof DaemonConnectionError) throw result;
+    return result;
+  }
+
+  override createAgent(...args: Parameters<DaemonClient["createAgent"]>) {
+    return this.untilDisconnected(super.createAgent(...args));
+  }
+
+  override createWorkspace(...args: Parameters<DaemonClient["createWorkspace"]>) {
+    return this.untilDisconnected(super.createWorkspace(...args));
+  }
+}
+
+/**
+ * Routes MCP tool calls to connected hosts with the caller's authority. The destination then
+ * bounds it further by its admission of the link. Agent MCP holds every permission; MCP Server
+ * passes the permissions of the caller's credential (or default permissions when auth is off).
+ */
+export function createToolHosts(
+  hosts: Pick<ConnectedHosts, "listAll" | "openRoute" | "sharedDevices">,
+  permissions: readonly DaemonPermission[],
+): ToolHosts {
   return {
     directory: () => hosts.listAll(),
     sharedDevices: (name) => hosts.sharedDevices(name),
-    async use(serverId, action, clientName, deviceRegistrationId) {
+    async use(serverId, action, signal, clientName, deviceRegistrationId) {
       const lifetime = new AbortController();
+      let routeFailure: unknown;
       const transportFactory: DaemonTransportFactory = () => {
         const opens = new Set<() => void>();
         const closes = new Set<(event?: unknown) => void>();
@@ -175,12 +272,13 @@ export function createToolHosts(hosts: ConnectedHosts): ToolHosts {
             manageSources: true,
             clientName,
             originSessionId: "mcp",
-            permissions: OWNER_PERMISSIONS,
-            signal: lifetime.signal,
+            permissions,
+            signal: signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal,
             frame: (data) => {
               for (const listener of messages) listener(data, typeof data !== "string");
             },
             ended: (code, message) => {
+              client.disconnectRoute(message);
               for (const listener of errors)
                 listener(Object.assign(new Error(message), { code, serverId }));
               for (const listener of closes) listener();
@@ -193,13 +291,25 @@ export function createToolHosts(hosts: ConnectedHosts): ToolHosts {
             return undefined;
           })
           .catch((error) => {
+            routeFailure = error;
             for (const listener of errors) listener(error);
             for (const listener of closes) listener(error);
           });
         return {
           send: (data) => {
             if (!route) throw new Error("Host route is not open");
-            route.send(data instanceof ArrayBuffer ? new Uint8Array(data) : data);
+            try {
+              route.send(data instanceof ArrayBuffer ? new Uint8Array(data) : data);
+            } catch (error) {
+              if (
+                error instanceof Error &&
+                "code" in error &&
+                (error.code === "DAEMON_CONNECTION_LOST" || error.code === "host_offline")
+              ) {
+                client.disconnectRoute(error.message);
+              }
+              throw error;
+            }
           },
           close: () => {
             closed = true;
@@ -223,16 +333,24 @@ export function createToolHosts(hosts: ConnectedHosts): ToolHosts {
           },
         };
       };
-      const client = new DaemonClient({
+      const client = new RoutedToolClient({
         url: "ws://host-route/ws",
         clientId: randomUUID(),
+        capabilities: { [CLIENT_CAPS.projectlessWorkspaces]: true },
         transportFactory,
         reconnect: { enabled: false },
       });
+      const stop = () => void client.close();
+      signal?.addEventListener("abort", stop, { once: true });
       try {
-        await client.connect();
+        signal?.throwIfAborted();
+        await client.connect().catch((error) => {
+          // The action has not run; no application request could have been transmitted.
+          throw new HostOperationRejectedError(routeFailure ?? error);
+        });
         return await action(client);
       } finally {
+        signal?.removeEventListener("abort", stop);
         lifetime.abort();
         await client.close();
       }
@@ -247,7 +365,9 @@ const remoteCreate = z
     initialPrompt: z.string().min(1),
     workspaceId: z.string().min(1),
     labels: z.record(z.string(), z.string()).optional(),
-    notifyOnFinish: z.boolean().optional(),
+    detached: z.boolean().optional(),
+    subscribe: z.boolean().optional(),
+    background: z.boolean().optional(),
     idempotencyKey: z.string().optional(),
     settings: z
       .object({
@@ -263,11 +383,166 @@ const result = (structuredContent: unknown): PaseoToolResult => ({
   structuredContent,
 });
 
+interface ParsedListAgentsArgs {
+  query?: string;
+  workspaceId?: string;
+  cwd?: string;
+  statuses?: AgentSnapshotPayload["status"][];
+  labels?: Record<string, string>;
+  hasLabels: boolean;
+  includeArchived: boolean;
+  includeBackground: boolean;
+  limit: number;
+}
+
+interface ParsedListWorkspacesArgs {
+  query?: string;
+  projectId?: string;
+  cwd?: string;
+  includeBackground: boolean;
+  limit: number;
+}
+
+function normalizeOptionalString(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function parseListAgentsArgs(args: Record<string, unknown>): ParsedListAgentsArgs {
+  const labels = args.labels as Record<string, string> | undefined;
+  return {
+    query: normalizeOptionalString(args.query),
+    workspaceId: normalizeOptionalString(args.workspaceId),
+    cwd: normalizeOptionalString(args.cwd),
+    statuses: args.statuses as AgentSnapshotPayload["status"][] | undefined,
+    labels,
+    hasLabels: Boolean(labels && Object.keys(labels).length > 0),
+    includeArchived: args.includeArchived === true,
+    includeBackground: args.includeBackground === true,
+    limit: typeof args.limit === "number" ? args.limit : 20,
+  };
+}
+
+function parseListWorkspacesArgs(args: Record<string, unknown>): ParsedListWorkspacesArgs {
+  return {
+    query: normalizeOptionalString(args.query),
+    projectId: normalizeOptionalString(args.projectId),
+    cwd: normalizeOptionalString(args.cwd),
+    includeBackground: args.includeBackground === true,
+    limit: typeof args.limit === "number" ? args.limit : 20,
+  };
+}
+
+async function fetchRemoteAgentsDirect(client: DaemonClient, parsed: ParsedListAgentsArgs) {
+  const filter: Record<string, unknown> = { includeArchived: parsed.includeArchived };
+  if (parsed.query) filter.query = parsed.query;
+  if (parsed.workspaceId) filter.workspaceId = parsed.workspaceId;
+  if (parsed.cwd) filter.cwd = parsed.cwd;
+  if (parsed.statuses?.length) filter.statuses = parsed.statuses;
+  if (parsed.hasLabels && parsed.labels) filter.labels = parsed.labels;
+  if (parsed.includeBackground) filter.includeBackground = true;
+
+  const response = await client.fetchAgents({
+    ...(parsed.includeBackground ? { includeBackground: true } : {}),
+    order: "attention",
+    filter,
+    page: { limit: parsed.limit },
+  });
+  return {
+    agents: response.entries.map((entry) => toAgentMcpListItem(entry.agent)),
+    totalCount: response.pageInfo.totalCount ?? response.entries.length,
+    hasMore: response.pageInfo.hasMore,
+  };
+}
+
+function assertCompatRemoteCwdFilter(cwd: string | undefined): void {
+  if (!cwd) return;
+  if (!posix.isAbsolute(cwd) && !win32.isAbsolute(cwd)) {
+    throw new PaseoToolInputError(
+      "Home-relative or relative cwd filters require a destination daemon with discoveryQuery support; pass an absolute path on the target host.",
+    );
+  }
+}
+
+async function fetchAllCompatAgents(
+  client: DaemonClient,
+  parsed: ParsedListAgentsArgs,
+): Promise<FetchAgentsEntry[]> {
+  assertCompatRemoteCwdFilter(parsed.cwd);
+  const filter: Record<string, unknown> = { includeArchived: parsed.includeArchived };
+  if (parsed.statuses?.length) filter.statuses = parsed.statuses;
+  if (parsed.hasLabels && parsed.labels) filter.labels = parsed.labels;
+  if (parsed.includeBackground) filter.includeBackground = true;
+
+  const collected: FetchAgentsEntry[] = [];
+  let cursor: string | undefined;
+  do {
+    const response = await client.fetchAgents({
+      ...(parsed.includeBackground ? { includeBackground: true } : {}),
+      filter,
+      page: { limit: 200, ...(cursor ? { cursor } : {}) },
+    });
+    collected.push(...response.entries);
+    cursor = response.pageInfo.hasMore ? (response.pageInfo.nextCursor ?? undefined) : undefined;
+  } while (cursor);
+  return collected;
+}
+
+async function fetchRemoteWorkspacesDirect(client: DaemonClient, parsed: ParsedListWorkspacesArgs) {
+  const filter: Record<string, unknown> = {};
+  if (parsed.query) filter.query = parsed.query;
+  if (parsed.projectId) filter.projectId = parsed.projectId;
+  if (parsed.cwd) filter.cwd = parsed.cwd;
+  if (parsed.includeBackground) filter.includeBackground = true;
+
+  const response = await client.fetchWorkspaces({
+    ...(parsed.includeBackground ? { includeBackground: true } : {}),
+    filter,
+    page: { limit: parsed.limit },
+  });
+  return {
+    workspaces: response.entries.map(toWorkspaceMcpListItem),
+    totalCount: response.pageInfo.totalCount ?? response.entries.length,
+    hasMore: response.pageInfo.hasMore,
+  };
+}
+
+async function fetchAllCompatWorkspaces(
+  client: DaemonClient,
+  parsed: ParsedListWorkspacesArgs,
+): Promise<FetchWorkspacesEntry[]> {
+  assertCompatRemoteCwdFilter(parsed.cwd);
+  // Request background workspaces when searching by query on hosts that support them so exact ID
+  // lookups can match background rows before client-side visibility filtering runs.
+  const requestBackground =
+    parsed.includeBackground || (Boolean(parsed.query) && client.supportsBackgroundWorkspaces());
+  const filter: Record<string, unknown> = {};
+  if (parsed.projectId) filter.projectId = parsed.projectId;
+  if (requestBackground) filter.includeBackground = true;
+
+  const collected: FetchWorkspacesEntry[] = [];
+  let cursor: string | undefined;
+  do {
+    const response = await client.fetchWorkspaces({
+      ...(requestBackground ? { includeBackground: true } : {}),
+      filter,
+      page: { limit: 200, ...(cursor ? { cursor } : {}) },
+    });
+    collected.push(...response.entries);
+    cursor = response.pageInfo.hasMore ? (response.pageInfo.nextCursor ?? undefined) : undefined;
+  } while (cursor);
+  return collected;
+}
+
 export function createHostResolver(input: {
   serverId: string;
   local: HostOperations;
   hosts: () => ToolHosts;
   callerAgentId?: string;
+  /** The destination can't see the caller, so its background and mode defaults resolve before routing. */
+  caller: () => (BackgroundCaller & { provider: string; currentModeId: string | null }) | null;
+  callerPolicy: Pick<AgentCallerPolicy, "assertMutableLabels">;
   lockedCwd?: string;
 }) {
   return {
@@ -288,17 +563,19 @@ export function createHostResolver(input: {
           async createAgent(args) {
             const parsed = remoteCreate.parse(args);
             const { provider, model } = resolveRequiredProviderModel(parsed.provider);
-            const workspace = (await client.fetchWorkspaces({})).entries.find(
-              (row) => row.id === parsed.workspaceId,
-            );
+            input.callerPolicy.assertMutableLabels(parsed.labels);
+            const caller = input.caller();
+            // Same-provider children inherit the caller's mode, as they would on the same host.
+            const modeId =
+              parsed.settings?.modeId ??
+              (caller?.provider === provider ? (caller.currentModeId ?? undefined) : undefined);
+            const workspace = await client.findWorkspace(parsed.workspaceId);
             if (!workspace) throw new Error(`Workspace ${parsed.workspaceId} not found`);
+            const detached = parsed.detached === true;
             const labels = {
               ...parsed.labels,
-              ...(input.callerAgentId
-                ? parentAddressLabels({
-                    agentId: input.callerAgentId,
-                    serverId: input.serverId,
-                  })
+              ...(input.callerAgentId && !detached
+                ? parentAddressLabels({ agentId: input.callerAgentId, serverId: input.serverId })
                 : {}),
             };
             const snapshot = await client.createAgent({
@@ -307,11 +584,13 @@ export function createHostResolver(input: {
                 model,
                 cwd: workspace.workspaceDirectory,
                 title: parsed.title,
-                modeId: parsed.settings?.modeId,
+                modeId,
                 thinkingOptionId: parsed.settings?.thinkingOptionId,
                 featureValues: parsed.settings?.features,
               },
               workspaceId: parsed.workspaceId,
+              // Older hosts reject any background with a workspaceId, so a visible create omits it.
+              ...(inheritAgentBackground(parsed.background, caller) ? { background: true } : {}),
               labels,
               initialPrompt: parsed.initialPrompt,
               idempotencyKey: parsed.idempotencyKey,
@@ -324,35 +603,58 @@ export function createHostResolver(input: {
               workspaceId: snapshot.workspaceId,
               currentModeId: snapshot.currentModeId,
               availableModes: snapshot.availableModes,
+              detached,
             });
           },
-          async sendPrompt(args) {
-            const agentId = args.agentId as string;
+          async sendPrompt(args, context) {
+            const requestedId = args.agentId as string;
+            const agent = (
+              await client.fetchAgent(requestedId).catch((error) => {
+                // Snapshot preflight precedes sendMessage, so failure is definitely unsent.
+                throw new HostOperationRejectedError(error);
+              })
+            )?.agent;
+            if (!agent)
+              throw new HostOperationRejectedError(new Error(`Agent ${requestedId} not found`));
+            const agentId = agent.id;
             // Human sends retain the established mode RPC on older connected hosts.
             // Agent sends apply their requested mode when the recipient dispatches the batch.
             if (!input.callerAgentId && args.sessionMode !== undefined) {
               await client.setAgentMode(agentId, args.sessionMode as string);
             }
-            const receipt = await client.sendMessage(agentId, args.prompt as string, {
-              sessionMode: input.callerAgentId
-                ? (args.sessionMode as string | undefined)
-                : undefined,
-              sourceAgentId: input.callerAgentId,
-              sourceAgentServerId: input.callerAgentId ? input.serverId : undefined,
-              activeTurnBehavior:
-                (args.activeTurnBehavior as ActiveTurnBehavior | undefined) ??
-                (input.callerAgentId ? "steer" : "interrupt"),
-            });
-            const agent = (await client.fetchAgent(agentId))?.agent;
-            if (!agent) throw new Error(`Agent ${agentId} not found`);
+            const receipt = await client
+              .sendMessage(agentId, args.prompt as string, {
+                sessionMode: input.callerAgentId
+                  ? (args.sessionMode as string | undefined)
+                  : undefined,
+                sourceAgentId: input.callerAgentId,
+                sourceAgentServerId: input.callerAgentId ? input.serverId : undefined,
+                activeTurnBehavior: args.activeTurnBehavior as AgentActiveTurnBehavior | undefined,
+              })
+              .catch((error) => {
+                if (isAmbiguousPromptFailure(error)) throw error;
+                throw new HostOperationRejectedError(error);
+              });
+            const remoteCaller = input.callerAgentId ? context.remoteCaller : undefined;
+            const subscribed = remoteCaller?.isSubscribed(agentId) ?? false;
+            const subscriptionGuidance =
+              remoteCaller && subscribed
+                ? `You are subscribed to this agent and will be notified when it settles, errors, needs input, or closes while active. ${describeSubscribedUpdates(remoteCaller.canSteer)}`
+                : "You are not subscribed to this agent and will not be notified automatically. Call subscribe_agent if you want lifecycle updates.";
+            // COMPAT(agentActiveTurnBehaviors): added in v0.17.2, remove after
+            // 2027-05-22 once connected-host floor >= v0.17.2. Older hosts return no guidance.
+            const queuedGuidance = input.callerAgentId
+              ? `${receipt.guidance ?? "Queued for delivery after the current turn ends."} ${subscriptionGuidance}`
+              : TOP_LEVEL_QUEUED_PROMPT_GUIDANCE;
+            const dispatchedGuidance = input.callerAgentId
+              ? `Dispatch acknowledged. ${subscriptionGuidance}`
+              : "Dispatch acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.";
             return result({
               success: true,
               ...receipt,
               status: agent.status,
-              guidance:
-                receipt.deliveryStatus === "queued"
-                  ? "Queued for delivery after two quiet seconds. You will get notified when the prompted agent finishes, errors, or needs permission unless notifyOnFinish is false."
-                  : "Dispatch acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.",
+              subscribed,
+              guidance: receipt.deliveryStatus === "queued" ? queuedGuidance : dispatchedGuidance,
             });
           },
           async getStatus(args) {
@@ -361,16 +663,16 @@ export function createHostResolver(input: {
             return result({ status: agent.status, snapshot: agent });
           },
           async getActivity(args) {
-            const agentId = args.agentId as string;
+            const requestedId = args.agentId as string;
             const limit = args.limit as number | undefined;
-            const timeline = await client.fetchAgentTimeline(agentId, {
+            const agent = (await client.fetchAgent(requestedId))?.agent;
+            if (!agent) throw new Error(`Agent ${requestedId} not found`);
+            const timeline = await client.fetchAgentTimeline(agent.id, {
               direction: "tail",
               limit: limit ?? 0,
             });
-            const agent = (await client.fetchAgent(agentId))?.agent;
-            if (!agent) throw new Error(`Agent ${agentId} not found`);
             return result({
-              agentId,
+              agentId: agent.id,
               ...summarizeAgentActivity(
                 timeline.entries.map((entry) => entry.item),
                 limit,
@@ -379,29 +681,41 @@ export function createHostResolver(input: {
             });
           },
           async listAgents(args) {
-            const { entries } = await client.fetchAgents({
-              includeBackground: args.includeBackground === true,
-              filter: { includeArchived: args.includeArchived === true },
-            });
-            return result({
-              agents: selectAgentListItems(
-                entries.map((entry) => entry.agent),
-                {
-                  cwd: (args.cwd as string | undefined)?.trim()
-                    ? expandUserPath(args.cwd as string)
-                    : undefined,
-                  statuses: args.statuses as AgentSnapshotPayload["status"][] | undefined,
-                  sinceHours: args.sinceHours as number | undefined,
-                  limit: args.limit as number | undefined,
-                },
-              ),
-            });
+            const parsed = parseListAgentsArgs(args);
+
+            if (client.getLastServerInfoMessage()?.features?.discoveryQuery === true) {
+              return result(await fetchRemoteAgentsDirect(client, parsed));
+            }
+
+            // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
+            const collected = await fetchAllCompatAgents(client, parsed);
+            return result(selectCompatAgentMcpList(collected, parsed));
           },
           async listWorkspaces(args) {
-            const { entries } = await client.fetchWorkspaces({
-              includeBackground: args.includeBackground === true,
-            });
-            return result({ workspaces: entries.map(workspaceSummary) });
+            const parsed = parseListWorkspacesArgs(args);
+
+            if (client.getLastServerInfoMessage()?.features?.discoveryQuery === true) {
+              return result(await fetchRemoteWorkspacesDirect(client, parsed));
+            }
+
+            // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
+            const collected = await fetchAllCompatWorkspaces(client, parsed);
+            return result(selectCompatWorkspaceMcpList(collected, parsed));
+          },
+          async inspectWorkspace(args) {
+            const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
+            if (!workspaceId) {
+              throw new PaseoToolInputError("workspaceId is required when targeting a remote host");
+            }
+            const workspace =
+              client.getLastServerInfoMessage()?.features?.discoveryQuery === true
+                ? await client.fetchWorkspace(workspaceId)
+                : // COMPAT(discoveryQuery): added in v0.20.x, remove fallback after 2027-06-06.
+                  await client.findWorkspace(workspaceId);
+            if (!workspace) {
+              throw new PaseoToolInputError(`Workspace ${workspaceId} not found`);
+            }
+            return result(toWorkspaceMcpInspectPayload(workspace));
           },
           async inspectLocalRuntime() {
             if (client.getLastServerInfoMessage()?.features?.localJobs !== true) {
@@ -453,121 +767,352 @@ export function createHostResolver(input: {
             return result(response.job);
           },
           async createWorkspace(args) {
-            const isolation = z.enum(["local", "worktree"]).parse(args.isolation);
-            const path = z.string().min(1).parse(args.path);
             const response = await client.createWorkspace({
-              source:
-                isolation === "local"
-                  ? { kind: "directory", path, projectId: args.projectId as string | undefined }
-                  : {
-                      kind: "worktree",
-                      cwd: path,
-                      projectId: args.projectId as string | undefined,
-                      action:
-                        args.mode === "checkout-branch" || args.mode === "checkout-pr"
-                          ? "checkout"
-                          : "branch-off",
-                      baseBranch: args.baseBranch as string | undefined,
-                      branchName: args.branchName as string | undefined,
-                      refName: args.branch as string | undefined,
-                      githubPrNumber: args.prNumber as number | undefined,
-                      worktreeSlug: args.worktreeSlug as string | undefined,
-                    },
+              source: buildRemoteWorkspaceSource(args),
               title: args.title as string | undefined,
-              background: args.background as boolean | undefined,
+              ...(args.metadata !== undefined
+                ? {
+                    metadata: applyRecordPatch<JsonValue>(
+                      {},
+                      args.metadata as Record<string, JsonValue>,
+                    ),
+                  }
+                : {}),
+              background: inheritWorkspaceBackground(
+                args.background as boolean | undefined,
+                input.caller(),
+              ),
             });
             if (response.error || !response.workspace)
               throw new Error(response.error ?? "Workspace creation failed");
             return result(workspaceSummary(response.workspace));
           },
-          async observe(agentId, handler, signal) {
-            const observation = client.observeTimeline([agentId], { signal });
-            const refresh = async () => handler((await client.fetchAgent(agentId))?.agent ?? null);
-            const unsubscribe = observation.subscribe({
-              snapshot: () => {},
-              update: (message) => {
-                if (message.type !== "agent_stream" || message.payload.agentId !== agentId) return;
-                const event = message.payload.event;
-                if (
-                  event.type === "permission_resolved" ||
-                  event.type === "turn_started" ||
-                  event.type === "turn_completed" ||
-                  event.type === "turn_canceled" ||
-                  event.type === "turn_failed"
-                )
-                  void refresh().catch(() => handler(null));
-              },
-              error: () => handler(null),
-            });
-            try {
-              await observation.ready;
-              await refresh();
-            } catch (error) {
-              unsubscribe();
-              await observation.release();
-              throw error;
+          async updateWorkspace(args) {
+            const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
+            if (!workspaceId) {
+              throw new PaseoToolInputError("workspaceId is required when targeting a remote host");
             }
-            return async () => {
-              unsubscribe();
-              await observation.release();
-            };
-          },
-          wait: (agentId, signal) => {
-            const close = () => void client.close();
-            signal.addEventListener("abort", close, { once: true });
-            return client
-              .waitForFinish(agentId, 0)
-              .finally(() => signal.removeEventListener("abort", close));
+            const title = args.title as string | null | undefined;
+            const metadata = args.metadata as Record<string, JsonValue> | undefined;
+            if (title === undefined && metadata === undefined) {
+              throw new PaseoToolInputError(
+                "Specify at least one field to update: title or metadata",
+              );
+            }
+            // Apply metadata first so a host without entityMetadata fails before touching title.
+            if (metadata !== undefined) {
+              await client.setWorkspaceMetadata(workspaceId, metadata);
+            }
+            if (title !== undefined) {
+              await client.setWorkspaceTitle(workspaceId, title);
+            }
+            const updated = await client.findWorkspace(workspaceId);
+            if (!updated) throw new PaseoToolInputError(`Workspace ${workspaceId} not found`);
+            return result(workspaceSummary(updated));
           },
         };
         return action(operations, client);
       };
-      return input.hosts().use(destination, run, device?.clientName, device?.registrationId);
+      return input
+        .hosts()
+        .use(destination, run, undefined, device?.clientName, device?.registrationId);
     },
   };
 }
+function buildRemoteWorkspaceSource(args: Record<string, unknown>) {
+  const isolation = z.enum(["local", "worktree", "managed"]).parse(args.isolation);
+  if (isolation === "managed") {
+    if (args.path !== undefined) {
+      throw new PaseoToolInputError("path cannot be set when isolation is managed");
+    }
+    if (args.projectId !== undefined) {
+      throw new PaseoToolInputError("projectId cannot be set when isolation is managed");
+    }
+    if (
+      args.mode !== undefined ||
+      args.worktreeSlug !== undefined ||
+      args.branchName !== undefined ||
+      args.baseBranch !== undefined ||
+      args.branch !== undefined ||
+      args.prNumber !== undefined ||
+      args.forge !== undefined
+    ) {
+      throw new PaseoToolInputError("Worktree options require isolation worktree");
+    }
+    return { kind: "managed_directory" as const };
+  }
+  const path = z.string().min(1).parse(args.path);
+  if (isolation === "local") {
+    return {
+      kind: "directory" as const,
+      path,
+      projectId: args.projectId as string | undefined,
+    };
+  }
+  if (args.mode === "branch-off" && args.prNumber !== undefined) {
+    // As on the local host: branching off a pull request is the app's, not this tool's.
+    throw new Error("branch, prNumber, and forge require a checkout mode");
+  }
+  return {
+    kind: "worktree" as const,
+    cwd: path,
+    projectId: args.projectId as string | undefined,
+    // A pull request with no mode is checked out, as it was before a pull request could be branched off.
+    action:
+      args.mode === "branch-off" || (args.mode === undefined && args.prNumber === undefined)
+        ? ("branch-off" as const)
+        : ("checkout" as const),
+    baseBranch: args.baseBranch as string | undefined,
+    branchName: args.branchName as string | undefined,
+    refName: args.branch as string | undefined,
+    githubPrNumber: args.prNumber as number | undefined,
+    worktreeSlug: args.worktreeSlug as string | undefined,
+  };
+}
+
 function workspaceSummary(workspace: FetchWorkspacesEntry) {
   return {
     workspaceId: workspace.id,
     projectId: workspace.projectId,
     cwd: workspace.workspaceDirectory,
-    isolation: workspace.workspaceKind === "worktree" ? "worktree" : "local",
+    isolation: resolveWorkspaceIsolation(workspace),
     kind: workspace.workspaceKind === "checkout" ? "local_checkout" : workspace.workspaceKind,
     title: workspace.title,
     background: workspace.background,
+    metadata: workspace.metadata ?? {},
   };
 }
 
-/** Wait pauses at permissions; observe only until that request clears before re-arming it. */
-export async function waitForPermissionChange(
-  host: HostOperations,
-  agentId: string,
-  requestId: string,
-  signal: AbortSignal,
-): Promise<void> {
-  signal.throwIfAborted();
-  let changed!: () => void;
-  let failed!: (error: unknown) => void;
-  const ready = new Promise<void>((resolve, reject) => {
-    changed = resolve;
-    failed = reject;
-  });
-  const abort = () => failed(signal.reason ?? new Error("Finish wait stopped"));
-  signal.addEventListener("abort", abort, { once: true });
-  let release: (() => Promise<void>) | undefined;
-  try {
-    release = await host.observe(
-      agentId,
-      (snapshot) => {
-        if (!snapshot) failed(new Error(`Agent ${agentId} is unavailable`));
-        else if (!snapshot.pendingPermissions.some((request) => request.id === requestId))
-          changed();
-      },
-      signal,
-    );
-    await ready;
-  } finally {
-    signal.removeEventListener("abort", abort);
-    await release?.();
-  }
+function remoteSnapshotWaitingOn(snapshot: AgentSnapshotPayload): number {
+  // COMPAT(localWaitingOn): added in v0.22.0, remove after 2027-06-14 once connected-host floor >= v0.22.0.
+  return snapshot.localWaitingOn ?? snapshot.waitingOn ?? 0;
+}
+
+function shouldForwardRemoteUpsert(
+  prev: AgentSnapshotPayload | null,
+  snapshot: AgentSnapshotPayload,
+): boolean {
+  const parentLabelsChanged =
+    prev !== null &&
+    (prev.labels["paseo.parent-agent-id"] !== snapshot.labels["paseo.parent-agent-id"] ||
+      prev.labels["paseo.parent-server-id"] !== snapshot.labels["paseo.parent-server-id"]);
+  return Boolean(
+    snapshot.archivedAt ||
+    parentLabelsChanged ||
+    snapshot.status === "running" ||
+    snapshot.status === "initializing" ||
+    snapshot.status === "error" ||
+    remoteSnapshotWaitingOn(snapshot) > 0 ||
+    snapshot.pendingPermissions.length > 0,
+  );
+}
+
+function remoteObservation(client: DaemonClient): HostObservation {
+  return {
+    async observe(agentId, handler, signal, onError) {
+      let ready = false;
+      let disconnectError: DaemonConnectionError | null = null;
+      let rejectBootstrap!: (error: DaemonConnectionError) => void;
+      const disconnected = new Promise<never>((_resolve, reject) => {
+        rejectBootstrap = reject;
+      });
+      void disconnected.catch(() => undefined);
+      // Routed clients disable reconnect, so OwnedSubscriptions.disconnected() clears
+      // remote IDs without calling observer.error() or rejecting pending ready promises.
+      const unsubscribeConnectionStatus = client.subscribeConnectionStatus((state) => {
+        if (signal.aborted || disconnectError) return;
+        if (state.status !== "disconnected" && state.status !== "disposed") return;
+        const reason =
+          state.status === "disconnected"
+            ? (state.reason ?? "Remote host observation connection closed")
+            : "Remote host observation client disposed";
+        disconnectError = new DaemonConnectionError(reason, "DAEMON_CONNECTION_LOST");
+        rejectBootstrap(disconnectError);
+        if (ready) onError(disconnectError);
+      });
+      const observation = client.observeTimeline([agentId], { signal });
+      const agentsObservation = client.observeAgents({
+        ...(client.supportsBackgroundWorkspaces() ? { includeBackground: true } : {}),
+        signal,
+      });
+      let lastAgentSnapshot: AgentSnapshotPayload | null = null;
+      const refresh = async (event?: AgentStreamEvent) => {
+        let snapshot = (await client.fetchAgent(agentId))?.agent ?? null;
+        let lastMessage: string | null = null;
+        if (
+          snapshot &&
+          !snapshot.archivedAt &&
+          (snapshot.status === "idle" ||
+            snapshot.status === "closed" ||
+            snapshot.status === "error" ||
+            snapshot.pendingPermissions.length > 0)
+        ) {
+          // A new turn may start between the snapshot and the current-response read.
+          // Bound that wait and refresh state instead of attributing the old event to it.
+          const current = await client.waitForFinish(agentId, 100);
+          if (current.status === "timeout") {
+            // Queued delivery can leave a closed/error snapshot visible before the new turn.
+            // A timed-out wait has not established an outcome for that queued work.
+            if (event?.type === "permission_resolved") handler(snapshot, event);
+            return;
+          }
+          if (!current.final && current.error && current.error !== `Agent not found: ${agentId}`)
+            throw new Error(current.error);
+          snapshot = current.final;
+          lastMessage = current.lastMessage;
+        }
+        lastAgentSnapshot = snapshot;
+        handler(snapshot, event, lastMessage);
+      };
+      let updates = Promise.resolve();
+      const unsubscribeAgentUpdates = client.on("agent_update", (message) => {
+        if (message.payload.kind === "remove") {
+          if (message.payload.agentId === agentId) {
+            lastAgentSnapshot = null;
+            updates = updates.then(() => handler(null, undefined, null)).catch(onError);
+          }
+          return;
+        }
+        if (message.payload.kind === "upsert" && message.payload.agent.id === agentId) {
+          const snapshot = message.payload.agent;
+          const prev = lastAgentSnapshot;
+          lastAgentSnapshot = snapshot;
+          if (shouldForwardRemoteUpsert(prev, snapshot)) {
+            updates = updates.then(() => handler(snapshot, undefined, null)).catch(onError);
+            return;
+          }
+          // When an already-idle remote agent's external waits clear (waitingOn > 0 -> 0) without
+          // a new turn, refresh so the subscriber hears the settled state with lastMessage.
+          if (
+            prev &&
+            prev.status === "idle" &&
+            remoteSnapshotWaitingOn(prev) > 0 &&
+            remoteSnapshotWaitingOn(snapshot) === 0
+          ) {
+            updates = updates.then(() => refresh()).catch(onError);
+          }
+        }
+      });
+      const unsubscribe = observation.subscribe({
+        snapshot: () => {},
+        update: (message) => {
+          if (message.type !== "agent_stream" || message.payload.agentId !== agentId) return;
+          const event = message.payload.event;
+          if (
+            event.type === "timeline" &&
+            event.item.type === "tool_call" &&
+            !event.item.agentMessage
+          ) {
+            handler(null, event);
+            return;
+          }
+          if (event.type === "turn_started") {
+            updates = updates.then(() => handler(null, event)).catch(onError);
+            return;
+          }
+          if (
+            event.type === "permission_requested" ||
+            event.type === "permission_resolved" ||
+            event.type === "turn_completed" ||
+            event.type === "turn_canceled" ||
+            event.type === "turn_failed"
+          )
+            updates = updates.then(() => refresh(event)).catch(onError);
+        },
+        error: onError,
+      });
+      const release = async () => {
+        unsubscribeConnectionStatus();
+        unsubscribe();
+        unsubscribeAgentUpdates();
+        await Promise.allSettled([observation.release(), agentsObservation.release()]);
+      };
+      try {
+        await Promise.race([
+          Promise.all([observation.ready, agentsObservation.ready.catch(() => undefined)]),
+          disconnected,
+        ]);
+        if (!disconnectError) await Promise.race([refresh(), disconnected]);
+        if (disconnectError) throw disconnectError;
+        ready = true;
+        return release;
+      } catch (error) {
+        await release();
+        throw error;
+      }
+    },
+    wait: (agentId, signal) => {
+      const close = () => void client.close();
+      signal.addEventListener("abort", close, { once: true });
+      return client
+        .waitForFinish(agentId, 0)
+        .then((outcome) => {
+          if (!outcome.final && outcome.error && outcome.error !== `Agent not found: ${agentId}`)
+            throw new Error(outcome.error);
+          return outcome;
+        })
+        .finally(() => signal.removeEventListener("abort", close));
+    },
+  };
+}
+
+/** Shares routed status observation with daemon services independently of MCP execution. */
+export function createHostObservationResolver(input: {
+  serverId: string;
+  local: HostObservation;
+  hosts(): ToolHosts;
+  deviceRegistrationId?: string;
+  clientName?: string;
+}) {
+  return {
+    async use<T>(
+      serverId: string | undefined,
+      action: (host: HostObservation) => Promise<T>,
+      signal?: AbortSignal,
+    ): Promise<T> {
+      if (!serverId || serverId === input.serverId) return action(input.local);
+      const hosts = input.hosts();
+      async function classify(error: unknown): Promise<HostObservationError> {
+        // This is the origin's authoritative registration directory, not a destination RPC error.
+        const row = (await hosts.directory()).hosts.find(
+          (host) =>
+            host.serverId === serverId &&
+            (!input.deviceRegistrationId || host.registrationId === input.deviceRegistrationId),
+        );
+        if (!row) return new HostObservationError("removed", error);
+        if (row.status === "connecting") return new HostObservationError("connecting", error);
+        return new HostObservationError("unreachable", error);
+      }
+      async function fail(error: unknown): Promise<never> {
+        throw await classify(error);
+      }
+      try {
+        return await hosts.use(
+          serverId,
+          (client) => {
+            const remote = remoteObservation(client);
+            return action({
+              wait: (agentId, lifetime) => remote.wait(agentId, lifetime).catch(fail),
+              observe(agentId, handler, lifetime, onError) {
+                async function report(error: unknown): Promise<void> {
+                  try {
+                    onError(await classify(error));
+                  } catch (failure) {
+                    onError(failure);
+                  }
+                }
+                return remote.observe(agentId, handler, lifetime, report).catch(fail);
+              },
+            });
+          },
+          signal,
+          input.clientName,
+          input.deviceRegistrationId,
+        );
+      } catch (error) {
+        if (error instanceof HostObservationError) throw error;
+        return fail(error);
+      }
+    },
+  };
 }

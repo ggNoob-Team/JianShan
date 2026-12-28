@@ -1,5 +1,7 @@
 # Changelog
 
+For upstream Paseo releases, see the separate [Paseo changelog through 0.22.4](https://github.com/getpaseo/paseo/blob/c0accf5796c054f3c5a7efb20db2e85ea9af049e/CHANGELOG.md).
+
 ## 0.14.8 - 2026-12-25
 
 JianShan is now QianDaoLake. You can run tasks on shared computers, customize your message bubbles, and restart a Dream direction without losing the conversation.

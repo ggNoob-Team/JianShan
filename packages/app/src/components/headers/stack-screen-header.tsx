@@ -1,7 +1,8 @@
 import React, { useCallback, type ReactNode } from "react";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, X } from "lucide-react-native";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
+import X from "lucide-react-native/icons/x";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { MenuHeader } from "@/components/headers/menu-header";
 import { BackHeader } from "@/components/headers/back-header";

@@ -1,24 +1,25 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 
 import { hashDaemonPassword } from "../auth.js";
 import { readPersistedConfig } from "../persisted-config.js";
 import { readAdminConfig, sanitizeAdminConfig, saveAdminConfig } from "./admin-settings.js";
 
-const directories: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
-
 describe("admin settings", () => {
+  test("does not install a daemon password through the JSON editor", async () => {
+    const home = await createTempDir("paseo-admin-settings-");
+    expect(() =>
+      saveAdminConfig(home, {
+        version: 1,
+        daemon: { auth: { password: hashDaemonPassword("new-password") } },
+      }),
+    ).toThrow("daemon set-password");
+  });
+
   test("hides sensitive values and preserves them when saving", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-admin-settings-"));
-    directories.push(home);
+    const home = await createTempDir("paseo-admin-settings-");
     const passwordHash = hashDaemonPassword("daemon-password");
     await writeFile(
       path.join(home, "config.json"),
@@ -34,6 +35,10 @@ describe("admin settings", () => {
             baseUrl: "https://example.test",
             stt: { apiKey: "stt-secret" },
           },
+        },
+        features: {
+          dictation: { stt: { provider: "openai" } },
+          voiceMode: { tts: { provider: "openai" } },
         },
         agents: {
           providers: {
@@ -61,11 +66,9 @@ describe("admin settings", () => {
         listen: "127.0.0.1:7777",
         auth: { password: passwordHash },
       },
-      providers: {
-        openai: {
-          apiKey: "sk-secret",
-          stt: { apiKey: "stt-secret" },
-        },
+      features: {
+        dictation: { stt: { provider: "openai", apiKey: "stt-secret" } },
+        voiceMode: { tts: { provider: "openai", apiKey: "sk-secret" } },
       },
       agents: {
         providers: {

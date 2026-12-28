@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { MAX_CLIENT_NAME_LENGTH, PAIRING_ROLES, type PairingRole } from "./agent-actor-wire.js";
 
-export const MAX_CLIENT_NAME_LENGTH = 120;
+export { MAX_CLIENT_NAME_LENGTH, type PairingRole };
 
 /** Display role for work created programmatically by an agent rather than a person. */
 export const VIRTUAL_ACTOR_ROLE_NAME = "筑梦";
@@ -15,8 +16,7 @@ export function isDreamWorkspaceName(value: string | null | undefined): boolean 
 export const ClientNameSchema = z.string().trim().min(1).max(MAX_CLIENT_NAME_LENGTH);
 
 /** UI role carried by a pairing link. It grants no daemon authority. */
-export const PairingRoleSchema = z.enum(["admin", "member"]);
-export type PairingRole = z.infer<typeof PairingRoleSchema>;
+export const PairingRoleSchema = z.enum(PAIRING_ROLES);
 export const DEFAULT_PAIRING_ROLE: PairingRole = "member";
 
 export function resolvePairingRole(value: PairingRole | null | undefined): PairingRole {

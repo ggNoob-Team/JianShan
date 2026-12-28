@@ -1,4 +1,5 @@
 import { getDesktopHost, isElectronRuntime } from "@/desktop/host";
+import { shouldRouteWorkspaceUrlToProxiedBrowser } from "@/desktop/browser/proxy";
 import {
   loadAppSettingsFromStorage,
   persistAppSettings,
@@ -9,6 +10,7 @@ import { openExternalUrl, openInSystemBrowser } from "@/utils/open-external-url"
 
 export interface OpenServiceUrlOptions {
   openInApp?: (url: string) => void;
+  serverId?: string;
 }
 
 export async function openServiceUrl(url: string, options?: OpenServiceUrlOptions): Promise<void> {
@@ -19,6 +21,14 @@ export async function openServiceUrl(url: string, options?: OpenServiceUrlOption
   }
   if (!openInApp) {
     await openInSystemBrowser(url);
+    return;
+  }
+
+  if (
+    options?.serverId &&
+    shouldRouteWorkspaceUrlToProxiedBrowser({ serverId: options.serverId, url })
+  ) {
+    openInApp(url);
     return;
   }
 

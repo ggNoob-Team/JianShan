@@ -14,6 +14,7 @@ const request: ProjectedTimelineBeforeFetchPlan = {
   limit: 160,
   maxBytes: 524_288,
   projection: "projected",
+  wholeTurns: true,
 };
 
 function page(overrides: Partial<OlderHistoryPrefetchPage> = {}): OlderHistoryPrefetchPage {

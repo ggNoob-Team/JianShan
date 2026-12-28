@@ -27,6 +27,8 @@ export async function generateLocalPairingOffer(args: {
   relayPublicEndpoint?: string;
   relayUseTls?: boolean;
   relayPublicUseTls?: boolean;
+  /** Stamp the offer so new clients require protected endpoint security from their first handshake. Defaults to true. */
+  relayRequireProtectedSecurity?: boolean;
   appBaseUrl?: string;
   includeQr?: boolean;
   clientName?: string;
@@ -60,6 +62,9 @@ export async function generateLocalPairingOffer(args: {
     relay: { endpoint: relayPublicEndpoint, useTls: relayPublicUseTls },
     clientName,
     role,
+    ...(args.relayRequireProtectedSecurity !== false
+      ? { minimumSecurityMode: "protected" as const }
+      : {}),
   });
   const url = encodeOfferToFragmentUrl({ offer, appBaseUrl });
 

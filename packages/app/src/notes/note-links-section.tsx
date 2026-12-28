@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useTranslation } from "react-i18next";
-import { Copy } from "lucide-react-native";
+import Copy from "lucide-react-native/icons/copy";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { openExternalUrl } from "@/utils/open-external-url";
 import type { Theme } from "@/styles/theme";

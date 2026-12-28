@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet } from "react-native-unistyles";
 import { WebView } from "react-native-webview";
 import { withPreviewCsp } from "./html-preview-csp";
-import { htmlPreviewNavigationKind } from "./html-preview-navigation";
+import { useHtmlPreviewNavigationGuard } from "./html-preview-navigation";
 import { useBlockMobilePanelOpenGestures } from "@/mobile-panels/provider";
 import { usePaneFocus } from "@/panels/pane-context";
 
@@ -55,21 +55,7 @@ export function FileHtmlPreview({
   const [ready, setReady] = useState(false);
   const { isInteractive } = usePaneFocus();
   useBlockMobilePanelOpenGestures(isInteractive);
-  // Latched per document rather than once for the lifetime of the WebView: the
-  // file pane re-renders with new content on every live-file refresh, and each of
-  // those is a fresh initial load that has to be allowed through.
-  const loadedDocumentRef = useRef<string | null>(null);
-  const allowOnlyInitialDocument = useCallback(
-    ({ url }: { url: string }) => {
-      const navigationKind = htmlPreviewNavigationKind(url);
-      if (navigationKind === "fragment") return true;
-      if (navigationKind === "blocked") return false;
-      if (loadedDocumentRef.current === document) return false;
-      loadedDocumentRef.current = document;
-      return true;
-    },
-    [document],
-  );
+  const allowOnlyInitialDocument = useHtmlPreviewNavigationGuard(document);
 
   useEffect(() => {
     setReady(false);

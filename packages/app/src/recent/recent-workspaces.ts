@@ -4,7 +4,7 @@ export interface RecentWorkspaceRow {
   workspaceKey: string;
   serverId: string;
   workspaceId: string;
-  projectName: string;
+  projectName: string | null;
   workspaceName: string;
   activityAt: Date | null;
 }
@@ -43,7 +43,7 @@ export function compareRecentWorkspaceRows(
     return rightTime - leftTime;
   }
 
-  const byProject = left.projectName.localeCompare(right.projectName);
+  const byProject = (left.projectName ?? "").localeCompare(right.projectName ?? "");
   if (byProject !== 0) return byProject;
   const byWorkspace = left.workspaceName.localeCompare(right.workspaceName);
   if (byWorkspace !== 0) return byWorkspace;

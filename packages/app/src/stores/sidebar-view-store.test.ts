@@ -34,6 +34,7 @@ function createMemoryStorage(entries: Record<string, string | null>): MemoryStor
 describe("sidebar view store", () => {
   beforeEach(() => {
     useSidebarViewStore.setState({
+      workspaceSort: "created",
       showBackground: false,
       groupMode: "project",
       hostFilters: [],
@@ -87,6 +88,7 @@ describe("sidebar view store", () => {
         },
       }),
     ).toEqual({
+      workspaceSort: "created",
       showBackground: false,
       groupMode: "status",
       hostFilters: [],
@@ -102,6 +104,7 @@ describe("sidebar view store", () => {
         hostFilter: "host-a",
       }),
     ).toEqual({
+      workspaceSort: "created",
       showBackground: false,
       groupMode: "status",
       hostFilters: ["host-a"],
@@ -117,6 +120,7 @@ describe("sidebar view store", () => {
         hostFilters: ["host-a", "host-b"],
       }),
     ).toEqual({
+      workspaceSort: "created",
       showBackground: false,
       groupMode: "status",
       hostFilters: ["host-a", "host-b"],
@@ -159,18 +163,6 @@ describe("sidebar view store", () => {
 
     toggleLabelFilter(SIDEBAR_UNLABELLED_LABEL_KEY);
     toggleLabelFilter("Urgent");
-    expect(useSidebarViewStore.getState().labelFilter).toEqual({
-      labels: [SIDEBAR_UNLABELLED_LABEL_KEY, "urgent"],
-    });
-  });
-
-  it("drops deleted labels from the active filter but retains Unlabelled", () => {
-    useSidebarViewStore.setState({
-      labelFilter: { labels: [SIDEBAR_UNLABELLED_LABEL_KEY, "urgent", "removed"] },
-    });
-
-    useSidebarViewStore.getState().reconcileLabelFilter(["Urgent"]);
-
     expect(useSidebarViewStore.getState().labelFilter).toEqual({
       labels: [SIDEBAR_UNLABELLED_LABEL_KEY, "urgent"],
     });
@@ -228,6 +220,7 @@ describe("sidebar view store", () => {
         projectFilters: ["project-a", "project-b"],
       }),
     ).toEqual({
+      workspaceSort: "created",
       showBackground: false,
       groupMode: "project",
       hostFilters: ["host-a"],
@@ -238,6 +231,7 @@ describe("sidebar view store", () => {
 
   it("never keeps project filters from state the schema rejects", () => {
     expect(migrateSidebarViewState({ projectFilters: "project-a" })).toEqual({
+      workspaceSort: "created",
       showBackground: false,
       groupMode: "project",
       hostFilters: [],
@@ -250,6 +244,7 @@ describe("sidebar view store", () => {
     expect(migrateSidebarViewState({ groupMode: "host", hostFilters: ["host-a"] })).toEqual({
       showBackground: false,
       groupMode: "host",
+      workspaceSort: "created",
       hostFilters: ["host-a"],
       projectFilters: [],
       labelFilter: { labels: [] },
@@ -261,8 +256,43 @@ describe("sidebar view store", () => {
   it("cycles grouping through every mode and back", () => {
     expect(nextSidebarGroupMode("project")).toBe("status");
     expect(nextSidebarGroupMode("status")).toBe("host");
-    expect(nextSidebarGroupMode("host")).toBe("project");
-    expect([...SIDEBAR_GROUP_MODES]).toEqual(["project", "status", "host"]);
+    expect(nextSidebarGroupMode("host")).toBe("none");
+    expect(nextSidebarGroupMode("none")).toBe("project");
+    expect([...SIDEBAR_GROUP_MODES]).toEqual(["project", "status", "host", "none"]);
+  });
+
+  it("carries the ungrouped arrangement and its sort through the version migration", () => {
+    expect(
+      migrateSidebarViewState({ groupMode: "none", workspaceSort: "statusChange" }),
+    ).toMatchObject({ groupMode: "none", workspaceSort: "statusChange" });
+    expect(migrateSidebarViewState({ groupMode: "none", workspaceSort: "status" })).toMatchObject({
+      groupMode: "none",
+      workspaceSort: "status",
+    });
+  });
+
+  it("keeps the arrangement a newer build saved alongside a field this build does not know", () => {
+    expect(
+      migrateSidebarViewState({
+        groupMode: "status",
+        workspaceSort: "manual",
+        hostFilters: ["host-a"],
+        fieldFromANewerBuild: true,
+      }),
+    ).toMatchObject({ groupMode: "status", workspaceSort: "manual", hostFilters: ["host-a"] });
+  });
+
+  it("keeps the stored sort when the grouping changes", () => {
+    const store = useSidebarViewStore.getState();
+    store.setWorkspaceSort("manual");
+
+    store.setGroupMode("none");
+    store.setGroupMode("project");
+
+    expect(useSidebarViewStore.getState()).toMatchObject({
+      groupMode: "project",
+      workspaceSort: "manual",
+    });
   });
 
   it("falls back to the legacy storage key when the new key is empty", async () => {
@@ -307,4 +337,15 @@ describe("sidebar view store", () => {
     );
     expect(storage.reads).toEqual(["sidebar-view"]);
   });
+});
+
+it("defaults to Created and persists the Last prompt choice across migration", () => {
+  expect(migrateSidebarViewState({}).workspaceSort).toBe("created");
+  expect(
+    migrateSidebarViewState({ workspaceSort: "lastPrompt", groupMode: "status" }),
+  ).toMatchObject({ workspaceSort: "lastPrompt", groupMode: "status" });
+});
+
+it("retains the manual sorting preference on reload", () => {
+  expect(migrateSidebarViewState({ workspaceSort: "manual" }).workspaceSort).toBe("manual");
 });

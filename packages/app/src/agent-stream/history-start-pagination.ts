@@ -1,38 +1,8 @@
+import type { HistoryStartSettleOutcome } from "./history-start-settle-scheduler";
+
 export const HISTORY_START_THRESHOLD_PX = 96;
-export const HISTORY_START_PREFETCH_VIEWPORT_MULTIPLIER = 1.5;
 
-export type HistoryStartPaginationState =
-  | { status: "dormant" }
-  | { status: "ready" }
-  | {
-      status: "loading";
-      requestedProgressKey: string;
-      requestedRemoteProgressKey: string | null;
-      requestObserved: boolean;
-      remoteBatchConsumed: boolean;
-    }
-  | { status: "settling"; loadedProgressKey: string; remoteBatchConsumed: boolean }
-  | { status: "latched" };
-
-export interface HistoryStartPaginationInput {
-  distanceFromHistoryStart: number;
-  hasOlderHistory: boolean;
-  isLoadingOlderHistory: boolean;
-  isReady: boolean;
-  progressKey: string | null;
-  remoteProgressKey?: string | null;
-  hasLocalOlderHistory?: boolean;
-}
-
-export interface HistoryStartPaginationTransition {
-  state: HistoryStartPaginationState;
-  shouldLoad: boolean;
-}
-
-type LoadingHistoryStartPaginationState = Extract<
-  HistoryStartPaginationState,
-  { status: "loading" }
->;
+const HISTORY_START_PREFETCH_VIEWPORT_MULTIPLIER = 1.5;
 
 export interface HistoryStartPrefetchInput {
   distanceFromHistoryStart: number;
@@ -59,149 +29,180 @@ export function shouldPrefetchOlderHistory(input: HistoryStartPrefetchInput): bo
   );
 }
 
-export function createHistoryStartPaginationState(): HistoryStartPaginationState {
-  return { status: "dormant" };
+export interface HistoryStartPaginationInput {
+  distanceFromHistoryStart: number;
+  isUnderfilled: boolean;
+  hasOlderHistory: boolean;
+  isLoadingOlderHistory: boolean;
+  isReady: boolean;
+  progressKey: string | null;
+  remoteProgressKey?: string | null;
+}
+
+export interface HistoryStartPaginationState {
+  status: "dormant" | "ready" | "loading" | "settling" | "latched" | "failed";
+  visible: boolean;
 }
 
 export function isHistoryStartLoadingOperation(state: HistoryStartPaginationState): boolean {
   return state.status === "loading" || state.status === "settling";
 }
 
-export function rearmHistoryStartPagination(
-  state: HistoryStartPaginationState,
-): HistoryStartPaginationState {
-  return state.status === "dormant" || state.status === "latched" ? { status: "ready" } : state;
-}
+/** Owns one pagination operation, including the initial viewport reveal. */
+export function createHistoryStartPagination(input: {
+  initiallyVisible: boolean;
+  read: () => HistoryStartPaginationInput | null;
+  load: () => Promise<boolean>;
+  changed: (state: HistoryStartPaginationState) => void;
+  scheduleSettle: () => void;
+}) {
+  let state: HistoryStartPaginationState = { status: "dormant", visible: input.initiallyVisible };
+  let requestedKey: string | null = null;
+  let requestedRemoteKey: string | null = null;
+  let completed = false;
+  let fill = false;
+  let generation = 0;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
 
-export function abandonHistoryStartPaginationRequest(
-  state: HistoryStartPaginationState,
-  requestedProgressKey: string,
-): HistoryStartPaginationState {
-  if (
-    state.status !== "loading" ||
-    state.requestObserved ||
-    state.requestedProgressKey !== requestedProgressKey
-  ) {
-    return state;
+  const publish = (status: HistoryStartPaginationState["status"], visible = state.visible) => {
+    if (status === state.status && visible === state.visible) return;
+    state = { status, visible };
+    input.changed(state);
+  };
+  const clear = () => {
+    generation++;
+    clearTimeout(timeout);
+    timeout = undefined;
+  };
+  const finish = (status: HistoryStartPaginationState["status"]) => {
+    clear();
+    publish(status, true);
+  };
+  const fail = () => finish("failed");
+
+  const watchProgress = (geometry: HistoryStartPaginationInput | null) => {
+    if (completed && !geometry?.isReady) {
+      clearTimeout(timeout);
+      timeout = undefined;
+    } else if (timeout === undefined) {
+      const request = generation;
+      timeout = setTimeout(() => {
+        timeout = undefined;
+        // A completed request waits for its retained view to become measurable again.
+        // Unfinished requests still time out even while the view is inactive.
+        if (request === generation && (!completed || input.read()?.isReady)) fail();
+      }, 15_000);
+    }
+  };
+
+  function observeLoadedPage(geometry: HistoryStartPaginationInput) {
+    if (!completed) return;
+    if (geometry.progressKey !== null && geometry.progressKey !== requestedKey) {
+      publish("settling");
+      input.scheduleSettle();
+    } else if (!geometry.hasOlderHistory) {
+      finish("dormant");
+    }
   }
-  return { status: "latched" };
-}
 
-function resolveRemoteProgressKey(
-  input: HistoryStartPaginationInput,
-  fallback: string,
-): string | null {
-  return input.remoteProgressKey === undefined ? fallback : input.remoteProgressKey;
-}
-
-function evaluateLoadingHistoryStart(
-  state: LoadingHistoryStartPaginationState,
-  input: HistoryStartPaginationInput,
-): HistoryStartPaginationTransition {
-  if (input.progressKey !== null && input.progressKey !== state.requestedProgressKey) {
-    const remoteProgressKey = resolveRemoteProgressKey(input, input.progressKey);
-    return {
-      state: {
-        status: "settling",
-        loadedProgressKey: input.progressKey,
-        remoteBatchConsumed:
-          state.remoteBatchConsumed || remoteProgressKey !== state.requestedRemoteProgressKey,
+  const update = () => {
+    const geometry = input.read();
+    if (isHistoryStartLoadingOperation(state)) watchProgress(geometry);
+    if (!geometry) return;
+    if (state.status === "loading") {
+      observeLoadedPage(geometry);
+      return;
+    }
+    if (state.status === "settling") {
+      // Readiness can come back without a resize (panel activation, scroll, prompt jump).
+      // Re-arm the settle pass so a pending transition is not stranded.
+      input.scheduleSettle();
+      return;
+    }
+    if (state.status === "failed" || state.status === "latched" || !geometry.isReady) return;
+    const atStart = geometry.distanceFromHistoryStart <= HISTORY_START_THRESHOLD_PX;
+    if (state.status === "dormant" && !geometry.isUnderfilled) {
+      publish("dormant", true);
+      return;
+    }
+    if (!atStart || (!geometry.isUnderfilled && state.status !== "ready")) return;
+    if (!geometry.hasOlderHistory) {
+      finish("dormant");
+      return;
+    }
+    if (geometry.isLoadingOlderHistory || geometry.progressKey === null) return;
+    fill = geometry.isUnderfilled;
+    requestedKey = geometry.progressKey;
+    requestedRemoteKey = geometry.remoteProgressKey ?? null;
+    completed = false;
+    publish("loading");
+    const request = ++generation;
+    watchProgress(geometry);
+    void input.load().then(
+      (applied) => {
+        if (request !== generation) return undefined;
+        if (!applied) {
+          fail();
+          return undefined;
+        }
+        completed = true;
+        update();
+        return undefined;
       },
-      shouldLoad: false,
-    };
-  }
-  if (input.isLoadingOlderHistory && !state.requestObserved) {
-    return { state: { ...state, requestObserved: true }, shouldLoad: false };
-  }
-  if (!input.isLoadingOlderHistory && !input.hasOlderHistory) {
-    return { state: { status: "latched" }, shouldLoad: false };
-  }
-  if (
-    state.requestObserved &&
-    !input.isLoadingOlderHistory &&
-    input.progressKey === state.requestedProgressKey
-  ) {
-    return { state: { status: "latched" }, shouldLoad: false };
-  }
-  return { state, shouldLoad: false };
-}
-
-export function evaluateHistoryStartPagination(
-  state: HistoryStartPaginationState,
-  input: HistoryStartPaginationInput,
-): HistoryStartPaginationTransition {
-  if (state.status === "dormant") {
-    return { state, shouldLoad: false };
-  }
-  if (state.status === "loading") {
-    return evaluateLoadingHistoryStart(state, input);
-  }
-
-  if (state.status === "settling") {
-    return { state, shouldLoad: false };
-  }
-
-  const isAtHistoryStart = input.distanceFromHistoryStart <= HISTORY_START_THRESHOLD_PX;
-  if (!isAtHistoryStart) {
-    return state.status === "ready"
-      ? { state, shouldLoad: false }
-      : { state: { status: "ready" }, shouldLoad: false };
-  }
-  if (
-    state.status === "latched" ||
-    !input.isReady ||
-    !input.hasOlderHistory ||
-    input.isLoadingOlderHistory ||
-    input.progressKey === null
-  ) {
-    return { state, shouldLoad: false };
-  }
-  const remoteProgressKey = resolveRemoteProgressKey(input, input.progressKey);
+      () => {
+        if (request === generation) fail();
+      },
+    );
+  };
   return {
-    state: {
-      status: "loading",
-      requestedProgressKey: input.progressKey,
-      requestedRemoteProgressKey: remoteProgressKey,
-      requestObserved: false,
-      remoteBatchConsumed: false,
+    get state() {
+      return state;
     },
-    shouldLoad: true,
+    update,
+    settle(): HistoryStartSettleOutcome {
+      if (state.status !== "settling") return "done";
+      const geometry = input.read();
+      if (!geometry) {
+        // A completed request waits for its retained view to become measurable again.
+        watchProgress(geometry);
+        return "done";
+      }
+      if (!geometry.isReady) {
+        watchProgress(geometry);
+        return "retry";
+      }
+      clear();
+      if (fill && !geometry.isUnderfilled) {
+        publish("dormant", true);
+      } else if (geometry.distanceFromHistoryStart > HISTORY_START_THRESHOLD_PX) {
+        publish("ready", true);
+      } else if (!geometry.hasOlderHistory) {
+        publish("dormant", true);
+      } else if (requestedRemoteKey !== null && requestedRemoteKey !== geometry.remoteProgressKey) {
+        // Revealing the mounted window is local. A remote batch still at the edge
+        // waits for new input instead of draining history on a tall viewport.
+        publish("latched", true);
+      } else {
+        publish("ready");
+        update();
+      }
+      return "done";
+    },
+    rearm() {
+      if (!isHistoryStartLoadingOperation(state)) publish("ready", true);
+      update();
+    },
+    reveal() {
+      publish(state.status, true);
+    },
+    reset(visible: boolean) {
+      clear();
+      publish("dormant", visible);
+    },
+    dispose: clear,
   };
 }
 
-export function settleHistoryStartPagination(
-  state: HistoryStartPaginationState,
-  input: HistoryStartPaginationInput,
-): HistoryStartPaginationTransition {
-  if (state.status !== "settling") {
-    return { state, shouldLoad: false };
-  }
-  const isAtHistoryStart = input.distanceFromHistoryStart <= HISTORY_START_THRESHOLD_PX;
-  if (!isAtHistoryStart) {
-    return { state: { status: "ready" }, shouldLoad: false };
-  }
-  if (
-    !input.isReady ||
-    !input.hasOlderHistory ||
-    input.isLoadingOlderHistory ||
-    input.progressKey === null
-  ) {
-    return { state: { status: "latched" }, shouldLoad: false };
-  }
-  // Local window reveals are free and stay inside the same gesture. Once a remote
-  // batch has been applied, reveal it locally, then latch before any second fetch.
-  if (state.remoteBatchConsumed && input.hasLocalOlderHistory !== true) {
-    return { state: { status: "latched" }, shouldLoad: false };
-  }
-  const remoteProgressKey = resolveRemoteProgressKey(input, input.progressKey);
-  return {
-    state: {
-      status: "loading",
-      requestedProgressKey: input.progressKey,
-      requestedRemoteProgressKey: remoteProgressKey,
-      requestObserved: false,
-      remoteBatchConsumed: state.remoteBatchConsumed,
-    },
-    shouldLoad: true,
-  };
+export function isNativeHistoryVisible(placed: boolean, paginationVisible: boolean): boolean {
+  return placed && paginationVisible;
 }

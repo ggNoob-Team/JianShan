@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pino from "pino";
@@ -7,12 +8,12 @@ import pino from "pino";
 import { ensureSherpaOnnxModels, getSherpaOnnxModelDir } from "./model-downloader.js";
 import { createDaemonTestContext } from "../../../../test-utils/index.js";
 import { parsePcm16MonoWav, wordSimilarity } from "../../../../test-utils/dictation-e2e.js";
+import { getLocalSttEngine, getLocalTtsEngine } from "./model-catalog.js";
 import { SherpaOnnxTTS } from "./sherpa-tts.js";
 import { SherpaOfflineRecognizerEngine } from "./sherpa-offline-recognizer.js";
 import { SherpaOnnxStt } from "./sherpa-stt.js";
 import { SherpaSttDecoder } from "./sherpa-stt-decoder.js";
 import { SherpaVadSegmenter } from "./sherpa-vad-segmenter.js";
-import { resolveSherpaSttModel } from "./stt-model.js";
 import { ensureSileroVadModel } from "./silero-vad-provider.js";
 
 const RUN = process.env.PASEO_SPEECH_E2E_DOWNLOAD === "1";
@@ -196,7 +197,12 @@ downloadTest(
       const ttsText = "This is a voice note.";
       const ttsModelDir = getSherpaOnnxModelDir(modelsDir, "kokoro-en-v0_19");
       const tts = new SherpaOnnxTTS(
-        { preset: "kokoro-en-v0_19", modelDir: ttsModelDir, speakerId: 0 },
+        {
+          modelId: "kokoro-en-v0_19",
+          modelDir: ttsModelDir,
+          engine: getLocalTtsEngine("kokoro-en-v0_19"),
+          speakerId: 0,
+        },
         logger,
       );
       const { stream, format: ttsFormat } = await tts.synthesizeSpeech(ttsText);
@@ -208,12 +214,13 @@ downloadTest(
       expect(combined.byteLength).toBeGreaterThan(2000);
 
       const sttModelDir = getSherpaOnnxModelDir(modelsDir, "parakeet-tdt-0.6b-v2-int8");
-      const sttModel = resolveSherpaSttModel({
-        modelId: "parakeet-tdt-0.6b-v2-int8",
-        modelDir: sttModelDir,
-      });
       const engine = new SherpaOfflineRecognizerEngine(
-        { model: sttModel.engine, numThreads: 2, debug: 0 },
+        {
+          modelDir: sttModelDir,
+          engine: getLocalSttEngine("parakeet-tdt-0.6b-v2-int8"),
+          numThreads: 2,
+          debug: 0,
+        },
         logger,
       );
       const stt = new SherpaOnnxStt({ decoder: new SherpaSttDecoder({ engine }, logger) }, logger);
@@ -241,14 +248,13 @@ downloadTest(
       });
 
       const modelDir = getSherpaOnnxModelDir(modelsDir, "sense-voice-zh-en-ja-ko-yue-int8");
-      const model = resolveSherpaSttModel({
-        modelId: "sense-voice-zh-en-ja-ko-yue-int8",
-        modelDir,
-      });
-      expect(model.usesVad).toBe(true);
-
       const engine = new SherpaOfflineRecognizerEngine(
-        { model: model.engine, numThreads: 2, debug: 0 },
+        {
+          modelDir,
+          engine: getLocalSttEngine("sense-voice-zh-en-ja-ko-yue-int8"),
+          numThreads: 2,
+          debug: 0,
+        },
         logger,
       );
       const decoder = new SherpaSttDecoder(

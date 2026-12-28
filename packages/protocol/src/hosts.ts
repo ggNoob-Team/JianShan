@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DaemonPermissionSchema } from "./daemon-permissions.js";
 
 export const MAX_HOST_DEVICE_REMARK_LENGTH = 256;
 
@@ -29,6 +30,10 @@ export const HostSummarySchema = z.object({
   nextRetryAt: z.string().nullable(),
   error: z.object({ code: z.string(), message: z.string() }).nullable(),
   remark: z.string().max(MAX_HOST_DEVICE_REMARK_LENGTH).nullable().optional(),
+  // COMPAT(connectedClients): added in v0.19.0; older daemons omit version, permissions, and connectedAt.
+  version: z.string().nullable().optional(),
+  permissions: z.array(DaemonPermissionSchema).optional(),
+  connectedAt: z.string().nullable().optional(),
 });
 export const HostDirectorySchema = z.object({
   self: z.object({ serverId: z.string(), label: z.string() }),
@@ -166,8 +171,19 @@ export const HostsLinkOpenRequestSchema = z.object({
   type: z.literal("hosts.link.open.request"),
   requestId: z.string(),
   channelId: z.string().min(1).max(256),
+  flowControl: z.boolean().optional(),
 });
 export const HostsLinkOpenResponseSchema = z.object({
   type: z.literal("hosts.link.open.response"),
-  payload: z.object({ requestId: z.string(), routeId: z.string() }),
+  payload: z.object({
+    requestId: z.string(),
+    routeId: z.string(),
+    flowControl: z.boolean().optional(),
+  }),
+});
+
+export const HostsLinkAckSchema = z.object({
+  type: z.literal("hosts.link.ack.request"),
+  routeId: z.string(),
+  sequence: z.number().int().positive(),
 });

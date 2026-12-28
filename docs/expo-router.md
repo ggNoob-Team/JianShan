@@ -17,8 +17,8 @@ Each layout owns only the routes directly inside its directory.
   `h/[serverId]/index`.
 - `packages/app/src/app/h/[serverId]/_layout.tsx` owns the host leaves with
   relative screen names: `index`, `quick-input`, `workspace/[workspaceId]/index`,
-  `agent/[agentId]`, `sessions`, `open-project`, `settings`,
-  `plugin/[pluginId]/[surfaceId]`, and
+  `agent/[agentId]`, `sessions` (legacy redirect), `open-project` (legacy redirect),
+  `settings`, `plugin/[pluginId]/[surfaceId]`, and
   `plugin/[pluginId]/[contributionKind]/[contributionId]`.
 
 Expo Router warns with `[Layout children]: No route named ...` when a layout
@@ -37,12 +37,12 @@ leaf.
 `/h/[serverId]` is the host home route. The host index restores the last
 remembered workspace for that host after the remembered selection has hydrated
 and the workspace has not been proven missing. If there is no restorable
-workspace, it goes to global `/open-project`.
+workspace, it goes to `/new?serverId=[serverId]`.
 
 On the first cold-launch entry per app process, a restorable workspace opens
 `/h/[serverId]/quick-input` instead when the user has not disabled the smart
 quick-input setting. The launch gate is consumed when that page opens, when the
-user skips it, or when startup takes the ordinary workspace/open-project path.
+user skips it, or when startup takes the ordinary workspace or `/new` path.
 No remembered workspace or no workspace on the host keeps the existing startup
 flow. Deep links and notification opens still go directly to their target.
 
@@ -57,7 +57,7 @@ dynamic params exist before any nested workspace leaf is selected.
 ## Error Recovery
 
 The root error boundary lives above `ExpoRoot` in `src/root-app.tsx`. Reload
-remounts the router at `/open-project`, preserving saved workspace layouts and
+remounts the router at `/new`, preserving saved workspace layouts and
 the remembered selection. Do not move the boundary inside the root layout:
 catching a render error there unmounts the navigator, so the recovery button
 cannot reliably dispatch a navigation reset. Starting recovery at `/` would
@@ -65,11 +65,17 @@ restore the same workspace and could repeat the crash.
 
 ## App-Wide Route Hops
 
-When app-wide routes such as `/new`, `/settings`, or `/sessions` navigate back
+Keep Add host in `hosts/add-host`, opened through `useAddHost()`. It is an in-place
+flow; callers choose what happens after success. Settings opts into the new host’s
+Overview. Do not send callers to Settings with an `addHost` query parameter: a
+retained route replays that request when appearance changes remount its content.
+The flow provider and sheet host stay outside appearance keys so open drafts survive.
+
+When app-wide routes such as `/new`, `/settings`, or `/schedules` navigate back
 into a host workspace, use `navigateToWorkspace()`. Do not make the caller
 branch on its current route.
 
-Pass only `serverId` and `workspaceId` for normal attention-aware navigation.
+Pass only `serverId` and `workspaceId` to restore the workspace’s selected tab.
 When the action names a specific tab, pass it as `target`; that explicit choice
 is authoritative. Callers should not choose between separate route and tab
 navigation APIs.
@@ -90,14 +96,18 @@ against the wrong deck and disappear offscreen. Follow the
 [retained panel measurement rules](coding-standards.md#retained-panel-measurements)
 for components that intentionally remain mounted while hidden.
 
+Direct `window.history.replaceState` calls must pass `window.history.state`,
+because Expo Router keeps the entry id there.
+
 Hidden host routes may keep their local params while an app-wide route is
 foregrounded. Active-workspace observers must prefer the current pathname and
 only use local param fallback during cold mount (`/` or empty pathname), or a
 hidden workspace can overwrite the remembered workspace before Settings or
-History returns.
+Schedules returns.
 
 Plugin settings use the distinct `settings/hosts/[serverId]/plugins/[pluginId]/[screenId]` leaf;
-Back returns to that host's Plugins page.
+Back returns to that host's Plugins page. Its screen tabs change `screenId` with `router.setParams`,
+so switching tabs adds no stack entries.
 
 Settings detail routes are separate siblings on purpose. Keep
 `settings/[section]`, the host routes, the projects index, and project detail as
@@ -207,7 +217,7 @@ The pure policy tests should still enforce the boundary split:
   `/h/[serverId]/workspace/[workspaceId]`;
 - host index on the first cold-launch restore with smart quick input enabled
   returns `/h/[serverId]/quick-input`;
-- host index with no restorable workspace returns `/open-project`.
+- host index with no restorable workspace returns `/new?serverId=[serverId]`.
 
 ## Checklist
 

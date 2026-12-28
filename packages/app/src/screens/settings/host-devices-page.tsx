@@ -1,12 +1,13 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { Pencil } from "lucide-react-native";
+import Pencil from "lucide-react-native/icons/pencil";
 import { MAX_HOST_DEVICE_REMARK_LENGTH, type HostDeviceSummary } from "@getpaseo/protocol/hosts";
 import { AdaptiveRenameModal } from "@/components/rename-modal";
 import { useFetchQuery } from "@/data/query";
-import { SettingsSection } from "@/components/settings/headings/settings-section";
+import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
+import { useSettingsRowLayout } from "@/components/settings/row-density";
 import { Alert as InlineAlert } from "@/components/ui/alert";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { PressHighlight } from "@/components/ui/press-highlight";
@@ -18,7 +19,6 @@ import {
   useHosts,
 } from "@/runtime/host-runtime";
 import { useHostClientIdentity } from "@/runtime/use-host-client-identity";
-import { settingsStyles } from "@/styles/settings";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { useSessionStore } from "@/stores/session-store";
 import { resolveHostDevicePresentation } from "./host-devices-model";
@@ -63,7 +63,7 @@ function HostDevicesContent({
     content = (
       <View style={styles.loading} testID="host-devices-loading">
         <LoadingSpinner color={styles.spinner.color} />
-        <Text style={settingsStyles.rowHint}>{t("settings.host.devices.loading")}</Text>
+        <Text style={styles.statusLabel}>{t("settings.host.devices.loading")}</Text>
       </View>
     );
   } else if (!supported) {
@@ -89,28 +89,27 @@ function HostDevicesContent({
     content = (
       <View style={styles.loading} testID="host-devices-loading">
         <LoadingSpinner color={styles.spinner.color} />
-        <Text style={settingsStyles.rowHint}>{t("settings.host.devices.loading")}</Text>
+        <Text style={styles.statusLabel}>{t("settings.host.devices.loading")}</Text>
       </View>
     );
   } else if (devices.data && devices.data.length > 0) {
     content = (
-      <View style={settingsStyles.card} testID="host-devices-list">
-        {devices.data.map((device, index) => (
+      <SettingsCard testID="host-devices-list">
+        {devices.data.map((device) => (
           <HostDeviceRow
             key={device.registrationId}
             device={device}
-            isFirst={index === 0}
             canEdit={canEditRemarks}
             onEdit={onEdit}
           />
         ))}
-      </View>
+      </SettingsCard>
     );
   } else {
     content = (
-      <View style={[settingsStyles.card, styles.empty]} testID="host-devices-empty">
-        <Text style={styles.emptyText}>{t("settings.host.devices.empty")}</Text>
-      </View>
+      <SettingsCard testID="host-devices-empty">
+        <SettingsRow hint={t("settings.host.devices.empty")} />
+      </SettingsCard>
     );
   }
   return content;
@@ -165,8 +164,10 @@ export function HostDevicesPage({ serverId }: { serverId: string }) {
 
   return (
     <>
-      <SettingsSection title={t("settings.host.devices.title")}>
-        <Text style={settingsStyles.rowHint}>{t("settings.host.devices.hint")}</Text>
+      <SettingsSection
+        title={t("settings.host.devices.title")}
+        info={t("settings.host.devices.hint")}
+      >
         <HostDevicesContent
           connected={connected}
           hasServerInfo={serverInfo !== null}
@@ -194,12 +195,10 @@ export function HostDevicesPage({ serverId }: { serverId: string }) {
 
 function HostDeviceRow({
   device,
-  isFirst,
   canEdit,
   onEdit,
 }: {
   device: HostDeviceSummary;
-  isFirst: boolean;
   canEdit: boolean;
   onEdit: (device: HostDeviceSummary) => void;
 }) {
@@ -212,31 +211,28 @@ function HostDeviceRow({
   const remark = device.remark?.trim();
   const handleEdit = useCallback(() => onEdit(device), [device, onEdit]);
 
-  return (
-    <View
-      style={[settingsStyles.row, !isFirst && settingsStyles.rowBorder, styles.deviceRow]}
-      testID={`host-device-row-${device.registrationId}`}
-    >
-      <View style={settingsStyles.rowContent}>
-        <View style={styles.deviceHeader}>
-          <Text style={[settingsStyles.rowTitle, styles.deviceName]} numberOfLines={1}>
-            {device.name}
-          </Text>
-          {canEdit ? (
-            <PressHighlight
-              onPress={handleEdit}
-              hitSlop={8}
-              style={styles.editButton}
-              accessibilityRole="button"
-              accessibilityLabel={t("settings.host.devices.remark.editLabel", {
-                name: device.name,
-              })}
-              testID={`host-device-remark-edit-${device.registrationId}`}
-            >
-              <ThemedPencil size={ICON_SIZE.sm} uniProps={mutedColorMapping} />
-            </PressHighlight>
-          ) : null}
-        </View>
+  const layout = useSettingsRowLayout();
+  const editButton = useMemo(
+    () =>
+      canEdit ? (
+        <PressHighlight
+          onPress={handleEdit}
+          hitSlop={8}
+          style={styles.editButton}
+          accessibilityRole="button"
+          accessibilityLabel={t("settings.host.devices.remark.editLabel", {
+            name: device.name,
+          })}
+          testID={`host-device-remark-edit-${device.registrationId}`}
+        >
+          <ThemedPencil size={ICON_SIZE.sm} uniProps={mutedColorMapping} />
+        </PressHighlight>
+      ) : null,
+    [canEdit, device.name, device.registrationId, handleEdit, t],
+  );
+  const hint = useMemo(
+    () => (
+      <>
         {remark ? (
           <Text
             style={styles.deviceRemark}
@@ -247,21 +243,31 @@ function HostDeviceRow({
           </Text>
         ) : null}
         {device.lastOnlineAt ? (
-          <Text style={settingsStyles.rowHint}>
+          <Text style={layout.hint}>
             {t("settings.host.devices.lastOnline", {
               time: new Date(device.lastOnlineAt).toLocaleString(),
             })}
           </Text>
         ) : null}
         {device.status === "online" && device.activityKnown ? (
-          <Text style={settingsStyles.rowHint}>
+          <Text style={layout.hint}>
             {t("settings.host.devices.activity", {
               agents: device.activeAgentCount,
               controls: device.activeControlSessionCount,
             })}
           </Text>
         ) : null}
-      </View>
+      </>
+    ),
+    [device, layout, remark, t],
+  );
+  return (
+    <SettingsRow
+      label={device.name}
+      labelAccessory={editButton}
+      hint={hint}
+      testID={`host-device-row-${device.registrationId}`}
+    >
       <View style={styles.statuses}>
         <View style={styles.statusField}>
           <Text style={styles.statusLabel}>{t("settings.host.devices.columns.online")}</Text>
@@ -272,7 +278,7 @@ function HostDeviceRow({
           <StatusBadge label={backgroundLabel} variant={backgroundVariant} />
         </View>
       </View>
-    </View>
+    </SettingsRow>
   );
 }
 
@@ -301,26 +307,6 @@ const styles = StyleSheet.create((theme) => ({
   },
   spinner: {
     color: theme.colors.foregroundMuted,
-  },
-  empty: {
-    alignItems: "center",
-    padding: theme.spacing[4],
-  },
-  emptyText: {
-    color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.base,
-    textAlign: "center",
-  },
-  deviceRow: {
-    flexWrap: "wrap",
-  },
-  deviceHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing[2],
-  },
-  deviceName: {
-    flexShrink: 1,
   },
   editButton: {
     padding: theme.spacing[1],

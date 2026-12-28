@@ -1,7 +1,10 @@
+import { useMemo } from "react";
 import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import type { AgentProvider } from "@getpaseo/protocol/agent-types";
 import { CombinedModelSelector } from "@/components/combined-model-selector";
+import { controlSizingForLayout, toolbarGlyphsFor } from "@/components/ui/control-geometry";
+import { useIsCompactFormFactor } from "@/constants/layout";
 import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
 
 interface TerminalModelSelectorProps {
@@ -13,11 +16,6 @@ interface TerminalModelSelectorProps {
   disabled: boolean;
   onSelect: (provider: AgentProvider, modelId: string) => void;
 }
-
-const MODEL_TOOLBAR: { glyphSize: number; showCaret: boolean } = {
-  glyphSize: 16,
-  showCaret: true,
-};
 
 /**
  * The terminal operator is its own agent, so the picker uses the same
@@ -33,6 +31,9 @@ export function TerminalModelSelector({
   disabled,
   onSelect,
 }: TerminalModelSelectorProps) {
+  const isCompact = useIsCompactFormFactor();
+  const glyph = toolbarGlyphsFor(controlSizingForLayout(isCompact)).label;
+  const toolbar = useMemo(() => ({ glyph, showCaret: true }), [glyph]);
   return (
     <View style={styles.root} testID="terminal-agent-prompt-model">
       <CombinedModelSelector
@@ -44,8 +45,7 @@ export function TerminalModelSelector({
         disabled={disabled || !selectedProvider}
         serverId={serverId}
         desktopPlacement="top-start"
-        desktopMinWidth={320}
-        toolbar={MODEL_TOOLBAR}
+        toolbar={toolbar}
       />
     </View>
   );

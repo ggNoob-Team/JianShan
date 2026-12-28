@@ -1,8 +1,7 @@
-import { existsSync } from "node:fs";
-
 import type pino from "pino";
 
-import { loadSherpaOnnxNode } from "./sherpa-onnx-node-loader.js";
+import { assertSherpaModelFileExists } from "../worker-paths.js";
+import { loadSherpaOnnxNode, type SherpaOnnxNodeModule } from "./sherpa-onnx-node-loader.js";
 
 const DEFAULT_SAMPLE_RATE = 16000;
 const DEFAULT_WINDOW_SIZE = 512;
@@ -23,6 +22,7 @@ export interface SherpaVadSegmentation {
 
 export interface SherpaVadSegmenterConfig {
   modelPath: string;
+  fileExists?: (filePath: string) => boolean;
   sampleRate?: number;
   threshold?: number;
   minSpeechSeconds?: number;
@@ -50,10 +50,6 @@ export interface SherpaVadModule {
   Vad: new (config: unknown, bufferSizeInSeconds: number) => SherpaVadHandle;
 }
 
-function loadVadModule(): SherpaVadModule {
-  return loadSherpaOnnxNode() as unknown as SherpaVadModule;
-}
-
 /**
  * Batch voice-activity segmentation over a complete audio buffer.
  *
@@ -68,17 +64,19 @@ export class SherpaVadSegmenter implements SherpaVadSegmentation {
   constructor(
     config: SherpaVadSegmenterConfig,
     logger: pino.Logger,
-    loadModule: () => SherpaVadModule = loadVadModule,
+    loadModule: () => Pick<SherpaOnnxNodeModule, "Vad"> = loadSherpaOnnxNode,
   ) {
-    if (!existsSync(config.modelPath)) {
-      throw new Error(`Missing Silero VAD model: ${config.modelPath}`);
-    }
+    assertSherpaModelFileExists(config.modelPath, "Silero VAD model", config.fileExists);
 
     const sampleRate = config.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this.windowSize = config.windowSize ?? DEFAULT_WINDOW_SIZE;
 
     const sherpa = loadModule();
-    this.vad = new sherpa.Vad(
+    if (!sherpa.Vad) {
+      throw new Error("Sherpa native module does not provide Silero VAD");
+    }
+    const Vad = sherpa.Vad as SherpaVadModule["Vad"];
+    this.vad = new Vad(
       {
         sileroVad: {
           model: config.modelPath,

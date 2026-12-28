@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
-  CircleDot,
-  GitBranch,
-  RefreshCw,
-  Sparkles,
-} from "lucide-react-native";
+import AlertTriangle from "lucide-react-native/icons/triangle-alert";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import CircleDot from "lucide-react-native/icons/circle-dot";
+import GitBranch from "lucide-react-native/icons/git-branch";
+import RefreshCw from "lucide-react-native/icons/refresh-cw";
+import Sparkles from "lucide-react-native/icons/sparkles";
 import { ActivityIndicator, ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, G, Marker, Path, Rect, Text as SvgText, TSpan } from "react-native-svg";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -749,14 +747,21 @@ function DreamEvolutionBody({
   );
 }
 
+function useDreamProjectName(serverId: string, workspaceId: string): string {
+  return useWorkspace(serverId, workspaceId)?.projectDisplayName?.trim() || "Paseo";
+}
+
 function LegacyDreamEvolutionPanel() {
   const { t, i18n } = useTranslation();
-  const { serverId, workspaceId, target, openAgentTab } = usePaneContext();
+  const {
+    workspace: { serverId, workspaceId },
+    target,
+    openAgentTab,
+  } = usePaneContext();
   const client = useHostRuntimeClient(serverId);
   const supported = useHostFeature(serverId, "dreamEvolution");
   const forkSupported = useHostFeature(serverId, "dreamEvolutionFork");
-  const workspace = useWorkspace(serverId, workspaceId);
-  const projectName = workspace?.projectDisplayName.trim() || "Paseo";
+  const projectName = useDreamProjectName(serverId, workspaceId);
   const [page, setPage] = useState(0);
   const [includeHeartbeats, setIncludeHeartbeats] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -900,7 +905,7 @@ function LegacyDreamEvolutionPanel() {
         </View>
         <View style={styles.headerActions}>
           <Button
-            size="xs"
+            size="sm"
             variant="ghost"
             leftIcon={RefreshCw}
             disabled={query.isFetching}
@@ -927,7 +932,7 @@ function LegacyDreamEvolutionPanel() {
           <View style={[styles.pagination, compactToolbar && styles.paginationCompact]}>
             {compactToolbar ? null : (
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 leftIcon={ChevronLeft}
                 disabled={!snapshot.pagination.has_older}
@@ -937,7 +942,7 @@ function LegacyDreamEvolutionPanel() {
               </Button>
             )}
             <Button
-              size="xs"
+              size="sm"
               variant="ghost"
               leftIcon={ChevronLeft}
               disabled={!snapshot.pagination.has_older}
@@ -953,7 +958,7 @@ function LegacyDreamEvolutionPanel() {
               })}
             </Text>
             <Button
-              size="xs"
+              size="sm"
               variant="ghost"
               trailing={nextChevron}
               disabled={!snapshot.pagination.has_newer}
@@ -963,7 +968,7 @@ function LegacyDreamEvolutionPanel() {
             </Button>
             {compactToolbar ? null : (
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 trailing={nextChevron}
                 disabled={snapshot.pagination.page === 0}
@@ -999,7 +1004,9 @@ function LegacyDreamEvolutionPanel() {
 }
 
 function DreamEvolutionPanel() {
-  const { serverId } = usePaneContext();
+  const {
+    workspace: { serverId },
+  } = usePaneContext();
   const directionSupported = useHostFeature(serverId, "dreamEvolutionDirection");
   return directionSupported ? <DreamDirectionEvolutionPanel /> : <LegacyDreamEvolutionPanel />;
 }

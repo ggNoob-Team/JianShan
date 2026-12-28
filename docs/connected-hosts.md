@@ -88,23 +88,24 @@ Trusted server plugins retain the authority of their runtime; they are not sandb
 
 ## Delegating agents
 
-Agent MCP discovers destination IDs with `list_hosts`. `create_workspace`, `list_workspaces`,
-`create_agent`, `send_agent_prompt`, `send_file_to_agent`, `get_agent_status`,
+For a shared computer, follow the [device flow](local-jobs.md#agent-flow) starting with `device_list`.
+For registered destinations, Agent MCP discovers IDs with `list_hosts`. `create_workspace`, `list_workspaces`,
+`inspect_workspace`, `update_workspace`, `create_agent`, `send_file_to_agent`,
+`send_agent_prompt`, `subscribe_agent`, `unsubscribe_agent`, `get_agent_status`,
 `get_agent_activity`, and `list_agents` accept `serverId`; omission selects the calling daemon.
 Remote creation requires a destination workspace and explicit provider/model. Caller filesystem
-defaults apply only on the calling daemon. Prompting a remote child acknowledges acceptance and uses
-the existing idle wait for finish notifications. Remote agent lists have no caller-directory default;
-pass `cwd` to filter them.
+defaults apply only on the calling daemon. Prompting a remote agent leaves existing subscriptions
+untouched and reports `subscribed: true | false`. Remote agent lists search the destination host;
+pass `cwd` or `workspaceId` to filter them.
 
 `send_file_to_agent` streams a file from the caller's workspace to the destination daemon's upload
 store, then sends the target agent a prompt with an `uploaded_file` attachment. The attachment gives
 the target agent the destination path, name, MIME type, and size, so it can copy the file to a
 desktop, server root, or another requested location with its own tools. Files are capped by the
 existing 100 MiB upload limit. A same-host handoff sends the source path directly without uploading.
-The caller receives the existing idle-wait notification when the target finishes; unlike a remote
-prompt limited to a child, the file handoff can notify for any reachable target agent. The transfer
-does not grant reverse host access; the destination still needs its own saved registration for a
-later reverse transfer.
+Finish notifications are enabled by default for file handoffs.
+The transfer does not grant reverse host access; the destination needs its own saved registration
+for a later reverse transfer.
 
 The parent’s Subagents track shows qualified children across connected hosts. Opening a child uses
 the ordinary conversation on the destination's session. The runtime selects among that host's
@@ -112,10 +113,18 @@ connection candidates, including direct connections and routes discovered throug
 Adding a direct connection to a discovered host adds another candidate. If no candidate connects,
 the destination workspace keeps its existing disconnected or reconnecting behavior.
 
-Finish notifications use the existing idle wait, including a pending initial run or an already idle
-child. They name the server and agent. A daemon restart or route loss ends an outstanding notification
-wait; inspect or wait for the child again rather than resending its prompt. Concurrent prompts gain
-no additional turn attribution or delivery guarantee.
+Subscription notifications name the destination server and target agent. The caller's daemon owns
+durable `agent_subscriptions` rows in SQLite and restores observation across reconnects and daemon
+restarts. Restarting the caller's daemon does not imply that a remote target stopped. Transient
+remote observation failures or offline blips retry with capped backoff instead of dropping the
+subscription. A confirmed removed host registration ends subscriptions to that host and notifies
+subscribers of host unavailability. Archiving or deleting the remote target ends the subscription
+according to the [agent subscription archive rules](agent-lifecycle.md#relationships).
+
+Remote creation and local subscription persistence are separate commits. A failed local write reports
+failure even if the destination already created the agent; inspect it before retrying creation.
+See [agent subscription lifetime](agent-lifecycle.md#relationships) for durability, settlement,
+and loop-suppression semantics.
 
 ## Connections and recovery
 
@@ -127,7 +136,12 @@ registrations remain inspectable; a changed destination requires explicit identi
 
 Both daemons advertise `connectedHosts`; the shared link additionally requires `hostMultiplexing`.
 A completes capability and pinned-identity checks on each physical recovery before admitting channels. There is no local fallback. An older daemon continues to serve existing local
-operations; requesting this feature gives update guidance.
+operations; requesting this feature gives update guidance. The registry retries an older destination
+with capped backoff, so it comes online once updated. SSH-level failures (a locked agent, a missed
+approval prompt, a host key added later) stay `offline` and retry with the same backoff. Self,
+duplicate, changed-identity, and authentication failures rejected by the destination daemon stay in
+`error` until an update changes the connection, `enabled`, or
+`replaceIdentity`, or A restarts.
 
 Disposing a routed API releases its observations and session. It does not remove the saved host or
 affect sibling API scopes. Disposing the origin cascades to its derived scopes. Observations restore
@@ -152,6 +166,8 @@ frame size. Awaitable output completes when the physical send completes. An over
 closes without closing siblings or the saved link. Routed sessions release resources on disconnect;
 subscription demand is rebuilt by its owning client on reconnect.
 
+## Client names and ownership
+
 `clientName` is display and audit metadata bound to the stable `clientId`; it is not an
 authorization credential. A resumed session keeps the name it already has when a hello omits
 `clientName`. Workspace ownership is captured when the workspace is created; later renames do not
@@ -165,6 +181,6 @@ daemon. Its first assigned name defaults the local UI role to `admin`; `admin`/`
 local UI access such as the Team entry, not daemon authority. Remote Host names and roles remain
 assigned by the pairing link and are not self-editable on the client.
 
-See the [SDK reference](../public-docs/sdk/reference.md#clienthosts),
-[CLI reference](../public-docs/cli.md#connected-hosts), and
-[plugin reference](../public-docs/plugins/reference.md#connected-hosts).
+See the [SDK reference](../public-docs/reference/sdk.md#clienthosts),
+[CLI reference](../public-docs/reference/cli.md#paseo-host), and
+[plugin reference](../public-docs/reference/plugins.md#connected-hosts).

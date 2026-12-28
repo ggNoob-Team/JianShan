@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { NotebookPen } from "lucide-react-native";
+import NotebookPen from "lucide-react-native/icons/notebook-pen";
 import { withUnistyles } from "react-native-unistyles";
 import { HeaderToggleButton } from "@/components/headers/header-toggle-button";
 import {

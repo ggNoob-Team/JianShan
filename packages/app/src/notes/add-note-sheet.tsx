@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { Square, SquareCheck } from "lucide-react-native";
+import Square from "lucide-react-native/icons/square";
+import SquareCheck from "lucide-react-native/icons/square-check";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import {
-  AdaptiveModalSheet,
-  AdaptiveTextInput,
-  type SheetHeader,
-} from "@/components/adaptive-modal-sheet";
+import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
+import { FormTextInput } from "@/components/ui/form-field";
 import { Button } from "@/components/ui/button";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import type { Theme } from "@/styles/theme";
@@ -183,13 +181,12 @@ export function AddNoteSheet({
       testID="add-note-sheet"
     >
       <View style={styles.body}>
-        <AdaptiveTextInput
+        <FormTextInput
           initialValue=""
           resetKey={`title-${resetKey}`}
           onChangeText={handleChangeTitle}
           placeholder={t("notes.titlePlaceholder")}
           editable={!isPending}
-          style={styles.titleInput}
           testID="add-note-title"
         />
         {showsPicker ? (
@@ -219,23 +216,24 @@ export function AddNoteSheet({
           </View>
         ) : null}
         <Text style={styles.fieldLabel}>{t("notes.textHint")}</Text>
-        <AdaptiveTextInput
+        <FormTextInput
           initialValue={inputSeed.text}
           resetKey={inputSeed.revision}
           onChangeText={handleChangeCapturedText}
           multiline
           editable={!isPending}
-          style={styles.textArea}
+          accessibilityLabel={t("notes.textHint")}
+          frameStyle={styles.textArea}
           testID="add-note-text"
         />
-        <AdaptiveTextInput
+        <FormTextInput
           initialValue=""
           resetKey={resetKey}
           onChangeText={handleChangeComment}
           placeholder={t("notes.addEntryPlaceholder")}
           multiline
           editable={!isPending}
-          style={styles.commentInput}
+          frameStyle={styles.commentInput}
           testID="add-note-comment"
         />
         {error ? (
@@ -358,16 +356,6 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize.sm,
     paddingHorizontal: theme.spacing[2],
   },
-  titleInput: {
-    backgroundColor: theme.colors.surface0,
-    color: theme.colors.foreground,
-    paddingVertical: theme.spacing[3],
-    paddingHorizontal: theme.spacing[3],
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    fontSize: theme.fontSize.base,
-  },
   fieldLabel: {
     color: theme.colors.foregroundMuted,
     fontSize: theme.fontSize.sm,
@@ -375,25 +363,9 @@ const styles = StyleSheet.create((theme) => ({
   textArea: {
     maxHeight: 220,
     minHeight: 120,
-    backgroundColor: theme.colors.surface0,
-    color: theme.colors.foreground,
-    paddingVertical: theme.spacing[3],
-    paddingHorizontal: theme.spacing[3],
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    fontSize: theme.fontSize.base,
   },
   commentInput: {
     minHeight: 72,
-    backgroundColor: theme.colors.surface0,
-    color: theme.colors.foreground,
-    paddingVertical: theme.spacing[3],
-    paddingHorizontal: theme.spacing[3],
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    fontSize: theme.fontSize.base,
   },
   errorText: {
     color: theme.colors.palette.red[300],

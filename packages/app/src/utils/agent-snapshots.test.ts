@@ -1,3 +1,4 @@
+import { isControlActive, readSelectOption } from "@/agent-controls/option-controls";
 import { describe, expect, it } from "vitest";
 import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
 import { PARENT_AGENT_ID_LABEL } from "@getpaseo/protocol/agent-labels";
@@ -38,6 +39,9 @@ function createSnapshot(
     createdBy: input.createdBy,
     title: input.title ?? null,
     labels: (input.labels ?? {}) as AgentSnapshotPayload["labels"],
+    ...(input.controls ? { controls: input.controls } : {}),
+    ...(input.options ? { options: input.options } : {}),
+    ...(input.sessionMetrics ? { sessionMetrics: input.sessionMetrics } : {}),
   };
 }
 
@@ -49,6 +53,33 @@ describe("normalizeAgentSnapshot", () => {
     expect(projectAgentSnapshot(normalizeAgentSnapshot(snapshot, "server-1"))).toMatchObject({
       createdBy,
     });
+  });
+
+  it("keeps a closed agent's stored options and controls, so its Fast control draws", () => {
+    const speed = {
+      type: "select" as const,
+      key: "service_tier",
+      label: "Speed",
+      defaultValue: "default",
+      choices: [
+        { value: "default", label: "Normal" },
+        { value: "priority", label: "Fast" },
+      ],
+    };
+    const agent = normalizeAgentSnapshot(
+      createSnapshot({
+        status: "closed",
+        controls: [speed],
+        options: { service_tier: "priority", sandbox_mode: "read-only" },
+      }),
+      "server-1",
+    );
+
+    expect(agent.status).toBe("closed");
+    expect(agent.controls).toEqual([speed]);
+    expect(agent.options).toEqual({ service_tier: "priority", sandbox_mode: "read-only" });
+    expect(readSelectOption(speed, agent.options ?? {})).toBe("priority");
+    expect(isControlActive(speed, agent.options ?? {})).toBe(true);
   });
 
   it("round-trips identified active turns through the canonical snapshot boundary", () => {
@@ -72,41 +103,33 @@ describe("normalizeAgentSnapshot", () => {
   });
 
   it("keeps internal and archived fetched agents out of the active directory", () => {
-    const projectPlacement = {
-      projectKey: "project-1",
-      projectName: "repo",
-      checkout: {
-        cwd: "/repo",
-        isGit: false,
-        currentBranch: null,
-        remoteUrl: null,
-        worktreeRoot: null,
-        isPaseoOwnedWorktree: false,
-        mainRepoRoot: null,
-      },
-    } as const;
-
     expect(
       shouldStoreFetchedAgentInActiveDirectory({
         internal: false,
         archivedAt: null,
-        projectPlacement,
       }),
     ).toBe(true);
     expect(
       shouldStoreFetchedAgentInActiveDirectory({
         internal: true,
         archivedAt: null,
-        projectPlacement,
       }),
     ).toBe(false);
     expect(
       shouldStoreFetchedAgentInActiveDirectory({
         internal: false,
         archivedAt: new Date("2026-11-23T00:00:00.000Z"),
-        projectPlacement,
       }),
     ).toBe(false);
+  });
+
+  it("round-trips session metrics through the canonical snapshot boundary", () => {
+    const sessionMetrics = [{ label: "Cost", value: "$0.42", tone: "warning" as const }];
+
+    const agent = normalizeAgentSnapshot(createSnapshot({ sessionMetrics }), "server-1");
+
+    expect(agent.sessionMetrics).toEqual(sessionMetrics);
+    expect(projectAgentSnapshot(agent).sessionMetrics).toEqual(sessionMetrics);
   });
 
   it("normalizes identified and legacy active turns at the snapshot boundary", () => {

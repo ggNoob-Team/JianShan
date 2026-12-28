@@ -1,53 +1,36 @@
-import { describe, expect, it } from "vitest";
+import pino from "pino";
+import { describe, expect, it, vi } from "vitest";
 
-import { LOCAL_STT_MODEL_IDS, getSherpaSttModelSpec } from "./model-catalog.js";
-import { resolveSherpaSttModel } from "./stt-model.js";
+import { LOCAL_STT_MODEL_IDS, getLocalSttEngine, getSherpaOnnxModelSpec } from "./model-catalog.js";
+import { SherpaOfflineRecognizerEngine } from "./sherpa-offline-recognizer.js";
 
-describe("resolveSherpaSttModel", () => {
-  it("builds NeMo transducer paths without VAD for Parakeet", () => {
-    const model = resolveSherpaSttModel({
-      modelId: "parakeet-tdt-0.6b-v2-int8",
-      modelDir: "/models/parakeet",
-    });
+function modelPaths(value: unknown): string[] {
+  if (typeof value === "string" && value.startsWith("models/")) return [value];
+  if (value && typeof value === "object") return Object.values(value).flatMap(modelPaths);
+  return [];
+}
 
-    expect(model).toEqual({
-      engine: {
-        kind: "nemo_transducer",
-        encoder: "/models/parakeet/encoder.int8.onnx",
-        decoder: "/models/parakeet/decoder.int8.onnx",
-        joiner: "/models/parakeet/joiner.int8.onnx",
-        tokens: "/models/parakeet/tokens.txt",
+describe("Sherpa STT model catalog", () => {
+  it.each(LOCAL_STT_MODEL_IDS)("validates and loads the catalog files for %s", (modelId) => {
+    const spec = getSherpaOnnxModelSpec(modelId);
+    const checked: string[] = [];
+    const OfflineRecognizer = vi.fn<new (options: unknown) => object>();
+    const recognizer = new SherpaOfflineRecognizerEngine(
+      {
+        modelDir: "models",
+        engine: getLocalSttEngine(modelId),
+        fileExists: (file) => {
+          checked.push(file);
+          return true;
+        },
+        loadNative: () => ({ OfflineRecognizer }),
       },
-      usesVad: false,
-    });
-  });
-
-  it("builds SenseVoice with inverse text normalization and VAD", () => {
-    const model = resolveSherpaSttModel({
-      modelId: "sense-voice-zh-en-ja-ko-yue-int8",
-      modelDir: "/models/sense-voice",
-    });
-
-    expect(model).toEqual({
-      engine: {
-        kind: "sense_voice",
-        model: "/models/sense-voice/model.int8.onnx",
-        tokens: "/models/sense-voice/tokens.txt",
-        useInverseTextNormalization: true,
-      },
-      usesVad: true,
-    });
-  });
-
-  it("references exactly the files the catalog declares", () => {
-    for (const modelId of LOCAL_STT_MODEL_IDS) {
-      const spec = getSherpaSttModelSpec(modelId);
-      const model = resolveSherpaSttModel({ modelId, modelDir: "/models" });
-      const referenced = Object.entries(model.engine)
-        .filter(([key]) => key !== "kind" && key !== "useInverseTextNormalization")
-        .map(([, value]) => String(value).replace("/models/", ""));
-
-      expect(referenced.sort()).toEqual([...spec.requiredFiles].sort());
-    }
+      pino({ level: "silent" }),
+    );
+    const expected = spec.requiredFiles.map((file) => `models/${file}`).sort();
+    expect(checked.sort()).toEqual(expected);
+    expect(OfflineRecognizer).toHaveBeenCalledOnce();
+    expect(modelPaths(OfflineRecognizer.mock.calls).sort()).toEqual(expected);
+    recognizer.free();
   });
 });

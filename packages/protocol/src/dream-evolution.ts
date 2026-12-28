@@ -203,17 +203,15 @@ export const DreamDirectionSnapshotSchema = z.object({
 });
 export type DreamDirectionSnapshot = z.infer<typeof DreamDirectionSnapshotSchema>;
 
-export const DreamDirectionEvolutionGetRequestSchema = z
-  .object({
-    type: z.literal("dream.direction.evolution.get.request"),
-    requestId: z.string(),
-    workspaceId: z.string(),
-    agentId: z.string(),
-    includeInferred: z.boolean().optional(),
-    page: z.number().int().nonnegative().optional(),
-    pageSize: z.number().int().min(1).max(200).optional(),
-  })
-  .strict();
+export const DreamDirectionEvolutionGetRequestSchema = z.object({
+  type: z.literal("dream.direction.evolution.get.request"),
+  requestId: z.string(),
+  workspaceId: z.string(),
+  agentId: z.string(),
+  includeInferred: z.boolean().optional(),
+  page: z.number().int().nonnegative().optional(),
+  pageSize: z.number().int().min(1).max(200).optional(),
+});
 export type DreamDirectionEvolutionGetRequest = z.infer<
   typeof DreamDirectionEvolutionGetRequestSchema
 >;
@@ -246,17 +244,15 @@ export const DreamEvolutionForkSchema = z.object({
 });
 export type DreamEvolutionFork = z.infer<typeof DreamEvolutionForkSchema>;
 
-export const DreamEvolutionGetRequestSchema = z
-  .object({
-    type: z.literal("dream.evolution.get.request"),
-    requestId: z.string(),
-    workspaceId: z.string(),
-    agentId: z.string(),
-    includeHeartbeats: z.boolean().optional(),
-    page: z.number().int().nonnegative().optional(),
-    pageSize: z.number().int().min(1).max(200).optional(),
-  })
-  .strict();
+export const DreamEvolutionGetRequestSchema = z.object({
+  type: z.literal("dream.evolution.get.request"),
+  requestId: z.string(),
+  workspaceId: z.string(),
+  agentId: z.string(),
+  includeHeartbeats: z.boolean().optional(),
+  page: z.number().int().nonnegative().optional(),
+  pageSize: z.number().int().min(1).max(200).optional(),
+});
 export type DreamEvolutionGetRequest = z.infer<typeof DreamEvolutionGetRequestSchema>;
 
 export const DreamEvolutionGetResponseSchema = z.object({
@@ -280,7 +276,6 @@ export const DreamEvolutionForkRequestSchema = z
     progressId: z.string().min(1).optional(),
     nodeId: z.string().min(1).optional(),
   })
-  .strict()
   .superRefine((message, context) => {
     const targets = [message.directionNodeId, message.progressId, message.nodeId].filter(Boolean);
     if (targets.length === 0) {

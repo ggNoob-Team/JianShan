@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 
 import {
   buildTeamInsights,
@@ -13,17 +13,8 @@ import {
   upsertRole,
 } from "./admin-data.js";
 
-const directories: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
-
 async function fixture(): Promise<string> {
-  const home = await mkdtemp(path.join(tmpdir(), "paseo-admin-data-"));
-  directories.push(home);
+  const home = await createTempDir("paseo-admin-data-");
   await Promise.all([
     mkdir(path.join(home, "agents", "project"), { recursive: true }),
     mkdir(path.join(home, "agent-actors"), { recursive: true }),

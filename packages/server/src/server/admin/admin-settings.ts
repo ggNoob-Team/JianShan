@@ -32,6 +32,14 @@ export function saveAdminConfig(paseoHome: string, incoming: unknown): Persisted
   if (!isRecord(incoming)) {
     throw new Error("配置必须是 JSON 对象");
   }
+  // Only the daemon password RPC can update authentication and revoke live sessions.
+  if (
+    isRecord(incoming.daemon) &&
+    isRecord(incoming.daemon.auth) &&
+    Object.hasOwn(incoming.daemon.auth, "password")
+  ) {
+    throw new Error("Use daemon set-password to change the daemon password.");
+  }
   const current = readAdminConfig(paseoHome);
   const merged = mergeSensitiveValues(current, incoming);
   savePersistedConfig(paseoHome, merged as PersistedConfig);

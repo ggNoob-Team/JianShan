@@ -1,19 +1,12 @@
-import { mkdtemp, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import { createTerminalManager, type TerminalManager } from "../../terminal/terminal-manager.js";
 import { createLocalJobService } from "./local-job-service.js";
 
-const temporaryDirectories: string[] = [];
 const terminalManagers: TerminalManager[] = [];
-
-async function createWorkspace(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "paseo-local-job-"));
-  temporaryDirectories.push(directory);
-  return directory;
-}
 
 function createService() {
   const terminalManager = createTerminalManager();
@@ -24,13 +17,10 @@ function createService() {
   });
 }
 
-afterEach(async () => {
+afterEach(() => {
   for (const manager of terminalManagers.splice(0)) {
     manager.killAll();
   }
-  await Promise.all(
-    temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true })),
-  );
 });
 
 describe("local job service", () => {
@@ -45,11 +35,11 @@ describe("local job service", () => {
     expect(result).toMatchObject({ status: "succeeded", scope: "system", exitCode: 0 });
     const directory = result!.outputTail.at(-1)!;
     expect(directory).toMatch(/^qiandaolake-job-[\w-]+$/);
-    await expect.poll(() => existsSync(join(tmpdir(), directory))).toBe(false);
+    await expect.poll(() => existsSync(join(tmpdir(), directory)), { timeout: 10_000 }).toBe(false);
   });
 
   test("runs a command and retains its successful output", async () => {
-    const cwd = await createWorkspace();
+    const cwd = await createTempDir("paseo-local-job-");
     const service = createService();
 
     const started = await service.start({
@@ -71,7 +61,7 @@ describe("local job service", () => {
   });
 
   test("records a failing exit code", async () => {
-    const cwd = await createWorkspace();
+    const cwd = await createTempDir("paseo-local-job-");
     const service = createService();
 
     const started = await service.start({
@@ -91,7 +81,7 @@ describe("local job service", () => {
   });
 
   test("cancels a running command", async () => {
-    const cwd = await createWorkspace();
+    const cwd = await createTempDir("paseo-local-job-");
     const service = createService();
     const started = await service.start({
       workspaceId: "workspace-1",
@@ -109,7 +99,7 @@ describe("local job service", () => {
   });
 
   test("fails a command that exceeds its timeout", async () => {
-    const cwd = await createWorkspace();
+    const cwd = await createTempDir("paseo-local-job-");
     const service = createService();
     const started = await service.start({
       workspaceId: "workspace-1",

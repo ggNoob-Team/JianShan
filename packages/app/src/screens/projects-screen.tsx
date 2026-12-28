@@ -1,24 +1,19 @@
-import { useCallback, useEffect, useMemo, useState, type Ref } from "react";
-import {
-  Pressable,
-  Text,
-  View,
-  type GestureResponderEvent,
-  type PressableStateCallbackType,
-} from "react-native";
-import { StyleSheet, useUnistyles } from "react-native-unistyles";
-import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Trash2 } from "lucide-react-native";
+import { useCallback, useEffect, useMemo } from "react";
+import { Text, View, type GestureResponderEvent } from "react-native";
+import ArrowDown from "lucide-react-native/icons/arrow-down";
+import ArrowUp from "lucide-react-native/icons/arrow-up";
+import GripVertical from "lucide-react-native/icons/grip-vertical";
+import Trash2 from "lucide-react-native/icons/trash";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import { DraggableList } from "@/components/draggable-list";
-import type {
-  DraggableListDragHandleProps,
-  DraggableRenderItemInfo,
-} from "@/components/draggable-list.types";
+import { DraggableList, DraggableListHandle } from "@/components/draggable-list";
+import type { DraggableRenderItemInfo } from "@/components/draggable-list.types";
 import { ProjectIconView } from "@/components/project-icon-view";
 import { Button } from "@/components/ui/button";
+import { SettingsCard, SettingsDetailRow } from "@/components/settings";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useSidebarProjectRemove } from "@/components/sidebar/project-actions";
-import { isWeb } from "@/constants/platform";
+import { ICON_SIZE } from "@/styles/theme";
 import { useProjects, type ProjectHostError } from "@/hooks/use-projects";
 import { appendMissingOrderKeys, applyStoredOrdering } from "@/hooks/sidebar-workspaces-view-model";
 import { useProjectIcons } from "@/projects/icons";
@@ -28,6 +23,8 @@ import { settingsStyles } from "@/styles/settings";
 import { openProjectSettings } from "@/navigation/settings-navigation";
 import type { ProjectHostEntry, ProjectSummary } from "@/utils/projects";
 import { hasVisibleOrderChanged, mergeWithRemainder } from "@/utils/sidebar-reorder";
+
+const DragGrip = withUnistyles(GripVertical, (theme) => ({ color: theme.colors.foregroundMuted }));
 
 interface ProjectsScreenProps {
   serverId: string;
@@ -134,15 +131,13 @@ export default function ProjectsScreen({ serverId }: ProjectsScreenProps) {
     projects: iconTargets,
   });
   const renderProject = useCallback(
-    ({ item, index, isActive, drag, dragHandleProps }: DraggableRenderItemInfo<HostProject>) => (
+    ({ item, index, isActive }: DraggableRenderItemInfo<HostProject>) => (
       <ProjectRow
         project={item.project}
         host={item.host}
         isFirst={index === 0}
         isLast={index === orderedHostProjects.length - 1}
         isDragging={isActive}
-        drag={drag}
-        dragHandleProps={dragHandleProps}
         iconDataUri={iconDataByProjectViewKey.get(item.project.viewKey) ?? null}
         onMove={moveProject}
       />
@@ -169,7 +164,7 @@ export default function ProjectsScreen({ serverId }: ProjectsScreenProps) {
   return (
     <View testID="projects-list">
       {scopedErrors.length > 0 ? <HostErrorsBanner errors={scopedErrors} /> : null}
-      <View style={settingsStyles.card}>
+      <SettingsCard>
         <DraggableList
           data={orderedHostProjects}
           keyExtractor={hostProjectKey}
@@ -179,7 +174,7 @@ export default function ProjectsScreen({ serverId }: ProjectsScreenProps) {
           useDragHandle
           testID="projects-draggable-list"
         />
-      </View>
+      </SettingsCard>
     </View>
   );
 }
@@ -206,8 +201,6 @@ interface ProjectRowProps {
   isFirst: boolean;
   isLast: boolean;
   isDragging: boolean;
-  drag: () => void;
-  dragHandleProps?: DraggableListDragHandleProps;
   iconDataUri: string | null;
   onMove: (projectViewKey: string, direction: "up" | "down") => void;
 }
@@ -218,17 +211,13 @@ function ProjectRow({
   isFirst,
   isLast,
   isDragging,
-  drag,
-  dragHandleProps,
   iconDataUri,
   onMove,
 }: ProjectRowProps) {
   const { t } = useTranslation();
-  const { theme } = useUnistyles();
   const { viewKey } = project;
   const { projectName } = host;
   const canReorder = !(isFirst && isLast);
-  const [isHovered, setIsHovered] = useState(false);
   const { isRemovingProject, handleRemoveProject } = useSidebarProjectRemove({
     project,
     displayName: projectName,
@@ -250,51 +239,27 @@ function ProjectRow({
     },
     [onMove, viewKey],
   );
-  const handleHoverIn = useCallback(() => setIsHovered(true), []);
-  const handleHoverOut = useCallback(() => setIsHovered(false), []);
-  const rowPressableStyle = useCallback(
-    ({ pressed }: PressableStateCallbackType) => [
-      styles.rowMainButton,
-      pressed && styles.rowPressed,
-    ],
-    [],
+  const handleRemove = useCallback(
+    (event: GestureResponderEvent) => {
+      event.stopPropagation();
+      handleRemoveProject();
+    },
+    [handleRemoveProject],
   );
-
-  const rowStyle = useMemo(
-    () => [
-      settingsStyles.row,
-      !isFirst && settingsStyles.rowBorder,
-      styles.row,
-      isHovered && styles.rowHovered,
-      isDragging && styles.rowDragging,
-    ],
-    [isDragging, isFirst, isHovered],
+  const leading = useMemo(
+    () => (
+      <View style={styles.leading}>
+        <ProjectRowIcon
+          iconDataUri={iconDataUri}
+          projectName={projectName}
+          projectViewKey={viewKey}
+        />
+      </View>
+    ),
+    [iconDataUri, projectName, viewKey],
   );
-
-  return (
-    <View style={rowStyle}>
-      <Pressable
-        style={rowPressableStyle}
-        onPress={handleNavigate}
-        onHoverIn={handleHoverIn}
-        onHoverOut={handleHoverOut}
-        accessibilityRole="button"
-        accessibilityLabel={t("settings.projectList.editProject", { projectName })}
-        testID={`project-row-${viewKey}`}
-      >
-        <View style={styles.rowMain}>
-          <View style={styles.leading}>
-            <ProjectRowIcon
-              iconDataUri={iconDataUri}
-              projectName={projectName}
-              projectViewKey={viewKey}
-            />
-          </View>
-          <Text style={settingsStyles.rowTitle} numberOfLines={1}>
-            {projectName}
-          </Text>
-        </View>
-      </Pressable>
+  const controls = useMemo(
+    () => (
       <View style={styles.rowActions}>
         {canReorder ? (
           <>
@@ -322,70 +287,46 @@ function ProjectRow({
           variant="ghost"
           size="sm"
           leftIcon={Trash2}
-          onPress={handleRemoveProject}
+          onPress={handleRemove}
           loading={isRemovingProject}
           disabled={isRemovingProject}
           accessibilityLabel={t("sidebar.project.actions.remove")}
           testID={`project-remove-${viewKey}`}
         />
-        <ChevronRight size={theme.iconSize.sm} color={theme.colors.foregroundMuted} />
       </View>
+    ),
+    [
+      canReorder,
+      handleMoveUp,
+      handleMoveDown,
+      handleRemove,
+      isFirst,
+      isLast,
+      isRemovingProject,
+      t,
+      viewKey,
+    ],
+  );
+  return (
+    <View style={[!isFirst && settingsStyles.rowBorder, isDragging && styles.rowDragging]}>
+      <SettingsDetailRow
+        leading={leading}
+        label={projectName}
+        onPress={handleNavigate}
+        accessibilityLabel={t("settings.projectList.editProject", { projectName })}
+        testID={`project-row-${viewKey}`}
+        control={controls}
+      />
       {canReorder ? (
-        <ProjectDragHandle
+        <DraggableListHandle
           accessibilityLabel={t("settings.projectList.reorderProject", { projectName })}
-          drag={drag}
-          dragHandleProps={dragHandleProps}
           style={styles.dragHandle}
           testID={`project-drag-${viewKey}`}
-        />
+        >
+          <DragGrip size={ICON_SIZE.sm} />
+        </DraggableListHandle>
       ) : null}
     </View>
-  );
-}
-
-function ProjectDragHandle({
-  accessibilityLabel,
-  drag,
-  dragHandleProps,
-  style,
-  testID,
-}: {
-  accessibilityLabel: string;
-  drag: () => void;
-  dragHandleProps?: DraggableListDragHandleProps;
-  style: object;
-  testID: string;
-}) {
-  const { theme } = useUnistyles();
-  const grip = <GripVertical size={theme.iconSize.sm} color={theme.colors.foregroundMuted} />;
-
-  if (isWeb && dragHandleProps) {
-    return (
-      <View
-        {...(dragHandleProps.attributes ?? {})}
-        {...(dragHandleProps.listeners ?? {})}
-        ref={dragHandleProps.setActivatorNodeRef as unknown as Ref<View>}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        style={style}
-        testID={testID}
-      >
-        {grip}
-      </View>
-    );
-  }
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      delayLongPress={180}
-      onLongPress={drag}
-      style={style}
-      testID={testID}
-    >
-      {grip}
-    </Pressable>
   );
 }
 
@@ -433,21 +374,6 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.palette.red[300],
     fontSize: theme.fontSize.sm,
   },
-  row: {
-    position: "relative",
-    gap: theme.spacing[3],
-  },
-  rowMainButton: {
-    flex: 1,
-    minWidth: 0,
-  },
-  rowMain: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing[3],
-  },
   dragHandle: {
     position: "absolute",
     left: 0,
@@ -463,13 +389,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[1],
     flexShrink: 0,
   },
-  rowHovered: {
-    backgroundColor: theme.colors.surface2,
-  },
   rowDragging: {
-    backgroundColor: theme.colors.surface3,
-  },
-  rowPressed: {
     backgroundColor: theme.colors.surface3,
   },
   leading: {

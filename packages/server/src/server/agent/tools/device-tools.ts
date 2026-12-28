@@ -1,11 +1,79 @@
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import type { LocalRuntimeSnapshot, LocalJobSnapshot } from "@getpaseo/protocol/messages";
+import {
+  LocalJobSnapshotSchema,
+  LocalRuntimeSnapshotSchema,
+  type LocalRuntimeSnapshot,
+  type LocalJobSnapshot,
+} from "@getpaseo/protocol/messages";
 import type { Logger } from "pino";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { ConnectedHosts } from "../../connected-hosts/index.js";
 import type { createHostResolver, HostOperations, ToolHosts } from "../host-operations/index.js";
 import type { PaseoToolConfig, PaseoToolExecutionContext, PaseoToolResult } from "./types.js";
+
+import { HostSummarySchema } from "@getpaseo/protocol/hosts";
+import { AgentStatusEnum, ProviderModeSchema } from "../mcp-shared.js";
+import type { BuiltInToolName } from "./tool-metadata.js";
+
+const deviceJobOutput = {
+  ...LocalJobSnapshotSchema.shape,
+  serverId: z.string(),
+  workspaceId: z.string().nullable(),
+  waitError: z.string().optional(),
+  next: z.string().optional(),
+};
+const deviceOutputs = {
+  device_list: {
+    originServerId: z.string().nullable(),
+    devices: z.array(
+      z.object({
+        serverId: z.string().nullable(),
+        name: z.string().nullable(),
+        remark: z.string().nullable(),
+        status: HostSummarySchema.shape.status,
+        online: z.boolean(),
+        sameUserOnly: z.boolean(),
+        controllable: z.boolean().nullable(),
+        capabilities: z.object({
+          executeCommand: z.boolean().nullable(),
+          delegate: z.boolean().nullable(),
+        }),
+        reason: z.string().optional(),
+      }),
+    ),
+  },
+  device_info: {
+    ...LocalRuntimeSnapshotSchema.shape,
+    serverId: z.string(),
+    systemJobs: z.boolean(),
+    providers: z
+      .array(
+        z.object({
+          provider: z.string(),
+          models: z.array(z.object({ id: z.string(), isDefault: z.boolean() })),
+        }),
+      )
+      .optional(),
+  },
+  device_exec: deviceJobOutput,
+  device_job_status: deviceJobOutput,
+  device_delegate: {
+    serverId: z.string(),
+    agentId: z.string(),
+    provider: z.string(),
+    subscribed: z.boolean(),
+    status: AgentStatusEnum,
+    cwd: z.string(),
+    workspaceId: z.string().optional(),
+    type: z.string(),
+    currentModeId: z.string().nullable(),
+    availableModes: z.array(ProviderModeSchema),
+    detached: z.boolean(),
+  },
+} satisfies Partial<Record<BuiltInToolName, z.ZodRawShape>>;
+
+type DeviceToolName = keyof typeof deviceOutputs;
 
 type Device = Awaited<ReturnType<ConnectedHosts["sharedDevices"]>>[number];
 type Resolver = ReturnType<typeof createHostResolver>;
@@ -15,7 +83,7 @@ interface Registration {
 }
 interface DeviceTools {
   registerTool(
-    name: string,
+    name: DeviceToolName,
     config: PaseoToolConfig,
     handler: (input: unknown, context: PaseoToolExecutionContext) => Promise<PaseoToolResult>,
   ): void;
@@ -23,7 +91,7 @@ interface DeviceTools {
   resolver: Resolver;
   enabled: (name: string) => boolean;
   actor: () => { clientName?: string; originServerId?: string | null };
-  notify: (serverId: string, agentId: string, device: Registration) => void;
+  notify: (serverId: string, agentId: string, registrationId: string) => Promise<boolean>;
   logger: Logger;
   callerAgentId?: string;
 }
@@ -247,7 +315,7 @@ export function registerDeviceTools(opts: DeviceTools) {
   const canTrack = enabled("get_local_job") && enabled("wait_local_job");
   const canExec = canInspect && enabled("start_local_job") && canTrack;
   function add<S extends z.ZodRawShape>(
-    name: string,
+    name: DeviceToolName,
     description: string,
     schema: S,
     run: (
@@ -258,46 +326,51 @@ export function registerDeviceTools(opts: DeviceTools) {
     ) => Promise<object>,
   ) {
     const inputSchema = z.object(schema).strict();
-    opts.registerTool(name, { description, inputSchema }, async (input, context) => {
-      const actor = opts.actor();
-      const audit = opts.logger.child({
-        tool: name,
-        callerAgentId: opts.callerAgentId,
-        clientName: actor.clientName,
-      });
-      try {
-        const hosts = opts.hosts();
-        if (!hosts.sharedDevices)
-          throw new DeviceError(
-            "unsupported_capability",
-            "Shared device routing is unavailable on this host.",
+    opts.registerTool(
+      name,
+      { description, inputSchema, outputSchema: deviceOutputs[name] },
+      async (input, context) => {
+        const actor = opts.actor();
+        const audit = opts.logger.child({
+          tool: name,
+          callerAgentId: opts.callerAgentId,
+          clientName: actor.clientName,
+        });
+        try {
+          const hosts = opts.hosts();
+          if (!hosts.sharedDevices)
+            throw new DeviceError(
+              "unsupported_capability",
+              "Shared device routing is unavailable on this host.",
+            );
+          const rows = await hosts.sharedDevices(actor.clientName);
+          const data = await run(inputSchema.parse(input), rows, actor, context);
+          audit.info(
+            {
+              serverId: "serverId" in data ? data.serverId : undefined,
+              jobId: "jobId" in data ? data.jobId : undefined,
+              agentId: "agentId" in data ? data.agentId : undefined,
+            },
+            "Device tool completed",
           );
-        const rows = await hosts.sharedDevices(actor.clientName);
-        const data = await run(inputSchema.parse(input), rows, actor, context);
-        audit.info(
-          {
-            serverId: "serverId" in data ? data.serverId : undefined,
-            jobId: "jobId" in data ? data.jobId : undefined,
-            agentId: "agentId" in data ? data.agentId : undefined,
-          },
-          "Device tool completed",
-        );
-        return { content: [], structuredContent: data };
-      } catch (error) {
-        const failure = {
-          code: error instanceof Error && "code" in error ? error.code : "device_operation_failed",
-          error: error instanceof Error ? error.message : String(error),
-          ...(error instanceof DeviceError && error.choices ? { choices: error.choices } : {}),
-          ...(error instanceof Error && "outcome" in error ? { outcome: error.outcome } : {}),
-        };
-        audit.warn({ code: failure.code }, "Device tool failed");
-        return {
-          isError: true,
-          content: [{ type: "text", text: JSON.stringify(failure) }],
-          structuredContent: failure,
-        };
-      }
-    });
+          return { content: [], structuredContent: data };
+        } catch (error) {
+          const failure = {
+            code:
+              error instanceof Error && "code" in error ? error.code : "device_operation_failed",
+            error: error instanceof Error ? error.message : String(error),
+            ...(error instanceof DeviceError && error.choices ? { choices: error.choices } : {}),
+            ...(error instanceof Error && "outcome" in error ? { outcome: error.outcome } : {}),
+          };
+          audit.warn({ code: failure.code }, "Device tool failed");
+          return {
+            isError: true,
+            content: [{ type: "text", text: JSON.stringify(failure) }],
+            structuredContent: failure,
+          };
+        }
+      },
+    );
   }
   add(
     "device_list",
@@ -326,7 +399,7 @@ export function registerDeviceTools(opts: DeviceTools) {
   );
 
   function remote<S extends z.ZodRawShape>(
-    name: string,
+    name: DeviceToolName,
     description: string,
     schema: S,
     run: (args: z.infer<z.ZodObject<S>>, target: Target) => Promise<object>,
@@ -420,7 +493,7 @@ export function registerDeviceTools(opts: DeviceTools) {
   if (canDelegate)
     remote(
       "device_delegate",
-      "Delegate an authorized natural-language task to a new agent on a shared remote computer. Discover choices via device_info. Pass the target provider or provider/model, not a local default. Completion notifications default on.",
+      "Delegate an authorized natural-language task to a new agent on a shared remote computer. Discover choices via device_info. Pass the target provider or provider/model, not a local default. A durable subscription defaults on; use unsubscribe_agent to stop updates.",
       {
         device,
         ...workspace,
@@ -445,8 +518,10 @@ export function registerDeviceTools(opts: DeviceTools) {
           context,
         );
         const child = z.object({ agentId: text }).passthrough().parse(result.structuredContent);
-        if (args.notifyOnFinish !== false) opts.notify(serverId, child.agentId, pin);
-        return { ...child, provider };
+        const subscribed =
+          args.notifyOnFinish !== false &&
+          (await opts.notify(serverId, child.agentId, pin.registrationId));
+        return { ...child, provider, subscribed };
       },
     );
 }

@@ -4,6 +4,7 @@ import {
   MAX_FILE_UPLOAD_BYTES,
   MAX_FILE_UPLOAD_LABEL,
 } from "@getpaseo/protocol/file-upload-limits";
+import { useRefreshFileFilterResults } from "@/file-explorer/filter";
 import { useFilePicker } from "@/hooks/use-file-picker";
 import { useFileExplorerActions } from "@/hooks/use-file-explorer-actions";
 import { useToast } from "@/contexts/toast-context";
@@ -15,12 +16,12 @@ import {
   type FileUploadItem,
   type FileUploadRunner,
 } from "@/stores/upload-store";
+import type { WorkspaceRef } from "@/workspace/ref";
 import type { SelectedFile } from "@/attachments/selected-file";
 import { setKeepScreenOn } from "@/utils/keep-screen-on";
 
 interface UseFileUploadParams {
-  serverId: string;
-  workspaceId?: string | null;
+  workspace: WorkspaceRef;
   workspaceRoot: string;
   canResume: boolean;
 }
@@ -39,22 +40,22 @@ interface FileUploadControls {
  * Files pane can show failures and resume them later.
  */
 export function useFileUpload({
-  serverId,
-  workspaceId,
+  workspace,
   workspaceRoot,
   canResume,
 }: UseFileUploadParams): FileUploadControls {
+  const { serverId, workspaceId } = workspace;
   const { t } = useTranslation();
   const toast = useToast();
   const { pickFiles } = useFilePicker();
+  const refreshFilterResults = useRefreshFileFilterResults(serverId);
   const { uploadFileEntry, requestFileEntryUploadStatus, requestDirectoryListing } =
     useFileExplorerActions({
-      serverId,
-      workspaceId,
+      workspace,
       workspaceRoot,
     });
   const scope = useMemo(
-    () => ({ serverId, workspaceId: workspaceId ?? null, workspaceRoot }),
+    () => ({ serverId, workspaceId, workspaceRoot }),
     [serverId, workspaceId, workspaceRoot],
   );
   const isUploading = useUploadStore((state) => hasActiveFileUploads(state.uploads, scope));
@@ -111,6 +112,7 @@ export function useFileUpload({
           onProgress: input.onProgress,
         });
         if (payload.success) {
+          void refreshFilterResults();
           await requestDirectoryListing(input.item.parentPath, {
             recordHistory: false,
             setCurrentPath: false,
@@ -168,7 +170,14 @@ export function useFileUpload({
       getReceivedBytes: readReceivedBytes,
       upload: uploadItem,
     };
-  }, [canResume, requestDirectoryListing, requestFileEntryUploadStatus, t, uploadFileEntry]);
+  }, [
+    canResume,
+    refreshFilterResults,
+    requestDirectoryListing,
+    requestFileEntryUploadStatus,
+    t,
+    uploadFileEntry,
+  ]);
 
   const uploadFiles = useCallback(
     async (parentPath: string): Promise<number> => {
@@ -209,7 +218,7 @@ export function useFileUpload({
       const items = files.map((file: SelectedFile) => ({
         id: crypto.randomUUID(),
         serverId,
-        workspaceId: workspaceId ?? null,
+        workspaceId,
         workspaceRoot,
         parentPath,
         fileName: file.fileName,

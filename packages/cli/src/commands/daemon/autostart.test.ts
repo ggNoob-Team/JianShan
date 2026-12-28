@@ -33,6 +33,9 @@ describe("daemon autostart", () => {
     expect(updated).toContain(`ExecStart="/new/paseo" "daemon" "start" "--home" "${current}"`);
     expect(updated).toContain(`ExecStop="/new/paseo" "daemon" "stop" "--home" "${current}"`);
     expect(updated).toContain("TimeoutStartSec=900");
+    const refreshed = updatedStartup(unit, "linux", { npm_lifecycle_event: "postinstall" });
+    const cliEntry = path.join(path.dirname(process.argv[1]!), "index.js");
+    expect(refreshed).toContain(`ExecStart="${process.execPath}" "${cliEntry}" "daemon" "start"`);
     const custom = unit.replaceAll(legacy, "/tmp/custom");
     expect(updatedStartup(custom, "linux", env)).toBe(custom);
   });

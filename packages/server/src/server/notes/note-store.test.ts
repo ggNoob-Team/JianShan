@@ -1,20 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 import { NoteStore } from "./note-store.js";
 
-const directories: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
-
 async function createStore(): Promise<{ store: NoteStore; paseoHome: string }> {
-  const paseoHome = await mkdtemp(path.join(tmpdir(), "paseo-notes-"));
-  directories.push(paseoHome);
+  const paseoHome = await createTempDir("paseo-notes-");
   return { store: new NoteStore(paseoHome), paseoHome };
 }
 
@@ -83,7 +74,7 @@ describe("NoteStore", () => {
   test("reads a legacy one-note-per-project file as one note per entry", async () => {
     const { store, paseoHome } = await createStore();
     const notesDirectory = path.join(paseoHome, "notes");
-    await rm(notesDirectory, { recursive: true, force: true });
+    await removeTempDir(notesDirectory);
     await import("node:fs/promises").then(({ mkdir }) =>
       mkdir(notesDirectory, { recursive: true }),
     );

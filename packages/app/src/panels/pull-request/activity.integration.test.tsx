@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { waitFor } from "@testing-library/dom";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const noop = () => {};
-const toastApi = { show: noop, error: noop, copied: noop };
+const toastApi = { show: () => noop, error: noop, copied: noop };
 const roots: ReturnType<typeof createRoot>[] = [];
 function render(children: ReactNode) {
   const container = document.createElement("div");
@@ -35,9 +35,10 @@ import { useRetainedPullRequestData } from "./data";
 import { useWorkspacePullRequestDiscovery } from "./discovery";
 import { useSessionStore } from "@/stores/session-store";
 import { collectAllTabs, useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
+import { workspaceRef } from "@/workspace/ref";
 const serverId = "pr-demand",
   workspaceId = "workspace",
-  workspaceKey = `${serverId}:${workspaceId}`,
+  workspaceKey = workspaceRef(serverId, workspaceId).key,
   cwd = "/repo";
 function Content() {
   const data = useRetainedPullRequestData({ serverId, cwd }, "content");
@@ -124,6 +125,8 @@ beforeEach(async () => {
           workspaceKind: "local_checkout",
           name: "main",
           status: "done",
+          createdAt: null,
+          lastUserMessageAt: null,
           statusEnteredAt: null,
           archivingAt: null,
           diffStat: null,

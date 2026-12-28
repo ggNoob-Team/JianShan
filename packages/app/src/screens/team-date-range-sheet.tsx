@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
 import { Button } from "@/components/ui/button";
 import { PressHighlight } from "@/components/ui/press-highlight";
@@ -272,7 +273,7 @@ export function TeamDateRangeSheet({
       <View style={styles.monthHeader}>
         <Button
           variant="ghost"
-          size="xs"
+          size="sm"
           accessibilityLabel="上个月"
           leftIcon={ChevronLeft}
           onPress={showPreviousMonth}
@@ -280,7 +281,7 @@ export function TeamDateRangeSheet({
         <Text style={styles.monthTitle}>{formatMonth(viewMonth)}</Text>
         <Button
           variant="ghost"
-          size="xs"
+          size="sm"
           accessibilityLabel="下个月"
           disabled={!canGoNext}
           leftIcon={ChevronRight}

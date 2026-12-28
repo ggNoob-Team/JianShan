@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { access, chmod, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import {
   defaultPaseoHome,
   initializeDefaultPaseoHome,
@@ -300,7 +299,7 @@ function autostartInvocation(
   // During global installation argv[1] is postinstall.js, not the CLI.
   const entry =
     env.npm_lifecycle_event === "postinstall"
-      ? fileURLToPath(new URL("../../index.js", import.meta.url))
+      ? path.join(path.dirname(process.argv[1]!), "index.js")
       : process.argv[1]!;
   return [
     ...(cliShim ? [cliShim] : [process.execPath, entry]),
