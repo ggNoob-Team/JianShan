@@ -1,54 +1,73 @@
 import { useMemo } from "react";
-import { PluginClientStateProvider } from "@getpaseo/plugin/client/host";
-import type { PluginTheme } from "@getpaseo/plugin";
-import { withUnistyles } from "react-native-unistyles";
-import { useIsCompactFormFactor } from "@/constants/layout";
-import { usePaneContext } from "@/panels/pane-context";
-import { useHosts } from "@/runtime/host-runtime";
-import { createPluginClientStateSource } from "@/plugins/client-state/source";
-import { usePluginHostNavigation } from "@/plugins/host-navigation";
+import type { PluginFilePanelProps } from "@getpaseo/plugin/client";
+import { StyleSheet } from "react-native-unistyles";
+import { MarkdownOccurrenceContext } from "@/components/markdown/occurrence-context";
+import { BottomSafeAreaInset } from "@/components/ui/bottom-safe-area-inset";
+import { usePanelTab } from "@/panels/panel-instance-attributes";
+import { usePaneFocus } from "@/panels/pane-context";
 import { PluginInstallationProvider } from "@/plugins/installation-provider";
+import { usePluginOpenScreen } from "@/plugins/navigation";
 import { SurfaceErrorBoundary } from "@/plugins/surface-error-boundary";
-import { resolvePluginPlatform } from "@/plugins/platform";
-import { toPluginTheme } from "@/plugins/theme";
-import type { Theme } from "@/styles/theme";
+import { PluginSurfaceScope } from "@/plugins/shortcuts";
 import type { BuiltinFilePanelProps, PluginFilePanel } from "./panels";
 
-type Props = Pick<BuiltinFilePanelProps, "file" | "tab" | "location"> & { panel: PluginFilePanel };
+type PluginFilePanelHostProps = Omit<BuiltinFilePanelProps, "tab"> & {
+  panel: PluginFilePanel;
+  suspendPendingSave?: () => () => void;
+};
 
-function PluginHost({ panel, file, tab, location, theme }: Props & { theme: PluginTheme }) {
-  const { workspaceId } = usePaneContext();
+function MountedPluginFilePanel({
+  panel,
+  suspendPendingSave,
+  ...props
+}: Omit<PluginFilePanelProps, "tab"> & {
+  panel: PluginFilePanel;
+  suspendPendingSave?: () => () => void;
+}) {
+  const tab = usePanelTab({ suspendPendingSave });
+  const Component = panel.contribution.Component;
+  return <Component {...props} tab={tab} />;
+}
+
+export function PluginFilePanelHost({
+  panel,
+  suspendPendingSave,
+  ...props
+}: PluginFilePanelHostProps) {
   const { plugin, contribution } = panel;
-  const serverId = plugin.serverId;
-  const compact = useIsCompactFormFactor();
-  const hosts = useHosts();
-  const navigation = usePluginHostNavigation(serverId);
-  const stateSource = useMemo(() => createPluginClientStateSource(serverId), [serverId]);
-  const hostLabel = hosts.find((host) => host.serverId === serverId)?.label ?? serverId;
-  const host = useMemo(() => ({ id: serverId, label: hostLabel }), [serverId, hostLabel]);
-  const layout = useMemo(() => ({ compact, platform: resolvePluginPlatform() }), [compact]);
+  const openScreen = usePluginOpenScreen(plugin);
+  const { isInteractive } = usePaneFocus();
   const Component = contribution.Component;
+  const occurrenceContext = useMemo(
+    () => ({
+      occurrenceKey: `plugin-file-panel:${plugin.serverId}:${plugin.id}:${panel.id}:${props.file.path}`,
+      ephemeral: true,
+    }),
+    [panel.id, plugin.id, plugin.serverId, props.file.path],
+  );
   return (
-    <SurfaceErrorBoundary installation={plugin} Surface={Component} key={panel.id}>
-      <PluginInstallationProvider plugin={plugin}>
-        <PluginClientStateProvider source={stateSource}>
-          <Component
-            theme={theme}
-            host={host}
-            layout={layout}
-            navigation={navigation}
-            workspaceId={workspaceId}
-            file={file}
-            tab={tab}
-            location={location}
-          />
-        </PluginClientStateProvider>
-      </PluginInstallationProvider>
-    </SurfaceErrorBoundary>
+    <BottomSafeAreaInset style={styles.container} testID="plugin-file-panel-safe-area">
+      <SurfaceErrorBoundary installation={plugin} Surface={Component} key={panel.id}>
+        <PluginInstallationProvider plugin={plugin}>
+          <MarkdownOccurrenceContext.Provider value={occurrenceContext}>
+            <PluginSurfaceScope active={isInteractive}>
+              <MountedPluginFilePanel
+                {...props}
+                openScreen={openScreen}
+                panel={panel}
+                suspendPendingSave={suspendPendingSave}
+              />
+            </PluginSurfaceScope>
+          </MarkdownOccurrenceContext.Provider>
+        </PluginInstallationProvider>
+      </SurfaceErrorBoundary>
+    </BottomSafeAreaInset>
   );
 }
-const ThemedHost = withUnistyles(PluginHost);
-const themeMapping = (theme: Theme) => ({ theme: toPluginTheme(theme) });
-export function PluginFilePanelHost(props: Props) {
-  return <ThemedHost {...props} uniProps={themeMapping} />;
-}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    minHeight: 0,
+  },
+});

@@ -4,7 +4,7 @@ import { expect, test } from "../support/fixtures";
 import { getServerId } from "../support/helpers/server-id";
 import { buildSettingsHostSectionRoute } from "../../src/utils/host-routes";
 
-test("the daemon role restores the team entry and Host overview identity", async ({
+test("the daemon role restores the team entry and daemon settings identity", async ({
   page,
   withWorkspace,
 }) => {
@@ -45,7 +45,7 @@ test("the daemon role restores the team entry and Host overview identity", async
     )
     .toBe("admin");
 
-  await page.goto(buildSettingsHostSectionRoute(getServerId(), "host"));
+  await page.goto(buildSettingsHostSectionRoute(getServerId(), "daemon"));
   await expect(page.getByTestId("host-page-client-role")).toHaveText(/测试角色 · (管理员|Admin)/, {
     timeout: 30_000,
   });

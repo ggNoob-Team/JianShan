@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { decideQuickInputSend, resolveQuickInputSendAttempt } from "./send";
 
 describe("decideQuickInputSend", () => {
+  it("steers on a host that cannot queue without interrupting the running turn", () => {
+    expect(
+      decideQuickInputSend({
+        sendBehavior: "queue",
+        hasPendingPermission: false,
+        isRunning: true,
+        hostHasMessageQueue: false,
+      }),
+    ).toEqual({ kind: "send", activeTurnBehavior: "steer" });
+  });
+
   it.each([
     ["steer", false, false, { kind: "send", activeTurnBehavior: "steer" }],
     ["interrupt", false, false, { kind: "send", activeTurnBehavior: "interrupt" }],
@@ -11,9 +22,14 @@ describe("decideQuickInputSend", () => {
   ] as const)(
     "resolves %s with pendingPermission=%s and running=%s",
     (sendBehavior, hasPendingPermission, isRunning, expected) => {
-      expect(decideQuickInputSend({ sendBehavior, hasPendingPermission, isRunning })).toEqual(
-        expected,
-      );
+      expect(
+        decideQuickInputSend({
+          sendBehavior,
+          hasPendingPermission,
+          isRunning,
+          hostHasMessageQueue: true,
+        }),
+      ).toEqual(expected);
     },
   );
 });

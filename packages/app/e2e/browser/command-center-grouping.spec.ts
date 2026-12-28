@@ -6,6 +6,7 @@ import { seedWorkspace } from "../support/helpers/seed-client";
 const GROUP_BY_STATUS = "Group by status";
 const GROUP_BY_PROJECT = "Group by project";
 const GROUP_BY_HOST = "Group by host";
+const NO_GROUPING = "No grouping";
 
 // Result rows carry no testID of their own, so the entries are addressed by their visible label.
 async function runGroupingEntry(page: Page, label: string, absent: string[]): Promise<void> {
@@ -38,7 +39,7 @@ test.describe("Command center sidebar grouping", () => {
 
       // Query-only: the grouping entry stays out of the default empty-query list.
       const panel = await openCommandCenter(page);
-      for (const label of [GROUP_BY_PROJECT, GROUP_BY_STATUS, GROUP_BY_HOST]) {
+      for (const label of [GROUP_BY_PROJECT, GROUP_BY_STATUS, GROUP_BY_HOST, NO_GROUPING]) {
         await expect(panel.getByText(label, { exact: true })).toHaveCount(0);
       }
       await page.keyboard.press("Escape");
@@ -52,11 +53,13 @@ test.describe("Command center sidebar grouping", () => {
       await page.reload();
       await expect(statusList).toBeVisible({ timeout: 30_000 });
 
-      // Host grouping is a sectioned mode too, so it renders the grouped list rather than the
-      // project list it is one step away from.
+      // Host and flat grouping share the same scroll host.
       await runGroupingEntry(page, GROUP_BY_HOST, [GROUP_BY_PROJECT, GROUP_BY_STATUS]);
       await expect(statusList).toBeVisible({ timeout: 30_000 });
       await expect(projectList).toHaveCount(0);
+
+      await runGroupingEntry(page, NO_GROUPING, [GROUP_BY_PROJECT, GROUP_BY_STATUS, GROUP_BY_HOST]);
+      await expect(page.getByTestId("sidebar-status-group-rows-all")).toBeVisible();
 
       // Grouping persists, so the run must leave the sidebar back in project mode.
       await runGroupingEntry(page, GROUP_BY_PROJECT, [GROUP_BY_STATUS, GROUP_BY_HOST]);

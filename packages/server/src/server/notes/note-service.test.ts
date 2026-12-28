@@ -1,16 +1,6 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import { NoteService } from "./note-service.js";
-
-const directories: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
 
 const PROJECTS = [
   {
@@ -40,8 +30,7 @@ const PROJECTS = [
 ];
 
 async function createService() {
-  const paseoHome = await mkdtemp(path.join(tmpdir(), "paseo-notes-service-"));
-  directories.push(paseoHome);
+  const paseoHome = await createTempDir("paseo-notes-service-");
   return new NoteService({
     paseoHome,
     projectRegistry: {

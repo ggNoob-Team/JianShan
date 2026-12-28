@@ -1,5 +1,6 @@
 import { Text, View } from "react-native";
-import { Network, ShieldCheck } from "lucide-react-native";
+import Network from "lucide-react-native/icons/network";
+import ShieldCheck from "lucide-react-native/icons/shield-check";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

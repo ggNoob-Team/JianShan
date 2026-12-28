@@ -56,7 +56,7 @@ export const NoteListRow = memo(function NoteListRow({
       </View>
       <Button
         variant="ghost"
-        size="xs"
+        size="sm"
         onPress={handleOpen}
         style={styles.detailsButton}
         textStyle={styles.detailsLabel}

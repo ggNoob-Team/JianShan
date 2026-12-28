@@ -1,7 +1,9 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { Check, Upload, X } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import Upload from "lucide-react-native/icons/upload";
+import X from "lucide-react-native/icons/x";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { Button } from "@/components/ui/button";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
@@ -125,7 +127,7 @@ function FileUploadProgressRow({
         {canResume ? (
           <Button
             variant="secondary"
-            size="xs"
+            size="sm"
             onPress={handleResume}
             testID={`file-upload-resume-${item.id}`}
           >

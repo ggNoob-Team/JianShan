@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { TeamMetricBucket } from "@getpaseo/protocol/team-insights";
-import { ChevronRight } from "lucide-react-native";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import type { Theme } from "@/styles/theme";
 import { PressHighlight } from "@/components/ui/press-highlight";
 

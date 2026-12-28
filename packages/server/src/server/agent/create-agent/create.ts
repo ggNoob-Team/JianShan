@@ -1,4 +1,5 @@
-import type { AgentPromptSource, AgentMessageDelivery } from "../agent-messages/index.js";
+import type { AgentSubscriptions } from "../agent-subscriptions/index.js";
+import type { AgentPromptSource } from "../agent-messages/index.js";
 import type { Logger } from "pino";
 
 import type { TerminalManager } from "../../../terminal/terminal-manager.js";
@@ -17,19 +18,32 @@ import type { AgentPromptInput, AgentRunOptions, AgentSessionConfig } from "../a
 import type { AgentStorage } from "../agent-storage.js";
 import type { AgentOwner } from "../agent-owner.js";
 import type { ProviderSnapshotManager } from "../provider-snapshot-manager.js";
-import { setupFinishNotification, startCreatedAgentInitialPrompt } from "../agent-prompt.js";
+import { startCreatedAgentInitialPrompt } from "../agent-prompt.js";
 import { resolveCreateAgentTitles } from "../create-agent-title.js";
-import { buildAgentPrompt } from "../prompt-attachments.js";
-import { normalizeClientMessageId, resolveClientMessageId } from "../../client-message-id.js";
+import { resolveAgentPrompt, type ResolvedAgentPrompt } from "../prompt-attachments.js";
+import { resolveClientMessageId } from "../../client-message-id.js";
 import { resolveRequiredProviderModel, type ResolvedProviderModel } from "../mcp-shared.js";
-import { resolveCreateAgentIntent } from "./intent.js";
 import {
   resolveWorkspaceCreatedBy,
   resolveWorkspaceCreationOwner,
 } from "../../workspace-ownership.js";
+import {
+  inheritAgentBackground,
+  inheritWorkspaceBackground,
+  resolveCreateAgentIntent,
+} from "./intent.js";
+import type { ProviderOptions, UploadedImage } from "@getpaseo/protocol/agent-types";
+import { foldFeatureValues, type LegacyFeatureValues } from "../option-controls.js";
+
+/** How a workspace this creation makes inherits its creator's visibility. */
+interface McpWorkspaceIntent {
+  createdBy?: AgentActor;
+  background?: boolean;
+  callerWorkspaceId?: string;
+}
 
 export interface CreateAgentCommandDependencies {
-  agentMessages?: AgentMessageDelivery;
+  agentSubscriptions?: AgentSubscriptions;
   agentManager: AgentManager;
   agentStorage: AgentStorage;
   logger: Logger;
@@ -46,22 +60,26 @@ export interface CreateAgentCommandDependencies {
 export type EnsureWorkspaceForCreate = (
   cwd: string,
   firstAgentContext?: FirstAgentContext,
-  context?: { callerWorkspaceId?: string; createdBy?: AgentActor },
+  context?: McpWorkspaceIntent,
 ) => Promise<string>;
 
 export interface CreateAgentFromSessionInput {
   kind: "session";
   onAgentReady?: (agent: ManagedAgent) => Promise<void>;
   agentId?: string;
-  config: AgentSessionConfig;
+  /** Wire configs from older clients can still carry `featureValues`; they are folded on entry. */
+  config: AgentSessionConfig & LegacyFeatureValues;
   workspaceId: string;
+  background: boolean;
   initialPrompt?: string;
   source?: AgentPromptSource;
   clientMessageId?: string;
   outputSchema?: Record<string, unknown>;
   images?: Array<{ data: string; mimeType: string }>;
   attachments?: AgentAttachment[];
+  resolvedPrompt?: ResolvedAgentPrompt;
   labels: Record<string, string>;
+  metadata?: CreateAgentOptions["metadata"];
   env?: Record<string, string>;
   provisionalTitle: string | null;
   firstAgentContext: FirstAgentContext;
@@ -77,13 +95,15 @@ export interface CreateAgentFromMcpInput {
   cwd?: string;
   workspaceId?: string;
   thinking?: string;
-  features?: Record<string, unknown>;
+  providerOptions?: ProviderOptions;
   labels?: Record<string, string>;
   mode?: string;
   unattended?: boolean;
   promptFailure?: CreateAgentPromptFailureMode;
-  notifyOnFinish: boolean;
+  subscribe: boolean;
   internal?: boolean;
+  /** Omitted with a caller, the caller agent's own background applies. */
+  background?: boolean;
   detached?: boolean;
   owner?: AgentOwner;
   env?: Record<string, string>;
@@ -153,6 +173,7 @@ interface ResolvedCreateAgent {
   config: AgentSessionConfig;
   createOptions: CreateAgentOptions;
   prompt?: AgentPromptInput;
+  uploadedImages?: readonly UploadedImage[];
   source?: AgentPromptSource;
   runOptions?: AgentRunOptions;
   promptFailure: CreateAgentPromptFailureMode;
@@ -183,28 +204,29 @@ export async function createAgentCommand(
   if (input.kind === "mcp") {
     input.onCreated?.({ agentId: snapshot.id, createdWorktree: resolved.createdWorktree ?? null });
   }
-  const stopNotification =
-    input.kind === "mcp" &&
-    input.notifyOnFinish &&
-    input.callerAgentId &&
-    resolved.prompt !== undefined
-      ? setupFinishNotification({
-          agentMessages: requireAgentMessages(dependencies),
-          agentManager: dependencies.agentManager,
-          agentStorage: dependencies.agentStorage,
-          childAgentId: snapshot.id,
-          callerAgentId: input.callerAgentId,
-          // Detached agents have no parent label, but still notify their creator.
-          requireParentOwnership: !(input.detached ?? false),
-          logger: dependencies.logger,
-        })
-      : undefined;
+  const shouldSubscribe = input.kind === "mcp" && input.subscribe && Boolean(input.callerAgentId);
+  if (shouldSubscribe && input.callerAgentId) {
+    await requireAgentSubscriptions(dependencies).subscribe({
+      subscriberAgentId: input.callerAgentId,
+      targetAgentId: snapshot.id,
+      boundToParent: !(input.detached ?? false),
+      initiallyActive: resolved.prompt !== undefined,
+      awaitingInitialRun: resolved.prompt !== undefined,
+    });
+  }
 
   if (resolved.prompt !== undefined) {
-    const sendResult = await sendInitialPrompt(dependencies, resolved, snapshot).catch((error) => {
-      stopNotification?.();
-      throw error;
-    });
+    const sendResult = await sendInitialPrompt(dependencies, resolved, snapshot).catch(
+      async (error) => {
+        if (shouldSubscribe && input.callerAgentId) {
+          await dependencies.agentSubscriptions?.unsubscribe({
+            subscriberAgentId: input.callerAgentId,
+            targetAgentId: snapshot.id,
+          });
+        }
+        throw error;
+      },
+    );
     initialPromptStarted = sendResult.started;
     liveSnapshot = sendResult.liveSnapshot;
     initialPromptError = sendResult.error ?? null;
@@ -224,31 +246,38 @@ async function resolveSessionCreateAgent(
   input: CreateAgentFromSessionInput,
 ): Promise<ResolvedCreateAgent> {
   const trimmedPrompt = input.initialPrompt?.trim();
-  const builtSessionConfig = input.config;
+  const builtSessionConfig = foldFeatureValues(input.config);
   const resolvedCreateConfig = await dependencies.providerSnapshotManager.resolveCreateConfig({
     cwd: builtSessionConfig.cwd,
     provider: builtSessionConfig.provider,
     requestedMode: builtSessionConfig.modeId,
-    featureValues: builtSessionConfig.featureValues,
+    providerOptions: builtSessionConfig.providerOptions,
     parent: null,
     unattended: false,
   });
   const sessionConfig: AgentSessionConfig = {
     ...builtSessionConfig,
     modeId: resolvedCreateConfig.modeId,
-    featureValues: resolvedCreateConfig.featureValues,
+    providerOptions: resolvedCreateConfig.providerOptions,
   };
-  const prompt = buildAgentPrompt(trimmedPrompt ?? "", input.images, input.attachments);
+  const { prompt, uploadedImages } =
+    input.resolvedPrompt ??
+    (await resolveAgentPrompt({
+      paseoHome: dependencies.paseoHome,
+      text: trimmedPrompt ?? "",
+      images: input.images,
+      attachments: input.attachments,
+      logger: dependencies.logger,
+    }));
   const hasPromptContent = Array.isArray(prompt) ? prompt.length > 0 : prompt.length > 0;
-  const clientMessageId = normalizeClientMessageId(input.clientMessageId);
-  const runOptions: AgentRunOptions | undefined =
-    input.outputSchema || clientMessageId || input.actor
-      ? {
-          ...(input.outputSchema ? { outputSchema: input.outputSchema } : {}),
-          ...(clientMessageId ? { clientMessageId } : {}),
-          ...(input.actor ? { actor: input.actor } : {}),
-        }
-      : undefined;
+  // The first message is recorded under its id, with its images. Clients that send none (the
+  // CLI, plugins) get one here, as the app's own sends already carry one.
+  const clientMessageId = resolveClientMessageId(input.clientMessageId);
+  const runOptions: AgentRunOptions = {
+    ...(input.outputSchema ? { outputSchema: input.outputSchema } : {}),
+    clientMessageId,
+    ...(input.actor ? { actor: input.actor } : {}),
+  };
   const workspaceId = input.workspaceId;
   const workspaceOwner = await resolveExistingWorkspaceOwner(dependencies, workspaceId);
   const createdBy = workspaceOwner
@@ -258,7 +287,9 @@ async function resolveSessionCreateAgent(
   return {
     config: sessionConfig,
     createOptions: {
+      approveProjectResources: true,
       labels: input.labels,
+      metadata: input.metadata,
       initialPrompt: trimmedPrompt,
       env: input.env,
       initialTitle: input.provisionalTitle,
@@ -267,15 +298,15 @@ async function resolveSessionCreateAgent(
       // provider session either. Same as the daemon's own ephemeral helpers.
       ...(sessionConfig.internal ? { persistSession: false } : {}),
       workspaceId: requireResolvedWorkspaceId(workspaceId),
+      background: input.background,
     },
     prompt: hasPromptContent ? prompt : undefined,
+    ...(uploadedImages.length > 0 ? { uploadedImages } : {}),
     source: input.source,
     runOptions,
     // Registration commits creation. First-turn failures belong to the created agent.
     promptFailure: "return-error",
-    promptLogger: dependencies.logger.child({
-      clientMessageId: resolveClientMessageId(input.clientMessageId),
-    }),
+    promptLogger: dependencies.logger.child({ clientMessageId }),
   };
 }
 
@@ -290,13 +321,17 @@ async function resolveMcpCreateAgent(
     : null;
   const createdBy = await resolveMcpWorkspaceCreator(dependencies, parentAgent, input);
   const cwd = resolveMcpInitialCwd(input, parentAgent);
+  const workspaceIntent = {
+    ...(createdBy ? { createdBy } : {}),
+    background: inheritWorkspaceBackground(input.background, parentAgent),
+    callerWorkspaceId: parentAgent?.workspaceId,
+  };
   const { resolvedCwd, createdWorkspaceId, createdWorktree } = await resolveMcpCwd({
     dependencies,
     cwd,
     worktree: input.worktree,
     initialPrompt: input.initialPrompt ?? "",
-    callerWorkspaceId: parentAgent?.workspaceId,
-    createdBy,
+    workspaceIntent,
   });
   if (createdWorktree) input.onWorktreeCreated?.(createdWorktree);
   const intent = await resolveCreateAgentIntent({
@@ -306,7 +341,7 @@ async function resolveMcpCreateAgent(
       : null,
     labels: input.labels,
     childAgentDefaultLabels: input.callerContext?.childAgentDefaultLabels,
-    legacyDetached: input.detached ?? false,
+    detached: input.detached ?? false,
     resolveWorkspace: async (workspaceId) => ({ workspaceId, cwd: resolvedCwd }),
     createWorkspace: async () => ({
       workspaceId: requireResolvedWorkspaceId(
@@ -314,8 +349,7 @@ async function resolveMcpCreateAgent(
           dependencies,
           resolvedCwd,
           input.initialPrompt ?? "",
-          parentAgent?.workspaceId,
-          createdBy,
+          workspaceIntent,
         ),
       ),
       cwd: resolvedCwd,
@@ -338,12 +372,13 @@ async function resolveMcpCreateAgent(
       resolvedCwd: intent.cwd,
       trimmedPrompt,
       resolvedMode: resolvedCreateConfig.modeId,
-      resolvedFeatures: resolvedCreateConfig.featureValues,
+      resolvedProviderOptions: resolvedCreateConfig.providerOptions,
     }),
     createOptions: {
       ...(Object.keys(intent.labels).length > 0 ? { labels: intent.labels } : {}),
       workspaceId: intent.workspaceId,
       owner: input.owner,
+      background: inheritAgentBackground(input.background, parentAgent),
       env: input.env,
       ...(createdBy ? { createdBy } : {}),
     },
@@ -428,16 +463,21 @@ async function resolveMcpProviderCreateConfig(params: {
   provider: string;
   resolvedCwd: string;
   parentAgent: ManagedAgent | null;
-}): Promise<{ modeId?: string; featureValues?: Record<string, unknown> }> {
+}): Promise<{ modeId?: string; providerOptions?: ProviderOptions }> {
   const passthroughConfig = params.input.config;
   return params.dependencies.providerSnapshotManager.resolveCreateConfig({
     cwd: params.resolvedCwd,
     provider: params.provider,
     requestedMode: params.input.mode ?? passthroughConfig?.modeId,
-    featureValues: params.input.features ?? passthroughConfig?.featureValues,
+    providerOptions: mergeMcpProviderOptions(params.input),
     parent: params.parentAgent,
     unattended: params.input.unattended ?? false,
   });
+}
+
+function mergeMcpProviderOptions(input: CreateAgentFromMcpInput): ProviderOptions | undefined {
+  if (!input.providerOptions) return input.config?.providerOptions;
+  return { ...input.config?.providerOptions, ...input.providerOptions };
 }
 
 function buildMcpSessionConfig(params: {
@@ -447,14 +487,14 @@ function buildMcpSessionConfig(params: {
   resolvedCwd: string;
   trimmedPrompt: string;
   resolvedMode?: string;
-  resolvedFeatures?: Record<string, unknown>;
+  resolvedProviderOptions?: ProviderOptions;
 }): AgentSessionConfig {
   const passthroughConfig = params.input.config;
   const { provisionalTitle } = resolveCreateAgentTitles({
     configTitle: passthroughConfig?.title ?? params.input.title,
     initialPrompt: params.trimmedPrompt,
   });
-  const featureValues = params.resolvedFeatures ?? passthroughConfig?.featureValues;
+  const providerOptions = params.resolvedProviderOptions ?? mergeMcpProviderOptions(params.input);
   const config: AgentSessionConfig = {
     ...passthroughConfig,
     provider: params.provider,
@@ -467,8 +507,8 @@ function buildMcpSessionConfig(params: {
   if (provisionalTitle) {
     config.title = provisionalTitle;
   }
-  if (featureValues) {
-    config.featureValues = featureValues;
+  if (providerOptions) {
+    config.providerOptions = providerOptions;
   }
   return config;
 }
@@ -477,17 +517,12 @@ async function ensureWorkspaceForMcpCreate(
   dependencies: CreateAgentCommandDependencies,
   cwd: string,
   initialPrompt: string,
-  callerWorkspaceId?: string,
-  createdBy?: AgentActor,
+  workspaceIntent: McpWorkspaceIntent,
 ): Promise<string | undefined> {
   if (!dependencies.ensureWorkspaceForCreate) {
     return undefined;
   }
-  return dependencies.ensureWorkspaceForCreate(
-    cwd,
-    { prompt: initialPrompt },
-    { callerWorkspaceId, ...(createdBy ? { createdBy } : {}) },
-  );
+  return dependencies.ensureWorkspaceForCreate(cwd, { prompt: initialPrompt }, workspaceIntent);
 }
 
 async function sendInitialPrompt(
@@ -506,6 +541,7 @@ async function sendInitialPrompt(
       agentId: snapshot.id,
       snapshot,
       prompt,
+      ...(resolved.uploadedImages ? { uploadedImages: resolved.uploadedImages } : {}),
       source: resolved.source,
       runOptions: resolved.runOptions,
       logger: resolved.promptLogger ?? dependencies.logger,
@@ -557,7 +593,6 @@ function resolveChildAgentCwd(params: {
 interface CreateMcpWorktreeOptions {
   input: CreatePaseoWorktreeInput;
   createPaseoWorktree: CreatePaseoWorktreeWorkflowFn | undefined;
-  resolveDefaultBranch?: (repoRoot: string) => Promise<string>;
 }
 
 async function createMcpWorktree(
@@ -567,10 +602,7 @@ async function createMcpWorktree(
     if (!options.createPaseoWorktree) {
       throw new Error("Paseo worktree service is not configured");
     }
-    return await options.createPaseoWorktree(
-      options.input,
-      options.resolveDefaultBranch ? { resolveDefaultBranch: options.resolveDefaultBranch } : {},
-    );
+    return await options.createPaseoWorktree(options.input);
   } catch (error) {
     throw toWorktreeRequestError(error);
   }
@@ -580,8 +612,7 @@ async function resolveMcpCwd(params: {
   dependencies: CreateAgentCommandDependencies;
   cwd: string;
   initialPrompt: string;
-  callerWorkspaceId?: string;
-  createdBy?: AgentActor;
+  workspaceIntent: McpWorkspaceIntent;
   worktree: CreateAgentFromMcpInput["worktree"];
 }): Promise<{
   resolvedCwd: string;
@@ -607,24 +638,22 @@ async function resolveMcpCwd(params: {
   ) {
     throw new Error("baseBranch is required when creating a worktree");
   }
-  const baseBranch = worktree.baseBranch;
   const createdWorktree = await createMcpWorktree({
     input: {
       cwd: params.cwd,
-      callerWorkspaceId: params.callerWorkspaceId,
+      ...params.workspaceIntent,
       worktreeSlug: worktree.worktreeName,
       branchName: worktree.branchName,
       refName: worktree.refName,
+      baseBranch: worktree.baseBranch,
       action: worktree.action,
       githubPrNumber: worktree.githubPrNumber,
       firstAgentContext: { prompt: params.initialPrompt },
-      ...(params.createdBy ? { createdBy: params.createdBy } : {}),
 
       paseoHome: dependencies.paseoHome,
       worktreesRoot: dependencies.worktreesRoot,
     },
     createPaseoWorktree: dependencies.createPaseoWorktree,
-    resolveDefaultBranch: baseBranch ? async () => baseBranch : undefined,
   });
   return {
     resolvedCwd: createdWorktree.workspace.cwd,
@@ -633,7 +662,9 @@ async function resolveMcpCwd(params: {
   };
 }
 
-function requireAgentMessages(dependencies: CreateAgentCommandDependencies): AgentMessageDelivery {
-  if (!dependencies.agentMessages) throw new Error("Agent message delivery is not configured");
-  return dependencies.agentMessages;
+function requireAgentSubscriptions(
+  dependencies: CreateAgentCommandDependencies,
+): AgentSubscriptions {
+  if (!dependencies.agentSubscriptions) throw new Error("Agent subscriptions are not configured");
+  return dependencies.agentSubscriptions;
 }

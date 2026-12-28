@@ -5,6 +5,31 @@ import { createNodeEntrypointInvocation } from "../runtime-paths.js";
 import { resolveExternalCliEntrypoint } from "./entrypoints.js";
 import { getBundledCliShimPath } from "../../integrations/cli-install/index.js";
 
+/** A CLI command that exited non-zero, with the `--json` error it printed when there was one. */
+export class ExternalCliCommandError extends Error {
+  readonly code: string | null;
+  readonly error: Record<string, unknown> | null;
+
+  constructor(message: string, error: Record<string, unknown> | null) {
+    super(message);
+    this.name = "ExternalCliCommandError";
+    this.error = error;
+    this.code = typeof error?.code === "string" ? error.code : null;
+  }
+}
+
+// `--json` commands print `{ "error": { code, message, ... } }` on stderr when they fail.
+function parseJsonCliError(stderr: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(stderr) as { error?: unknown };
+    return typeof parsed.error === "object" && parsed.error !== null
+      ? (parsed.error as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function createExternalCliInvocation(args: string[]): NodeEntrypointInvocation {
   const invocation = createNodeEntrypointInvocation({
     entrypoint: resolveExternalCliEntrypoint(),
@@ -18,8 +43,13 @@ function createExternalCliInvocation(args: string[]): NodeEntrypointInvocation {
   };
 }
 
+const DEFAULT_EXTERNAL_CLI_TIMEOUT_MS = 15_000;
+const EXTERNAL_CLI_KILL_GRACE_MS = 2_000;
+
 function spawnExternalCli(
   invocation: NodeEntrypointInvocation,
+  args: string[],
+  timeoutMs = DEFAULT_EXTERNAL_CLI_TIMEOUT_MS,
 ): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
   return new Promise((resolve, reject) => {
     const child = spawnProcess(invocation.command, invocation.args, {
@@ -30,6 +60,44 @@ function spawnExternalCli(
 
     let stdout = "";
     let stderr = "";
+    let settled = false;
+    let killTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanupTimers = () => {
+      clearTimeout(timeoutTimer);
+      if (killTimer !== null) {
+        clearTimeout(killTimer);
+        killTimer = null;
+      }
+    };
+
+    const timeoutTimer = setTimeout(() => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      log.warn("[desktop external-cli]", "CLI command timed out", {
+        args,
+        timeoutMs,
+        command: invocation.command,
+        stdout: stdout.trim().slice(0, 500),
+        stderr: stderr.trim().slice(0, 500),
+      });
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // Ignore kill failures if the process already exited.
+      }
+      killTimer = setTimeout(() => {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // Ignore kill failures if the process already exited.
+        }
+      }, EXTERNAL_CLI_KILL_GRACE_MS);
+      killTimer.unref?.();
+      reject(new Error(`CLI command timed out after ${timeoutMs}ms: ${args.join(" ")}`));
+    }, timeoutMs);
 
     child.stdout!.on("data", (data: Buffer) => {
       stdout += data.toString();
@@ -38,8 +106,21 @@ function spawnExternalCli(
       stderr += data.toString();
     });
 
-    child.on("error", reject);
+    child.on("error", (error) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanupTimers();
+      reject(error);
+    });
     child.on("close", (exitCode) => {
+      if (settled) {
+        cleanupTimers();
+        return;
+      }
+      settled = true;
+      cleanupTimers();
       resolve({ stdout, stderr, exitCode });
     });
   });
@@ -59,7 +140,7 @@ function externalCliFailureMessage(
 
 export async function runExternalCliTextCommand(args: string[]): Promise<string> {
   const invocation = createExternalCliInvocation(args);
-  const result = await spawnExternalCli(invocation);
+  const result = await spawnExternalCli(invocation, args);
 
   if (result.exitCode !== 0) {
     const stderr = result.stderr.trim();
@@ -78,7 +159,7 @@ export async function runExternalCliTextCommand(args: string[]): Promise<string>
 
 export async function runExternalCliJsonCommand(args: string[]): Promise<unknown> {
   const invocation = createExternalCliInvocation(args);
-  const result = await spawnExternalCli(invocation);
+  const result = await spawnExternalCli(invocation, args);
 
   if (result.exitCode !== 0) {
     const stderr = result.stderr.trim();
@@ -90,7 +171,10 @@ export async function runExternalCliJsonCommand(args: string[]): Promise<unknown
       stderr: stderr.slice(0, 500),
       command: invocation.command,
     });
-    throw new Error(externalCliFailureMessage(result.exitCode, stdout, stderr));
+    throw new ExternalCliCommandError(
+      externalCliFailureMessage(result.exitCode, stdout, stderr),
+      parseJsonCliError(stderr),
+    );
   }
 
   const stdout = result.stdout.trim();

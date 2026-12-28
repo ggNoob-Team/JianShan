@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
-import { ArrowLeft, ArrowRight, ExternalLink, RotateCw } from "lucide-react-native";
+import { ActivityIndicator } from "react-native";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
+import ExternalLink from "lucide-react-native/icons/external-link";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import {
@@ -8,7 +11,8 @@ import {
   ToolbarButton,
   ToolbarControls,
 } from "@/components/ui/pane-content-toolbar";
-import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import type { Theme } from "@/styles/theme";
 import { isHttpUrl } from "@/utils/http-url";
 import { openInSystemBrowser } from "@/utils/open-external-url";
@@ -19,12 +23,8 @@ const ThemedArrowRight = withUnistyles(ArrowRight);
 const ThemedExternalLink = withUnistyles(ExternalLink);
 const ThemedRotateCw = withUnistyles(RotateCw);
 const ThemedActivityIndicator = withUnistyles(ActivityIndicator);
-const ThemedEditingTextInput = withUnistyles(EditingTextInput, (theme: Theme) => ({
-  placeholderTextColor: theme.colors.foregroundMuted,
-  selectionColor: theme.colors.foreground,
-}));
 const mutedIconMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
-const spinnerMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
+const loadingSpinner = <ThemedActivityIndicator size="small" uniProps={mutedIconMapping} />;
 
 interface BrowserPaneChromeProps {
   browserId: string;
@@ -121,25 +121,25 @@ export function BrowserPaneChrome({
           <ThemedRotateCw size={16} uniProps={mutedIconMapping} />
         </ToolbarButton>
       </ToolbarControls>
-      <View style={styles.urlBar}>
-        <ThemedEditingTextInput
-          ref={inputRef}
-          accessibilityLabel={t("workspace.browser.controls.browserUrl")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          initialValue={draftUrl}
-          keyboardType="url"
-          onBlur={handleBlur}
-          onFocus={handleFocus}
-          onSubmitEditing={handleSubmit}
-          placeholder={t("workspace.browser.controls.enterUrl")}
-          returnKeyType="go"
-          selectTextOnFocus
-          style={styles.urlInput}
-          testID={`browser-url-${browserId}`}
-        />
-        {isLoading ? <ThemedActivityIndicator size="small" uniProps={spinnerMapping} /> : null}
-      </View>
+      <FormTextInput
+        frameStyle={styles.urlBar}
+        size="sm"
+        ref={inputRef}
+        accessibilityLabel={t("workspace.browser.controls.browserUrl")}
+        autoCapitalize="none"
+        autoCorrect={false}
+        initialValue={draftUrl}
+        keyboardType="url"
+        onBlur={handleBlur}
+        onFocus={handleFocus}
+        onSubmitEditing={handleSubmit}
+        placeholder={t("workspace.browser.controls.enterUrl")}
+        returnKeyType="go"
+        selectTextOnFocus
+        onChangeText={setDraftUrl}
+        trailing={isLoading ? loadingSpinner : null}
+        testID={`browser-url-${browserId}`}
+      />
       <ToolbarControls>
         <ToolbarButton
           label={t("workspace.browser.controls.openInBrowser")}
@@ -163,22 +163,5 @@ const styles = StyleSheet.create((theme) => ({
   urlBar: {
     flex: 1,
     minWidth: 0,
-    height: 32,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing[1],
-    paddingHorizontal: theme.spacing[2],
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    backgroundColor: theme.colors.surface1,
-  },
-  urlInput: {
-    flex: 1,
-    minWidth: 0,
-    paddingVertical: 0,
-    paddingHorizontal: 0,
-    color: theme.colors.foreground,
-    fontSize: theme.fontSize.sm,
   },
 }));

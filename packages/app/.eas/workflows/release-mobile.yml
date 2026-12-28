@@ -1,12 +1,18 @@
 name: Release Mobile
 
 on:
-  push:
-    tags:
-      - "v*"
-      - "!v*-rc.*"
-      - "!v*-beta.*"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        required: false
+        default: false
+        description: "Submit builds to the configured App Store Connect and Google Play accounts."
+      upload_screenshots:
+        type: boolean
+        required: false
+        default: false
+        description: "Also replace the Google Play screenshots with the checked-in assets."
 
 jobs:
   build_ios:
@@ -24,6 +30,7 @@ jobs:
       profile: production
 
   distribute_ios:
+    if: ${{ inputs.publish == true }}
     name: Distribute iOS to TestFlight
     needs: [build_ios]
     type: testflight
@@ -33,8 +40,10 @@ jobs:
       external_groups:
         - Paseo Beta
       submit_beta_review: true
+      wait_processing_timeout_seconds: 3600
 
   submit_android:
+    if: ${{ inputs.publish == true }}
     name: Submit Android
     needs: [build_android]
     type: submit
@@ -42,7 +51,23 @@ jobs:
       build_id: ${{ needs.build_android.outputs.build_id }}
       profile: production
 
+  upload_android_screenshots:
+    if: ${{ inputs.publish == true && inputs.upload_screenshots == true }}
+    name: Upload Google Play screenshots
+    needs: [build_android, submit_android]
+    environment: production
+    runs_on: macos-medium
+    steps:
+      - uses: eas/checkout
+      - name: Install fastlane
+        run: bundle install
+      - name: Upload screenshots
+        run: |
+          export ANDROID_VERSION_CODE="${{ needs.build_android.outputs.app_build_version }}"
+          bundle exec fastlane android upload_screenshots
+
   submit_ios_for_review:
+    if: ${{ inputs.publish == true }}
     name: Submit iOS for App Store review
     needs: [build_ios, distribute_ios]
     environment: production
@@ -55,4 +80,5 @@ jobs:
         run: |
           export APP_VERSION="${{ needs.build_ios.outputs.app_version }}"
           export APP_BUILD_VERSION="${{ needs.build_ios.outputs.app_build_version }}"
+          export REPLACE_IN_REVIEW="false"
           bundle exec fastlane ios submit_review

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AgentMessage } from "@getpaseo/protocol/agent-message";
-import type { ToolCallDetail } from "@getpaseo/protocol/agent-types";
+import { useDisclosureHold } from "@/agent-stream/disclosure";
+import { useToolCallExpanded } from "@/tool-calls/expansion-context";
+import type { ToolCallDetail, McpToolIdentity } from "@getpaseo/protocol/agent-types";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { buildToolCallPresentation } from "@/tool-calls/presentation";
 import { useTargetAgentTitle } from "@/tool-calls/use-target-agent-title";
@@ -14,9 +15,11 @@ import { ToolCallDetailsContent } from "./tool-call-details";
 import { useToolCallSheet, type ToolCallSheetData } from "./tool-call-sheet";
 
 export interface ToolCallControllerInput {
-  agentMessage?: AgentMessage;
+  itemId: string;
+  standalone?: boolean;
   serverId?: string;
   toolName: string;
+  mcp?: McpToolIdentity;
   displayLabel?: string;
   hideSummaryWhenCollapsed?: boolean;
   copyText?: string;
@@ -29,7 +32,6 @@ export interface ToolCallControllerInput {
   metadata?: Record<string, unknown>;
   isLastInSequence?: boolean;
   disableOuterSpacing?: boolean;
-  onInlineDetailsHoverChange?: (hovered: boolean) => void;
   onInlineDetailsExpandedChange?: (expanded: boolean) => void;
   onOpenFilePath?: (filePath: string) => void;
   defaultExpanded?: boolean;
@@ -142,6 +144,7 @@ function openToolCallSheetWithDetail(input: {
   openToolCall: (data: ToolCallSheetData) => void;
   updateToolCall: (requestKey: string, update: Partial<ToolCallSheetData>) => void;
   toolName: string;
+  mcp?: McpToolIdentity;
   status: ToolCallControllerInput["status"];
   cwd?: string;
   targetAgentTitle?: string;
@@ -154,6 +157,7 @@ function openToolCallSheetWithDetail(input: {
     openToolCall,
     updateToolCall,
     toolName,
+    mcp,
     status,
     cwd,
     targetAgentTitle,
@@ -167,6 +171,7 @@ function openToolCallSheetWithDetail(input: {
   openToolCall({
     requestKey,
     toolName,
+    mcp,
     displayName: presentation.displayName,
     summary: presentation.summary,
     errorText: presentation.errorText,
@@ -186,7 +191,7 @@ function openToolCallSheetWithDetail(input: {
       return;
     }
     const resolvedPresentation = buildToolCallPresentation({
-      agentMessage: resolved.agentMessage,
+      mcp,
       toolName,
       status,
       error: resolved.error ?? null,
@@ -215,31 +220,6 @@ function isToolCallLoading(
   return status === "running" || status === "executing" || isLoadingDetail;
 }
 
-function resolveEffectiveToolCallData(input: {
-  resolvedDetail: ToolCallDetailResolution | null;
-  useResolvedDetail: boolean;
-  error: unknown;
-  agentMessage?: AgentMessage;
-  metadata?: Record<string, unknown>;
-}): {
-  error: unknown;
-  agentMessage?: AgentMessage;
-  metadata?: Record<string, unknown>;
-} {
-  if (input.useResolvedDetail && input.resolvedDetail) {
-    return {
-      error: input.resolvedDetail.error,
-      agentMessage: input.resolvedDetail.agentMessage,
-      metadata: input.resolvedDetail.metadata,
-    };
-  }
-  return {
-    error: input.error ?? null,
-    agentMessage: input.agentMessage,
-    metadata: input.metadata,
-  };
-}
-
 function createToolCallOpenFileHandler(
   openFilePath: string | null,
   onOpenFilePath?: (filePath: string) => void,
@@ -251,6 +231,7 @@ function createToolCallOpenFileHandler(
 function renderInlineToolCallDetails(input: {
   shouldRenderInline: boolean;
   toolName: string;
+  mcp?: McpToolIdentity;
   presentation: ReturnType<typeof buildToolCallPresentation>;
   isLoadingDetail: boolean;
   loadErrorText?: string | null;
@@ -259,6 +240,8 @@ function renderInlineToolCallDetails(input: {
   if (!input.shouldRenderInline) return null;
   return (
     <ToolCallDetailsContent
+      borderless
+      mcp={input.mcp}
       toolName={input.toolName}
       detail={input.isLoadingDetail ? undefined : input.presentation.detail}
       errorText={input.presentation.errorText}
@@ -325,22 +308,9 @@ function resolveToolCallBadgeProps(input: {
 function useInlineDetailsReporting(input: {
   shouldRenderInline: boolean;
   isExpanded: boolean;
-  onInlineDetailsHoverChange?: (hovered: boolean) => void;
   onInlineDetailsExpandedChange?: (expanded: boolean) => void;
 }): void {
-  const {
-    shouldRenderInline,
-    isExpanded,
-    onInlineDetailsHoverChange,
-    onInlineDetailsExpandedChange,
-  } = input;
-
-  useEffect(() => {
-    if (!onInlineDetailsHoverChange || !shouldRenderInline || isExpanded) {
-      return;
-    }
-    onInlineDetailsHoverChange(false);
-  }, [isExpanded, shouldRenderInline, onInlineDetailsHoverChange]);
+  const { shouldRenderInline, isExpanded, onInlineDetailsExpandedChange } = input;
 
   useEffect(() => {
     if (!onInlineDetailsExpandedChange) {
@@ -365,7 +335,9 @@ function useInlineDetailsReporting(input: {
 
 export function useToolCallController(input: ToolCallControllerInput) {
   const {
-    agentMessage,
+    itemId,
+    standalone = true,
+    mcp,
     serverId,
     toolName,
     displayLabel,
@@ -377,7 +349,6 @@ export function useToolCallController(input: ToolCallControllerInput) {
     detail,
     cwd,
     metadata,
-    onInlineDetailsHoverChange,
     onInlineDetailsExpandedChange,
     onOpenFilePath,
     defaultExpanded,
@@ -389,7 +360,12 @@ export function useToolCallController(input: ToolCallControllerInput) {
     loadDetail,
   } = input;
   const { openToolCall, updateToolCall } = useToolCallSheet();
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded ?? false);
+  const hold = useDisclosureHold();
+  const { expanded: isExpanded, toggle: toggleExpanded } = useToolCallExpanded({
+    callId: itemId,
+    defaultExpanded: defaultExpanded ?? false,
+    standalone,
+  });
   const isMobile = useIsCompactFormFactor();
   const shouldRenderInline = !isMobile || forceInline;
   const {
@@ -406,7 +382,6 @@ export function useToolCallController(input: ToolCallControllerInput) {
   useInlineDetailsReporting({
     shouldRenderInline,
     isExpanded,
-    onInlineDetailsHoverChange,
     onInlineDetailsExpandedChange,
   });
 
@@ -415,34 +390,46 @@ export function useToolCallController(input: ToolCallControllerInput) {
       resolveEffectiveToolCallDetail({ resolvedDetail, useResolvedDetail, detail, args, result }),
     [resolvedDetail, useResolvedDetail, detail, args, result],
   );
-  const effectiveData = useMemo(
-    () =>
-      resolveEffectiveToolCallData({
-        resolvedDetail,
-        useResolvedDetail,
-        error,
-        agentMessage,
-        metadata,
-      }),
-    [resolvedDetail, useResolvedDetail, error, agentMessage, metadata],
-  );
+  const effectiveError = useResolvedDetail ? resolvedDetail?.error : error;
+  const effectiveMetadata = useResolvedDetail ? resolvedDetail?.metadata : metadata;
 
-  const targetAgentTitle = useTargetAgentTitle({ serverId, toolName, detail: effectiveDetail });
+  // A remounted row can already be expanded. The detail cache also coalesces
+  // requests when more than one surface opens the same tool call.
+  useEffect(() => {
+    if (shouldRenderInline && isExpanded && detailRequest) void loadDetailOnce();
+  }, [shouldRenderInline, isExpanded, detailRequest, loadDetailOnce]);
+
+  const targetAgentTitle = useTargetAgentTitle({
+    serverId,
+    toolName,
+    mcp,
+    detail: effectiveDetail,
+  });
   const presentation = useMemo(
     () =>
       buildToolCallPresentation({
-        agentMessage: effectiveData.agentMessage,
+        mcp,
         toolName,
         status,
-        error: effectiveData.error,
+        error: effectiveError ?? null,
         detail: effectiveDetail,
         detailOmitted: needsDetail,
-        metadata: effectiveData.metadata,
+        metadata: effectiveMetadata,
         cwd,
         targetAgentTitle,
         resolveIcon: resolveToolCallIcon,
       }),
-    [toolName, status, effectiveData, effectiveDetail, needsDetail, cwd, targetAgentTitle],
+    [
+      toolName,
+      mcp,
+      status,
+      effectiveError,
+      effectiveMetadata,
+      effectiveDetail,
+      needsDetail,
+      cwd,
+      targetAgentTitle,
+    ],
   );
 
   const handleOpenFile = useMemo(
@@ -461,6 +448,7 @@ export function useToolCallController(input: ToolCallControllerInput) {
           openToolCall,
           updateToolCall,
           toolName,
+          mcp,
           status,
           cwd,
           targetAgentTitle,
@@ -468,6 +456,7 @@ export function useToolCallController(input: ToolCallControllerInput) {
       } else {
         openToolCall({
           toolName,
+          mcp,
           displayName: presentation.displayName,
           summary: presentation.summary,
           detail: presentation.detail,
@@ -479,14 +468,7 @@ export function useToolCallController(input: ToolCallControllerInput) {
       return;
     }
 
-    if (isExpanded) {
-      setIsExpanded(false);
-      return;
-    }
-    if (detailRequest && loadDetail) {
-      void loadDetailOnce();
-    }
-    setIsExpanded(true);
+    hold(toggleExpanded);
   }, [
     shouldRenderInline,
     detailRequest,
@@ -495,8 +477,10 @@ export function useToolCallController(input: ToolCallControllerInput) {
     updateToolCall,
     loadDetailOnce,
     presentation,
-    isExpanded,
+    hold,
+    toggleExpanded,
     toolName,
+    mcp,
     status,
     cwd,
     targetAgentTitle,
@@ -508,16 +492,25 @@ export function useToolCallController(input: ToolCallControllerInput) {
       renderInlineToolCallDetails({
         shouldRenderInline,
         toolName,
+        mcp,
         presentation,
         isLoadingDetail,
         loadErrorText: detailLoadError,
         maxHeight: maxDetailHeight,
       }),
-    [shouldRenderInline, toolName, presentation, isLoadingDetail, detailLoadError, maxDetailHeight],
+    [
+      shouldRenderInline,
+      toolName,
+      mcp,
+      presentation,
+      isLoadingDetail,
+      detailLoadError,
+      maxDetailHeight,
+    ],
   );
 
   const planCard = renderToolCallPlanCard({
-    detail: effectiveDetail,
+    detail: needsDetail ? undefined : effectiveDetail,
     presentation,
     disableOuterSpacing: input.disableOuterSpacing,
   });
@@ -543,7 +536,10 @@ const TOOL_CALL_COMPARED_KEYS = [
   "hideSummaryWhenCollapsed",
   "copyText",
   "serverId",
-  "agentMessage",
+  "itemId",
+  "standalone",
+  "mcp",
+  "onInlineDetailsExpandedChange",
   "args",
   "result",
   "error",

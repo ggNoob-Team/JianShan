@@ -1,10 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
-import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
 import { RelayConsentPrompt } from "@/components/relay-consent-prompt";
-import { SettingsSection } from "@/components/settings/headings/settings-section";
-import { Alert as InlineAlert } from "@/components/ui/alert";
+import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
 import { Switch } from "@/components/ui/switch";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
@@ -13,7 +11,6 @@ import {
   useHostRuntimeClient,
   useHostRuntimeIsConnected,
 } from "@/runtime/host-runtime";
-import { settingsStyles } from "@/styles/settings";
 import {
   resolveHostClientName,
   resolveRemoteLocalHostOnlySameUser,
@@ -68,17 +65,14 @@ function RemoteLocalHostSameUserRow(input: {
 }) {
   const { t } = useTranslation();
   return (
-    <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-      <View style={settingsStyles.rowContent}>
-        <Text style={settingsStyles.rowTitle}>
-          {t("settings.host.remoteLocalHost.sameUserOnly.toggle")}
-        </Text>
-        <Text style={settingsStyles.rowHint}>
-          {input.hasRemoteClientName
-            ? t("settings.host.remoteLocalHost.sameUserOnly.hint")
-            : t("settings.host.remoteLocalHost.sameUserOnly.nameRequired")}
-        </Text>
-      </View>
+    <SettingsRow
+      label={t("settings.host.remoteLocalHost.sameUserOnly.toggle")}
+      hint={
+        input.hasRemoteClientName
+          ? t("settings.host.remoteLocalHost.sameUserOnly.hint")
+          : t("settings.host.remoteLocalHost.sameUserOnly.nameRequired")
+      }
+    >
       <Switch
         value={input.value}
         disabled={input.disabled}
@@ -86,7 +80,7 @@ function RemoteLocalHostSameUserRow(input: {
         accessibilityLabel={t("settings.host.remoteLocalHost.sameUserOnly.accessibilityLabel")}
         testID="host-page-remote-local-host-same-user-switch"
       />
-    </View>
+    </SettingsRow>
   );
 }
 
@@ -192,19 +186,15 @@ export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
   return (
     <>
       <SettingsSection title={t("settings.host.remoteLocalHost.title")}>
-        <View style={settingsStyles.card} testID="host-page-remote-local-host-card">
-          <View style={settingsStyles.row}>
-            <View style={settingsStyles.rowContent}>
-              <Text style={settingsStyles.rowTitle}>
-                {t("settings.host.remoteLocalHost.toggle")}
-              </Text>
-              <Text style={settingsStyles.rowHint}>{t("settings.host.remoteLocalHost.hint")}</Text>
-              {offline ? (
-                <Text style={settingsStyles.rowHint}>
-                  {t("settings.host.remoteLocalHost.offline")}
-                </Text>
-              ) : null}
-            </View>
+        <SettingsCard testID="host-page-remote-local-host-card">
+          <SettingsRow
+            label={t("settings.host.remoteLocalHost.toggle")}
+            hint={
+              offline
+                ? `${t("settings.host.remoteLocalHost.hint")}\n${t("settings.host.remoteLocalHost.offline")}`
+                : t("settings.host.remoteLocalHost.hint")
+            }
+          >
             <Switch
               value={enabled}
               disabled={accessDisabled}
@@ -212,7 +202,7 @@ export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
               accessibilityLabel={t("settings.host.remoteLocalHost.accessibilityLabel")}
               testID="host-page-remote-local-host-switch"
             />
-          </View>
+          </SettingsRow>
           <RemoteLocalHostSameUserRow
             value={onlySameUser}
             hasRemoteClientName={hasRemoteClientName}
@@ -220,17 +210,13 @@ export function RemoteLocalHostAccessCard({ host }: { host: HostProfile }) {
             onValueChange={handleSameUserOnlyChange}
           />
           {error ? (
-            <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-              <InlineAlert
-                size="sm"
-                variant="error"
-                title={t("settings.host.remoteLocalHost.failed")}
-                description={error}
-                testID="host-page-remote-local-host-error"
-              />
-            </View>
+            <SettingsRow
+              label={t("settings.host.remoteLocalHost.failed")}
+              error={error}
+              errorTestID="host-page-remote-local-host-error"
+            />
           ) : null}
-        </View>
+        </SettingsCard>
       </SettingsSection>
 
       <AdaptiveModalSheet

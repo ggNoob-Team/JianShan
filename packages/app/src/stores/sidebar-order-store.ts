@@ -88,9 +88,9 @@ function normalizeWorkspaceOrderByProject(
 ): Record<string, string[]> {
   const normalized: Record<string, string[]> = {};
   for (const [projectViewKey, order] of Object.entries(workspaceOrderByProject ?? {})) {
-    const scope = projectViewKey.trim();
-    if (!scope) continue;
-    normalized[scope] = normalizeKeys(order);
+    const scope = projectViewKey;
+    if (!scope.trim()) continue;
+    normalized[scope] = dedupeKeys(order);
   }
   return normalized;
 }
@@ -128,7 +128,7 @@ export function migrateSidebarOrderState(persistedState: unknown): {
   }
   const state: SidebarOrderPersistedState = result.data;
 
-  const projectOrder = normalizeKeys(state.projectOrder ?? []);
+  const projectOrder = dedupeKeys(state.projectOrder ?? []);
   const seenProjects = new Set(projectOrder);
   for (const keys of Object.values(state.projectOrderByServerId ?? {})) {
     for (const key of normalizeKeys(keys)) {
@@ -156,7 +156,7 @@ export function migrateSidebarOrderState(persistedState: unknown): {
 
   return {
     projectOrder,
-    pinnedWorkspaceOrder: normalizeKeys(state.pinnedWorkspaceOrder ?? []),
+    pinnedWorkspaceOrder: dedupeKeys(state.pinnedWorkspaceOrder ?? []),
     hostOrder: normalizeKeys(state.hostOrder ?? []),
     workspaceOrderByProject,
   };
@@ -204,7 +204,7 @@ export const useSidebarOrderStore = create<SidebarOrderStoreState>()(
         hostOrder: state.hostOrder,
         workspaceOrderByProject: state.workspaceOrderByProject,
       }),
-      version: 2,
+      version: 4,
       migrate: migrateSidebarOrderState,
     },
   ),

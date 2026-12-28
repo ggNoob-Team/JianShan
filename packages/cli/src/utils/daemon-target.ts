@@ -1,10 +1,5 @@
 import { parseHostTarget } from "@getpaseo/protocol/host-target";
-import {
-  isLegacyPaseoHome,
-  legacyPaseoHome,
-  readDaemonInstance,
-  resolvePaseoHome,
-} from "@getpaseo/server/daemon-control";
+import { readDaemonInstance, resolvePaseoHome } from "@getpaseo/server/daemon-files";
 
 export type DaemonTarget = { kind: "instance"; home: string } | { kind: "endpoint"; host: string };
 
@@ -14,7 +9,9 @@ export async function lifecycleTarget(options: {
   home?: string;
   daemonTarget: DaemonTarget;
 }): Promise<DaemonTarget> {
-  if (options.daemonTarget.kind === "instance" && options.home && isLegacyPaseoHome(options.home)) {
+  if (options.daemonTarget.kind === "instance" && options.home) {
+    const { isLegacyPaseoHome, legacyPaseoHome } = await import("@getpaseo/server/daemon-control");
+    if (!isLegacyPaseoHome(options.home)) return options.daemonTarget;
     const home = legacyPaseoHome();
     if (await readDaemonInstance(home)) return { kind: "instance", home };
   }

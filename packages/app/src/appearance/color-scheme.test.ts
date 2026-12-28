@@ -10,6 +10,7 @@ describe("resolveThemeColorScheme", () => {
     expect(resolveThemeColorScheme("midnight", null, "light")).toBe("dark");
     expect(resolveThemeColorScheme("claude", null, "light")).toBe("dark");
     expect(resolveThemeColorScheme("ghostty", null, "light")).toBe("dark");
+    expect(resolveThemeColorScheme("nikus", null, "light")).toBe("dark");
     expect(resolveThemeColorScheme("pureBlack", null, "light")).toBe("dark");
   });
 

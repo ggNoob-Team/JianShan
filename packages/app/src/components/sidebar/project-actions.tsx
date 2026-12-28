@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState, type ComponentProps, type PropsWithChildren } from "react";
-import { View, Text, type GestureResponderEvent } from "react-native";
+import { useCallback, type ComponentProps, type PropsWithChildren } from "react";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { ExternalLink, Settings, MoreVertical, Plus, Trash2 } from "lucide-react-native";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import ExternalLink from "lucide-react-native/icons/external-link";
+import Settings from "lucide-react-native/icons/settings";
+import MoreVertical from "lucide-react-native/icons/ellipsis-vertical";
+import Trash2 from "lucide-react-native/icons/trash";
 import { ContextMenuItem } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
@@ -12,25 +13,16 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
-import { useShortcutKeys } from "@/hooks/use-shortcut-keys";
 import { useToast } from "@/contexts/toast-context";
 import { isWeb as platformIsWeb, getIsElectron } from "@/constants/platform";
 import { buildProjectSettingsRoute } from "@/utils/host-routes";
 import { getDesktopHost } from "@/desktop/host";
 import { OpenInFileManagerMenuItem } from "@/workspace/open-in-file-manager/menu-item";
 import type { Theme } from "@/styles/theme";
-import type { SidebarProjectHostTarget } from "@/utils/sidebar-project-row-model";
-import { confirmDialog } from "@/utils/confirm-dialog";
-import {
-  getCurrentProjectRemoveReadiness,
-  removeProjectFromHosts,
-} from "@/projects/project-remove";
-import { getHostRuntimeStore } from "@/runtime/host-runtime";
+import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
+import { useRemoveProject } from "@/projects/use-remove-project";
 
 const ThemedExternalLink = withUnistyles(ExternalLink);
-const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
-const ThemedPlus = withUnistyles(Plus);
 const ThemedMoreVertical = withUnistyles(MoreVertical);
 const ThemedTrash2 = withUnistyles(Trash2);
 const ThemedSettings = withUnistyles(Settings);
@@ -39,50 +31,6 @@ const foregroundMutedColorMapping = (theme: Theme) => ({ color: theme.colors.for
 
 function projectKebabStyle({ hovered = false }: { hovered?: boolean }) {
   return [styles.projectKebabButton, hovered && styles.projectKebabButtonHovered];
-}
-
-export function ProjectRowTrailingActions({
-  projectViewKey,
-  displayName,
-  worktreeTarget,
-  settingsTarget,
-  projectPath,
-  isProjectActive,
-  onBeginWorkspaceSetup,
-  onRemoveProject,
-  removeProjectStatus,
-}: {
-  projectViewKey: string;
-  displayName: string;
-  worktreeTarget: SidebarProjectHostTarget | null;
-  settingsTarget: { serverId: string; projectId: string } | null;
-  projectPath: string;
-  isProjectActive: boolean;
-  onBeginWorkspaceSetup: () => void;
-  onRemoveProject?: () => void;
-  removeProjectStatus: "idle" | "pending" | "success";
-}) {
-  return (
-    <View style={styles.projectTrailingActions}>
-      {worktreeTarget ? (
-        <NewWorktreeButton
-          displayName={displayName}
-          onPress={onBeginWorkspaceSetup}
-          showShortcutHint={isProjectActive}
-          testID={`sidebar-project-new-worktree-${projectViewKey}`}
-        />
-      ) : null}
-      {onRemoveProject ? (
-        <ProjectKebabMenu
-          projectViewKey={projectViewKey}
-          settingsTarget={settingsTarget}
-          projectPath={projectPath}
-          onRemoveProject={onRemoveProject}
-          removeProjectStatus={removeProjectStatus}
-        />
-      ) : null}
-    </View>
-  );
 }
 
 const trash2LeadingIcon = <ThemedTrash2 size={14} uniProps={foregroundMutedColorMapping} />;
@@ -100,7 +48,7 @@ function renderKebabTriggerIcon({ hovered }: { hovered?: boolean }) {
   );
 }
 
-function ProjectKebabMenu({
+export function ProjectKebabMenu({
   projectViewKey,
   settingsTarget,
   projectPath,
@@ -171,6 +119,7 @@ export function ProjectMenuItems({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
+  const localDaemonServerId = useLocalDaemonServerId();
   const handleOpenProjectSettings = useCallback(() => {
     if (!settingsTarget) return;
     router.navigate(buildProjectSettingsRoute(settingsTarget.serverId, settingsTarget.projectId));
@@ -210,6 +159,7 @@ export function ProjectMenuItems({
         </ProjectMenuItem>
       ) : null}
       <OpenInFileManagerMenuItem
+        serverId={localDaemonServerId}
         surface={surface}
         path={projectPath}
         testID={`sidebar-project-menu-open-folder-${projectViewKey}`}
@@ -228,73 +178,6 @@ export function ProjectMenuItems({
   );
 }
 
-function NewWorktreeButton({
-  displayName,
-  onPress,
-  loading = false,
-  testID,
-  showShortcutHint = false,
-}: {
-  displayName: string;
-  onPress: () => void;
-  loading?: boolean;
-  testID: string;
-  showShortcutHint?: boolean;
-}) {
-  const { t } = useTranslation();
-  const newWorktreeKeys = useShortcutKeys("new-worktree");
-
-  const [hovered, setHovered] = useState(false);
-  const [pressed, setPressed] = useState(false);
-  const handleHoverIn = useCallback(() => setHovered(true), []);
-  const handleHoverOut = useCallback(() => setHovered(false), []);
-  const handlePressIn = useCallback(() => setPressed(true), []);
-  const handlePressOut = useCallback(() => setPressed(false), []);
-  const tooltip = useMemo(
-    () => (
-      <Text style={styles.projectActionTooltipText}>
-        {t("sidebar.workspace.actions.newWorkspace")}
-      </Text>
-    ),
-    [t],
-  );
-
-  const handlePress = useCallback(
-    (event: GestureResponderEvent) => {
-      event.stopPropagation();
-      onPress();
-    },
-    [onPress],
-  );
-
-  return (
-    <View style={styles.projectTrailingControlSlot}>
-      <ToolbarButton
-        style={styles.projectIconActionButton}
-        label={t("sidebar.workspace.actions.createWorkspaceFor", { projectName: displayName })}
-        tooltip={tooltip}
-        shortcut={showShortcutHint ? newWorktreeKeys : null}
-        onPress={handlePress}
-        onHoverIn={handleHoverIn}
-        onHoverOut={handleHoverOut}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        disabled={loading}
-        testID={testID}
-      >
-        {loading ? (
-          <ThemedLoadingSpinner size={14} uniProps={foregroundMutedColorMapping} />
-        ) : (
-          <ThemedPlus
-            size={15}
-            uniProps={hovered || pressed ? foregroundColorMapping : foregroundMutedColorMapping}
-          />
-        )}
-      </ToolbarButton>
-    </View>
-  );
-}
-
 export function useSidebarProjectRemove({
   project,
   displayName,
@@ -302,83 +185,10 @@ export function useSidebarProjectRemove({
   project: { hosts: readonly { serverId: string; projectId: string }[] };
   displayName: string;
 }) {
-  const toast = useToast();
-  const { t } = useTranslation();
-  const [isRemovingProject, setIsRemovingProject] = useState(false);
-
-  const handleRemoveProject = useCallback(() => {
-    if (isRemovingProject) {
-      return;
-    }
-
-    void (async () => {
-      const confirmed = await confirmDialog({
-        title: t("sidebar.project.confirmations.removeTitle"),
-        message: t("sidebar.project.confirmations.removeMessage", { projectName: displayName }),
-        confirmLabel: t("sidebar.project.confirmations.removeConfirm"),
-        cancelLabel: t("sidebar.project.confirmations.cancel"),
-        destructive: true,
-      });
-      if (!confirmed) {
-        return;
-      }
-
-      setIsRemovingProject(true);
-      const readiness = getCurrentProjectRemoveReadiness({
-        hosts: project.hosts,
-      });
-      if (readiness.kind === "needs_host_update") {
-        toast.error(t("sidebar.project.toasts.updateHostToRemove"));
-        setIsRemovingProject(false);
-        return;
-      }
-
-      void removeProjectFromHosts({
-        targets: readiness.targets,
-        getClient: (serverId) => getHostRuntimeStore().getClient(serverId),
-      })
-        .then((outcome) => {
-          if (outcome.kind === "host_disconnected") {
-            toast.error(t("sidebar.project.toasts.hostDisconnected"));
-            return null;
-          }
-          if (outcome.kind === "failed") {
-            toast.error(t("sidebar.project.toasts.removeFailed"));
-          }
-          return null;
-        })
-        .catch((error) => {
-          toast.error(
-            error instanceof Error ? error.message : t("sidebar.project.toasts.removeFailed"),
-          );
-        })
-        .finally(() => {
-          setIsRemovingProject(false);
-        });
-    })();
-  }, [isRemovingProject, displayName, t, toast, project.hosts]);
-
-  return { isRemovingProject, handleRemoveProject };
+  const { isRemoving, removeProject } = useRemoveProject({ displayName, hosts: project.hosts });
+  return { isRemovingProject: isRemoving, handleRemoveProject: removeProject };
 }
-
 const styles = StyleSheet.create((theme) => ({
-  projectIconActionButton: {
-    width: 24,
-    height: 24,
-    borderRadius: theme.borderRadius.md,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  projectTrailingActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    flexShrink: 0,
-    // MoreVertical paints only around the center of its 14px SVG. Keep the 24px controls,
-    // but pull their painted edge through the unused view-box space onto the row rail.
-    marginRight: -6,
-  },
   projectKebabButton: {
     width: 24,
     height: 24,
@@ -389,16 +199,5 @@ const styles = StyleSheet.create((theme) => ({
   },
   projectKebabButtonHovered: {
     backgroundColor: theme.colors.surface2,
-  },
-  projectTrailingControlSlot: {
-    width: 24,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  projectActionTooltipText: {
-    color: theme.colors.foreground,
-    fontSize: theme.fontSize.base,
   },
 }));

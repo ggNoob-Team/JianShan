@@ -62,6 +62,7 @@ function createToast(): FakeToast {
     shown,
     show: (message, options) => {
       shown.push({ message, options });
+      return () => {};
     },
     copied: () => {},
     error: () => {},
@@ -134,7 +135,7 @@ describe("loadOlderAgentHistory", () => {
 
     expect(client.calls).toEqual([]);
     expect(inFlight.values).toEqual([true]);
-    expect(started).toBe(true);
+    expect(started).toBe(false);
   });
 
   it("requests the page before the current start cursor and clears in-flight on success", async () => {
@@ -157,6 +158,8 @@ describe("loadOlderAgentHistory", () => {
           cursor: { epoch: "epoch-1", seq: 10 },
           limit: TIMELINE_FETCH_PAGE_SIZE,
           projection: "projected",
+          wholeTurns: true,
+          timeout: 10_000,
         },
       },
     ]);
@@ -189,6 +192,8 @@ describe("loadOlderAgentHistory", () => {
           limit: TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
           maxBytes: TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
           projection: "projected",
+          wholeTurns: true,
+          timeout: 10_000,
         },
       },
     ]);
@@ -220,6 +225,8 @@ describe("loadOlderAgentHistory", () => {
           limit: TIMELINE_OLDER_HISTORY_PAGE_ITEM_LIMIT,
           maxBytes: TIMELINE_OLDER_HISTORY_PAGE_BYTE_BUDGET,
           projection: "projected",
+          wholeTurns: true,
+          timeout: 10_000,
           toolDetailMode: "summary",
         },
       },
@@ -359,7 +366,7 @@ describe("loadOlderAgentHistory", () => {
     const toast = createToast();
     const logger = createLogger();
 
-    await loadOlderAgentHistory(agentId, {
+    const applied = await loadOlderAgentHistory(agentId, {
       client,
       cursor: someCursor,
       hasOlder: true,
@@ -369,6 +376,7 @@ describe("loadOlderAgentHistory", () => {
       logger,
     });
 
+    expect(applied).toBe(false);
     expect(client.calls).toHaveLength(1);
     expect(toast.shown).toEqual([
       {

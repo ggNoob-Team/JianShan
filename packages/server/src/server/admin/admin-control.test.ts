@@ -1,7 +1,7 @@
-import { mkdtemp, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { stat } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 
 import {
   DEFAULT_ADMIN_KEY,
@@ -11,18 +11,9 @@ import {
   setAdminKey,
 } from "./admin-control.js";
 
-const directories: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
-
 describe("admin key control", () => {
   test("creates a private key once and can rotate it", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-admin-key-"));
-    directories.push(home);
+    const home = await createTempDir("paseo-admin-key-");
     const first = await ensureAdminKey(home);
     expect(first).toBe(DEFAULT_ADMIN_KEY);
     expect(await ensureAdminKey(home)).toBe(first);

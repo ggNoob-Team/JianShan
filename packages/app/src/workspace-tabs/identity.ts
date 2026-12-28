@@ -89,6 +89,9 @@ export function normalizeWorkspaceDraftTabSetup(
   if (!provider || !cwd) {
     return undefined;
   }
+  const systemPrompt = trimOptionalString(
+    typeof record.systemPrompt === "string" ? record.systemPrompt : null,
+  );
   return {
     provider,
     cwd,
@@ -97,7 +100,8 @@ export function normalizeWorkspaceDraftTabSetup(
     thinkingOptionId: trimOptionalString(
       typeof record.thinkingOptionId === "string" ? record.thinkingOptionId : null,
     ),
-    featureValues: isPlainRecord(record.featureValues) ? { ...record.featureValues } : {},
+    providerOptions: isPlainRecord(record.providerOptions) ? { ...record.providerOptions } : {},
+    ...(systemPrompt ? { systemPrompt } : {}),
   };
 }
 
@@ -121,18 +125,38 @@ export function workspaceTabTargetsEqual(
     return left.terminalId === right.terminalId;
   }
   if (left.kind === "plugin" && right.kind === "plugin") {
-    return (
-      left.pluginId === right.pluginId &&
-      left.panelId === right.panelId &&
-      left.context === right.context &&
-      (left.context === "workspace" ||
-        (right.context === "agent" && left.agentId === right.agentId))
-    );
+    return pluginTabTargetsEqual(left, right);
   }
   return secondaryWorkspaceTabTargetsEqual(left, right);
 }
 
-// eslint-disable-next-line complexity
+function pluginTabTargetsEqual(
+  left: Extract<WorkspaceTabTarget, { kind: "plugin" }>,
+  right: Extract<WorkspaceTabTarget, { kind: "plugin" }>,
+): boolean {
+  if (
+    left.pluginId !== right.pluginId ||
+    left.panelId !== right.panelId ||
+    left.context !== right.context ||
+    left.identityKey !== right.identityKey
+  ) {
+    return false;
+  }
+  if (left.context === "agent" && right.context === "agent" && left.agentId !== right.agentId) {
+    return false;
+  }
+  return recordsShallowEqual(left.params ?? {}, right.params ?? {});
+}
+
+function hasKindOnlyIdentity(target: WorkspaceTabTarget) {
+  return (
+    target.kind === "changes_tree" ||
+    target.kind === "files" ||
+    target.kind === "pull_request" ||
+    target.kind === "archify"
+  );
+}
+
 function secondaryWorkspaceTabTargetsEqual(
   left: WorkspaceTabTarget,
   right: WorkspaceTabTarget,
@@ -149,18 +173,7 @@ function secondaryWorkspaceTabTargetsEqual(
   if (left.kind === "working_diff" && right.kind === "working_diff") {
     return left.focusPath === right.focusPath && left.focusRequestId === right.focusRequestId;
   }
-  if (left.kind === "files" && right.kind === "files") {
-    return true;
-  }
-  if (left.kind === "changes_tree" && right.kind === "changes_tree") {
-    return true;
-  }
-  if (left.kind === "pull_request" && right.kind === "pull_request") {
-    return true;
-  }
-  if (left.kind === "archify" && right.kind === "archify") {
-    return true;
-  }
+  if (hasKindOnlyIdentity(left)) return left.kind === right.kind;
   if (left.kind === "setup" && right.kind === "setup") {
     return left.workspaceId === right.workspaceId;
   }
@@ -183,7 +196,8 @@ function workspaceDraftTabSetupsEqual(
     left.modeId === right.modeId &&
     left.model === right.model &&
     left.thinkingOptionId === right.thinkingOptionId &&
-    recordsShallowEqual(left.featureValues, right.featureValues)
+    (left.systemPrompt ?? null) === (right.systemPrompt ?? null) &&
+    recordsShallowEqual(left.providerOptions, right.providerOptions)
   );
 }
 
@@ -234,21 +248,34 @@ export function buildDeterministicWorkspaceTabId(target: WorkspaceTabTarget): st
   if (target.kind === "working_diff") {
     return "working_diff";
   }
-  if (
-    target.kind === "changes_tree" ||
-    target.kind === "files" ||
-    target.kind === "pull_request" ||
-    target.kind === "archify"
-  ) {
-    return target.kind;
-  }
+  if (hasKindOnlyIdentity(target)) return target.kind;
   if (target.kind === "plugin") {
     const identity = `${target.pluginId.length}_${target.pluginId}_${target.panelId.length}_${target.panelId}`;
+    if (target.identityKey !== undefined) {
+      return `plugin_key_${target.context}_${identity}_${target.identityKey.length}_${target.identityKey}`;
+    }
     return target.context === "workspace"
       ? `plugin_workspace_${identity}`
       : `plugin_agent_${identity}_${target.agentId.length}_${target.agentId}`;
   }
   return `file_${target.path}`;
+}
+
+function normalizePluginTargetParams(
+  value: unknown,
+  omitAgentId: boolean,
+): Record<string, string | number> | undefined {
+  if (!isPlainRecord(value)) return undefined;
+  const cleaned: Record<string, string | number> = {};
+  let hasKeys = false;
+  for (const [key, entry] of Object.entries(value)) {
+    if (omitAgentId && key === "agentId") continue;
+    if (typeof entry === "string" || (typeof entry === "number" && Number.isFinite(entry))) {
+      cleaned[key] = entry;
+      hasKeys = true;
+    }
+  }
+  return hasKeys ? cleaned : undefined;
 }
 
 function normalizePluginTabTarget(
@@ -257,11 +284,30 @@ function normalizePluginTabTarget(
   const pluginId = trimNonEmpty(value.pluginId);
   const panelId = trimNonEmpty(value.panelId);
   if (!pluginId || !panelId) return null;
+  const identityKey = typeof value.identityKey === "string" ? value.identityKey : undefined;
   if (value.context === "workspace") {
-    return { kind: "plugin", pluginId, panelId, context: "workspace" };
+    const params = normalizePluginTargetParams(value.params, false);
+    return {
+      kind: "plugin",
+      pluginId,
+      panelId,
+      context: "workspace",
+      ...(params ? { params } : {}),
+      ...(identityKey !== undefined ? { identityKey } : {}),
+    };
   }
   const agentId = trimNonEmpty(value.agentId);
-  return agentId ? { kind: "plugin", pluginId, panelId, context: "agent", agentId } : null;
+  if (!agentId) return null;
+  const params = normalizePluginTargetParams(value.params, true);
+  return {
+    kind: "plugin",
+    pluginId,
+    panelId,
+    context: "agent",
+    agentId,
+    ...(params ? { params } : {}),
+    ...(identityKey !== undefined ? { identityKey } : {}),
+  };
 }
 
 function trimNonEmpty(value: string | null | undefined): string | null {

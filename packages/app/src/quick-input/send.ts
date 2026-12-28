@@ -16,10 +16,12 @@ export function decideQuickInputSend(input: {
   sendBehavior: SendBehavior;
   hasPendingPermission: boolean;
   isRunning: boolean;
+  hostHasMessageQueue: boolean;
 }): QuickInputSendDecision {
   const activeSendBehavior = resolveActiveSendBehavior(
     input.sendBehavior,
     input.hasPendingPermission,
+    input.hostHasMessageQueue,
   );
   if (activeSendBehavior === "queue" && input.isRunning) {
     return { kind: "queue" };

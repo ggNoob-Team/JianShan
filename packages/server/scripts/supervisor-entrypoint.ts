@@ -15,6 +15,8 @@ import { checkLegacyOwner, initializeDefaultPaseoHome } from "../src/server/defa
 import { daemonLogPath } from "../src/server/daemon-instance.js";
 import { PRIVATE_FILE_MODE } from "../src/server/private-files.js";
 import { loadPersistedConfig } from "../src/server/persisted-config.js";
+import { reapTerminalWorkers } from "../src/terminal/terminal-worker-reaper.js";
+import { sourceLoaderExecArgv } from "../src/server/source-loader.js";
 import { runSupervisor } from "./supervisor.js";
 import { resolveSupervisorLogFile } from "./supervisor-log-config.js";
 
@@ -71,7 +73,7 @@ function resolveDevWorkerEntry(): string {
 }
 
 function resolveWorkerExecArgv(workerEntry: string, devMode: boolean): string[] {
-  const execArgv = workerEntry.endsWith(".ts") ? ["--import", "tsx"] : [];
+  const execArgv = sourceLoaderExecArgv(workerEntry);
   if (!devMode) {
     return execArgv;
   }
@@ -255,7 +257,7 @@ async function main(): Promise<void> {
     });
   } catch (error) {
     if (error instanceof PidLockError) {
-      failStartup(error.message, error.message);
+      return await failStartup(error.message, error.message);
     }
     throw error;
   }
@@ -307,17 +309,29 @@ async function main(): Promise<void> {
       : undefined,
     restartOnCrash: true,
     logFile: supervisorLogFile,
-    onWorkerReady: async ({ listen, serverId }) => {
-      await updatePidLock(paseoHome, { listen, serverId }, { ownerPid: process.pid });
+    onWorkerReady: async ({ listen, serverId, ownerEndpoint }) => {
+      await updatePidLock(
+        paseoHome,
+        { listen, serverId, ...(ownerEndpoint ? { ownerEndpoint } : {}) },
+        { ownerPid: process.pid },
+      );
       await adminSidecar.start(listen);
     },
     onWorkerExit: async () => {
       adminSidecar.stop();
-      await updatePidLock(paseoHome, { listen: null, serverId: null }, { ownerPid: process.pid });
+      await updatePidLock(
+        paseoHome,
+        { listen: null, serverId: null, ownerEndpoint: undefined },
+        { ownerPid: process.pid },
+      );
     },
     onSupervisorExit: async () => {
       adminSidecar.close();
       await releaseLock();
+    },
+    cleanupTerminals: async (log) => {
+      const result = await reapTerminalWorkers({ paseoHome, log });
+      log("Terminal worker cleanup result", { ...result });
     },
   });
   requestSupervisorShutdown = supervisor.requestShutdown;
@@ -325,13 +339,13 @@ async function main(): Promise<void> {
 
 // The supervisor opens its log only after config and the PID lock succeed. A background
 // launch discards stderr, so earlier failures also go to the log the launcher points at.
-function failStartup(detail: string, summary: string): never {
+async function failStartup(detail: string, summary: string): Promise<never> {
   process.stderr.write(`${detail}\n`);
   try {
     const home = resolvePaseoHome(process.env);
     // A failed migration must not leave a log-only home that prevents retry.
     if (!existsSync(home)) process.exit(1);
-    const logPath = daemonLogPath(home);
+    const logPath = await daemonLogPath(home);
     mkdirSync(path.dirname(logPath), { recursive: true });
     appendFileSync(
       logPath,
@@ -350,7 +364,7 @@ function failStartup(detail: string, summary: string): never {
   process.exit(1);
 }
 
-void main().catch((error) => {
-  if (error instanceof Error) failStartup(error.stack ?? error.message, error.message);
-  failStartup(String(error), String(error));
+void main().catch(async (error) => {
+  if (error instanceof Error) await failStartup(error.stack ?? error.message, error.message);
+  await failStartup(String(error), String(error));
 });

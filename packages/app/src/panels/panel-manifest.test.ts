@@ -26,6 +26,15 @@ describe("panel manifest", () => {
     expect(panelSupportsHost("plugin", "sheet")).toBe(false);
   });
 
+  it("keeps Archify workspace-scoped and Dream tabs distinct for each agent", () => {
+    expect(panelSupportsHost("archify", "main")).toBe(true);
+    expect(panelCanLaunchInPane("archify", ["archify"])).toBe(false);
+    expect(panelSupportsHost("dream_evolution", "sheet")).toBe(true);
+    expect(panelResourceKey({ kind: "dream_evolution", agentId: "a" })).not.toBe(
+      panelResourceKey({ kind: "dream_evolution", agentId: "b" }),
+    );
+  });
+
   it("lets navigation tabs hide their close button without losing their close action", () => {
     expect(getPanelManifest("files").showCloseButton).toBe(false);
     expect(getPanelManifest("changes_tree").showCloseButton).toBe(false);
@@ -49,6 +58,61 @@ describe("panel manifest", () => {
     ).toBe(panelResourceKey({ kind: "working_diff", focusPath: "src/b.ts", focusRequestId: 2 }));
     expect(panelResourceKey({ kind: "file", path: "src/a.ts" })).not.toBe(
       panelResourceKey({ kind: "file", path: "src/b.ts" }),
+    );
+    expect(
+      panelResourceKey({
+        kind: "plugin",
+        pluginId: "review",
+        panelId: "decisions",
+        context: "workspace",
+        params: { decisionId: "D1" },
+      }),
+    ).toBe(
+      panelResourceKey({
+        kind: "plugin",
+        pluginId: "review",
+        panelId: "decisions",
+        context: "workspace",
+        params: { decisionId: "D2" },
+      }),
+    );
+    expect(
+      panelResourceKey({
+        kind: "plugin",
+        pluginId: "review",
+        panelId: "pr",
+        context: "workspace",
+        params: { prNumber: 1, commentId: "a" },
+        identityKey: "1",
+      }),
+    ).toBe(
+      panelResourceKey({
+        kind: "plugin",
+        pluginId: "review",
+        panelId: "pr",
+        context: "workspace",
+        params: { prNumber: 1, commentId: "b" },
+        identityKey: "1",
+      }),
+    );
+    expect(
+      panelResourceKey({
+        kind: "plugin",
+        pluginId: "review",
+        panelId: "pr",
+        context: "workspace",
+        params: { prNumber: 1 },
+        identityKey: "1",
+      }),
+    ).not.toBe(
+      panelResourceKey({
+        kind: "plugin",
+        pluginId: "review",
+        panelId: "pr",
+        context: "workspace",
+        params: { prNumber: 2 },
+        identityKey: "2",
+      }),
     );
   });
 });

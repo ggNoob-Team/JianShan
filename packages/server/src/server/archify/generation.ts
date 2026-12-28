@@ -331,7 +331,7 @@ export class ArchifyGenerationService {
         // trace tab can still address them by id.
         internal: true,
         promptFailure: "return-error",
-        notifyOnFinish: false,
+        subscribe: false,
       });
       agentId = created.snapshot.id;
       record.workerAgentIdByType.set(diagram.type, agentId);

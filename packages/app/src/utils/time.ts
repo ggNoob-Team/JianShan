@@ -97,14 +97,10 @@ export function formatCompactTimeAgoAsProse(label: string): string {
   return label;
 }
 
-/**
- * How many local midnights lie between two instants: 0 for the same day, 1 for yesterday.
- * Counted on the calendar rather than in elapsed time, so six days and 23 hours ago on
- * today's weekday is 7, and rounded so a DST day of 23 or 25 hours still counts as one.
- */
-function localCalendarDaysBetween(earlier: Date, later: Date): number {
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  return Math.round((startOfDay(later).getTime() - startOfDay(earlier).getTime()) / DAY_MS);
+/** Count local calendar dates using equally spaced UTC values for their year, month and day. */
+export function localCalendarDaysBetween(earlier: Date, later: Date): number {
+  const calendarDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return (calendarDay(later) - calendarDay(earlier)) / DAY_MS;
 }
 
 // Cached Intl formatter. Explicitly carrying `hourCycle` from the resolved
@@ -134,6 +130,11 @@ function get24HourTimeFormatter(): Intl.DateTimeFormat {
     hourCycle: "h23",
   });
   return cached24HourTimeFormatter;
+}
+
+/** A clock time in the device's 12h/24h preference: "3:00 PM" or "15:00". */
+export function formatTimeOfDay(date: Date): string {
+  return getTimeFormatter().format(date);
 }
 
 function formatMessageTimestampWithTime(date: Date, now: Date, time: string): string {

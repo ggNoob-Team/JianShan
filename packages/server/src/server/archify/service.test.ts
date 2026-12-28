@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import os from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import {
   deleteArchifyArtifact,
   listArchifyArtifacts,
@@ -11,21 +11,9 @@ import {
   resolveArchifyArtifactDirectory,
 } from "./service.js";
 
-const roots: string[] = [];
-
-async function makeHome(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "paseo-archify-"));
-  roots.push(root);
-  return root;
-}
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
-
 describe("archify service", () => {
   it("initializes a workspace once and reports auto-generation only for the first open", async () => {
-    const paseoHome = await makeHome();
+    const paseoHome = await createTempDir("paseo-archify-");
     const workspaceId = "workspace_archify_test";
     await expect(openArchifyWorkspace({ paseoHome, workspaceId })).resolves.toEqual({
       artifacts: [],
@@ -38,7 +26,7 @@ describe("archify service", () => {
   });
 
   it("validates, renders, stores, and reads an artifact", async () => {
-    const paseoHome = await makeHome();
+    const paseoHome = await createTempDir("paseo-archify-");
     const workspaceId = "workspace_archify_render";
     const artifactId = "architecture-test";
     const summary = await renderArchifyArtifact({

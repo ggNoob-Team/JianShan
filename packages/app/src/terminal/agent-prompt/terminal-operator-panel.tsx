@@ -1,6 +1,6 @@
 import { Modal, Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { X } from "lucide-react-native";
+import X from "lucide-react-native/icons/x";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -201,7 +201,7 @@ export function TerminalOperatorPanel({
                 disabled={busy && run.stage !== "awaiting_user"}
                 leftIcon={X}
                 onPress={onClose}
-                size="xs"
+                size="sm"
                 testID="terminal-operator-close"
                 variant="ghost"
               />
@@ -251,7 +251,7 @@ export function TerminalOperatorPanel({
                   <View style={styles.approvalActions}>
                     <Button
                       onPress={onApprove}
-                      size="xs"
+                      size="sm"
                       testID="terminal-operator-approve"
                       variant="default"
                     >
@@ -259,7 +259,7 @@ export function TerminalOperatorPanel({
                     </Button>
                     <Button
                       onPress={onReject}
-                      size="xs"
+                      size="sm"
                       testID="terminal-operator-reject"
                       variant="secondary"
                     >
@@ -295,7 +295,7 @@ export function TerminalOperatorPanel({
               <View style={styles.footer}>
                 <Button
                   onPress={onCancel}
-                  size="xs"
+                  size="sm"
                   testID="terminal-operator-cancel"
                   variant="ghost"
                 >

@@ -1,37 +1,7 @@
+import type { WorkspaceLabelProjection } from "@/workspace-labels";
 import { workspaceLabelKey } from "@getpaseo/protocol/workspace-labels";
 import type { SidebarWorkspaceEntry } from "@/hooks/use-sidebar-workspaces-list";
 import { SIDEBAR_UNLABELLED_LABEL_KEY, type SidebarLabelFilter } from "@/stores/sidebar-view-store";
-import type { StatusBucket, StatusGroup } from "@/hooks/sidebar-status-view-model";
-
-export interface SidebarWorkspaceGroup {
-  key: string;
-  label: string;
-  /**
-   * Every row in the group, in render order. Kept flat for the modes that have no nesting: the
-   * keyboard shortcuts walk it, and a limit over it is one "show more" for the whole group.
-   */
-  rows: SidebarWorkspaceEntry[];
-  /**
-   * Set when the group's rows are themselves sectioned — host mode splits the list by machine and
-   * a machine still reads by project, so a host holding several projects does not come out as one
-   * undifferentiated run of workspaces.
-   */
-  projectSections?: HostProjectSection[];
-  /**
-   * What the header's leading slot marks, and with it which header renders it: status groups carry
-   * their bucket, host groups the host they hold.
-   */
-  leading: { kind: "status"; bucket: StatusBucket } | { kind: "host"; serverId: string };
-}
-
-export function statusWorkspaceGroups(groups: readonly StatusGroup[]): SidebarWorkspaceGroup[] {
-  return groups.map((group) => ({
-    key: group.bucket,
-    label: group.label,
-    rows: group.rows,
-    leading: { kind: "status", bucket: group.bucket },
-  }));
-}
 
 /** A host the sidebar can section by: its identity, plus the name its header shows. */
 export interface SidebarGroupHost {
@@ -41,7 +11,7 @@ export interface SidebarGroupHost {
 
 /** One project's rows inside a host section. */
 export interface HostProjectSection {
-  projectViewKey: string;
+  projectViewKey: string | null;
   /**
    * Collapse state is host-scoped because the same project can appear under more than one host.
    * The display key stays shared so icons and project identity remain global.
@@ -51,7 +21,7 @@ export interface HostProjectSection {
   rows: SidebarWorkspaceEntry[];
 }
 
-/** A host's section, before it becomes a `SidebarWorkspaceGroup`. */
+/** A host and its ordered project sections. */
 export interface HostGroup {
   serverId: string;
   label: string;
@@ -69,7 +39,11 @@ export function hostWorkspaceGroupKey(serverId: string): string {
 }
 
 /** The host-scoped key for one project section's collapsed state. */
-export function hostProjectSectionCollapseKey(serverId: string, projectViewKey: string): string {
+export function hostProjectSectionCollapseKey(
+  serverId: string,
+  projectViewKey: string | null,
+): string {
+  if (projectViewKey === null) return `host-no-project:${serverId}`;
   return `host-project:${serverId}:${projectViewKey}`;
 }
 
@@ -145,7 +119,7 @@ function buildHostProjectSections(
   serverId: string,
   projectOrder: readonly string[],
 ): HostProjectSection[] {
-  const rowsByProjectViewKey = new Map<string, SidebarWorkspaceEntry[]>();
+  const rowsByProjectViewKey = new Map<string | null, SidebarWorkspaceEntry[]>();
   for (const row of rows) {
     const projectRows = rowsByProjectViewKey.get(row.projectViewKey);
     if (projectRows) {
@@ -161,10 +135,16 @@ function buildHostProjectSections(
       projectViewKey,
       collapseKey: hostProjectSectionCollapseKey(serverId, projectViewKey),
       label:
-        projectNamesByViewKey.get(projectViewKey) ?? projectRows[0]?.projectName ?? projectViewKey,
+        projectViewKey === null
+          ? ""
+          : (projectNamesByViewKey.get(projectViewKey) ??
+            projectRows[0]?.projectName ??
+            projectViewKey),
       rows: projectRows.sort(compareHostRows),
     }))
     .sort((a, b) => {
+      if (a.projectViewKey === null) return -1;
+      if (b.projectViewKey === null) return 1;
       const aRank = projectRankByViewKey.get(a.projectViewKey);
       const bRank = projectRankByViewKey.get(b.projectViewKey);
       if (aRank !== undefined && bRank !== undefined) return aRank - bRank;
@@ -191,16 +171,6 @@ function compareHostRows(a: SidebarWorkspaceEntry, b: SidebarWorkspaceEntry): nu
   return a.workspaceKey.localeCompare(b.workspaceKey);
 }
 
-export function hostWorkspaceGroups(groups: readonly HostGroup[]): SidebarWorkspaceGroup[] {
-  return groups.map((group) => ({
-    key: hostWorkspaceGroupKey(group.serverId),
-    label: group.label,
-    rows: group.rows,
-    projectSections: group.projectSections,
-    leading: { kind: "host", serverId: group.serverId },
-  }));
-}
-
 /**
  * Applies the Labels page's selection to the sidebar.
  *
@@ -222,3 +192,26 @@ export function filterWorkspacesByLabels(
     return labels.some(matches);
   });
 }
+
+export function resolveActiveLabelFilter(input: {
+  filter: SidebarLabelFilter;
+  projection: WorkspaceLabelProjection;
+  workspaces: Iterable<SidebarWorkspaceEntry>;
+}): SidebarLabelFilter {
+  const { filter, projection, workspaces } = input;
+  if (filter.labels.length === 0) return filter;
+  const known = new Set<string>();
+  for (const host of projection.hosts) {
+    for (const label of host.labels) known.add(workspaceLabelKey(label.name));
+  }
+  for (const workspace of workspaces) {
+    for (const name of workspace.labels ?? []) known.add(workspaceLabelKey(name));
+  }
+  const labels = filter.labels.filter(
+    (key) => key === SIDEBAR_UNLABELLED_LABEL_KEY || known.has(key),
+  );
+  if (labels.length === filter.labels.length) return filter;
+  return labels.length > 0 ? { labels } : EMPTY_LABEL_FILTER;
+}
+
+const EMPTY_LABEL_FILTER: SidebarLabelFilter = { labels: [] };

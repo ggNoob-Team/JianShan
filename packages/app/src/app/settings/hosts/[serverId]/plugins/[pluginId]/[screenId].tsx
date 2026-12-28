@@ -2,8 +2,7 @@ import { useMemo } from "react";
 
 import { useLocalSearchParams } from "expo-router";
 import { HostRouteBootstrapBoundary } from "@/components/host-route-bootstrap-boundary";
-import { RouteSuspense } from "@/components/route-suspense";
-import { LazySettingsScreen } from "@/screens/settings-screen-lazy";
+import { LazySettingsScreen } from "@/screens/lazy-settings-screen";
 
 export default function PluginSettingsRoute() {
   const { serverId, pluginId, screenId } = useLocalSearchParams<{
@@ -17,9 +16,7 @@ export default function PluginSettingsRoute() {
   );
   return (
     <HostRouteBootstrapBoundary>
-      <RouteSuspense>
-        <LazySettingsScreen view={view} />
-      </RouteSuspense>
+      <LazySettingsScreen view={view} />
     </HostRouteBootstrapBoundary>
   );
 }

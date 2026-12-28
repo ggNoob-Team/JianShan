@@ -3,9 +3,8 @@ import { mkdtemp, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LocalJobSnapshot } from "@getpaseo/protocol/messages";
-import type { TerminalManager } from "../../terminal/terminal-manager.js";
-import { captureTerminalLines } from "../../terminal/terminal-capture.js";
-import type { TerminalExitInfo, TerminalSession } from "../../terminal/terminal.js";
+import type { LocalTerminalManager } from "../../terminal/terminal-manager.js";
+import type { TerminalExitInfo, LocalTerminalSession } from "../../terminal/terminal.js";
 
 interface LocalJobRecord {
   jobId: string;
@@ -18,7 +17,7 @@ interface LocalJobRecord {
   exitCode: number | null;
   signal: number | null;
   error: string | null;
-  session: TerminalSession;
+  session: LocalTerminalSession;
   timeout: ReturnType<typeof setTimeout> | null;
   termination: "canceled" | "timed-out" | null;
   completed: Promise<void>;
@@ -39,7 +38,7 @@ export interface LocalJobService {
 }
 
 export interface LocalJobServiceOptions {
-  terminalManager: TerminalManager;
+  terminalManager: LocalTerminalManager;
   now?: () => number;
   createJobId?: () => string;
   maxRetainedJobs?: number;
@@ -54,7 +53,7 @@ export function createLocalJobService(options: LocalJobServiceOptions): LocalJob
   const jobs = new Map<string, LocalJobRecord>();
 
   function outputTail(record: LocalJobRecord): string[] {
-    const lines = captureTerminalLines(record.session, { stripAnsi: true }).lines;
+    const lines = record.session.captureLines({ stripAnsi: true }).lines;
     let end = lines.length;
     while (end > 0 && lines[end - 1]?.trim() === "") {
       end -= 1;
@@ -137,7 +136,7 @@ export function createLocalJobService(options: LocalJobServiceOptions): LocalJob
         // Remove only an empty job directory. Never recursively delete command output.
         if (workspaceId === null) await rmdir(cwd).catch(() => {});
       };
-      let session: TerminalSession;
+      let session: LocalTerminalSession;
       try {
         session = await options.terminalManager.createTerminal({
           id: jobId,

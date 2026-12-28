@@ -98,7 +98,7 @@ function compactWorktreeSetupDetail(detail: WorktreeSetupDetail): DetailCompacti
 }
 
 function compactSubAgentDetail(detail: SubAgentDetail): DetailCompaction {
-  if (detail.log.length === 0 && (detail.actions?.length ?? 0) === 0) {
+  if (!detail.log?.length && (detail.actions?.length ?? 0) === 0) {
     return { detail, omitted: false };
   }
   const { actions: _actions, ...rest } = detail;

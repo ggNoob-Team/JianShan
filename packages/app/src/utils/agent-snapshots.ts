@@ -27,13 +27,20 @@ function normalizeTurn(
   lastUserMessageAt: Date | null,
 ): TurnLiveness {
   const activeTurn = normalizeActiveTurn(snapshot, lastUserMessageAt);
-  return activeTurn
-    ? { phase: "open", ...activeTurn, cancellationRequestId: null }
-    : TURN_LIVENESS_IDLE;
+  if (activeTurn) {
+    return { phase: "open", ...activeTurn, cancellationRequestId: null };
+  }
+  if (snapshot.nextTurnPending) {
+    return { phase: "pending_next", cancellationRequestId: null };
+  }
+  return TURN_LIVENESS_IDLE;
 }
 
-function projectActiveTurn(agent: Agent): Pick<AgentSnapshotPayload, "activeTurn"> {
+function projectActiveTurn(
+  agent: Agent,
+): Pick<AgentSnapshotPayload, "activeTurn" | "nextTurnPending"> {
   if (agent.turn.phase === "idle") return { activeTurn: null };
+  if (agent.turn.phase === "pending_next") return { activeTurn: null, nextTurnPending: true };
   if (agent.turn.turnId === null) return {};
   return {
     activeTurn: {
@@ -57,6 +64,14 @@ export function derivePendingPermissionKey(
   return `${agentId}:${fallbackId}`;
 }
 
+function agentVisibilityFlags(agent: Pick<Agent, "background" | "internal">) {
+  return {
+    ...(agent.background ? { background: true } : {}),
+    ...(agent.internal ? { internal: true } : {}),
+  };
+}
+
+// oxlint-disable-next-line complexity -- this is one flat exhaustive payload mapping.
 export function projectAgentSnapshot(agent: Agent): AgentSnapshotPayload {
   return {
     id: agent.id,
@@ -64,12 +79,15 @@ export function projectAgentSnapshot(agent: Agent): AgentSnapshotPayload {
     cwd: agent.cwd,
     ...(agent.workspaceId ? { workspaceId: agent.workspaceId } : {}),
     model: agent.model,
-    ...(agent.features ? { features: agent.features } : {}),
+    ...(agent.options ? { options: agent.options } : {}),
+    ...(agent.controls ? { controls: agent.controls } : {}),
     thinkingOptionId: agent.thinkingOptionId ?? null,
     createdAt: agent.createdAt.toISOString(),
     updatedAt: agent.updatedAt.toISOString(),
     lastUserMessageAt: agent.lastUserMessageAt?.toISOString() ?? null,
     status: agent.status,
+    backgroundWork: agent.backgroundWork,
+    waitingOn: agent.waitingOn,
     ...projectActiveTurn(agent),
     capabilities: agent.capabilities,
     currentModeId: agent.currentModeId,
@@ -77,15 +95,18 @@ export function projectAgentSnapshot(agent: Agent): AgentSnapshotPayload {
     pendingPermissions: agent.pendingPermissions,
     persistence: agent.persistence,
     ...(agent.runtimeInfo ? { runtimeInfo: agent.runtimeInfo } : {}),
+    ...(agent.usageScopeKey ? { usageScopeKey: agent.usageScopeKey } : {}),
     ...(agent.lastUsage ? { lastUsage: agent.lastUsage } : {}),
+    ...(agent.sessionMetrics ? { sessionMetrics: agent.sessionMetrics } : {}),
     ...(agent.lastError ? { lastError: agent.lastError } : {}),
     title: agent.title,
     labels: agent.labels,
+    ...(agent.metadata ? { metadata: agent.metadata } : {}),
     requiresAttention: agent.requiresAttention ?? false,
     attentionReason: agent.attentionReason ?? null,
     attentionTimestamp: agent.attentionTimestamp?.toISOString() ?? null,
     archivedAt: agent.archivedAt?.toISOString() ?? null,
-    ...(agent.internal ? { internal: true } : {}),
+    ...agentVisibilityFlags(agent),
     ...(agent.createdBy ? { createdBy: agent.createdBy } : {}),
   };
 }
@@ -112,6 +133,8 @@ export function normalizeAgentSnapshot(snapshot: AgentSnapshotPayload, serverId:
     id: snapshot.id,
     provider: snapshot.provider,
     status: snapshot.status,
+    backgroundWork: snapshot.backgroundWork,
+    waitingOn: snapshot.waitingOn,
     turn,
     createdAt,
     updatedAt,
@@ -123,27 +146,32 @@ export function normalizeAgentSnapshot(snapshot: AgentSnapshotPayload, serverId:
     pendingPermissions: snapshot.pendingPermissions ?? [],
     persistence: snapshot.persistence ?? null,
     runtimeInfo: snapshot.runtimeInfo,
+    usageScopeKey: snapshot.usageScopeKey,
     lastUsage: snapshot.lastUsage,
+    sessionMetrics: snapshot.sessionMetrics,
     lastError: snapshot.lastError ?? null,
     title: snapshot.title ?? null,
     cwd: snapshot.cwd,
     workspaceId: snapshot.workspaceId,
     model: snapshot.model ?? null,
-    features: snapshot.features,
+    options: snapshot.options,
+    controls: snapshot.controls,
     thinkingOptionId: snapshot.thinkingOptionId ?? null,
     requiresAttention: snapshot.requiresAttention ?? false,
     attentionReason: snapshot.attentionReason ?? null,
     attentionTimestamp,
     archivedAt,
+    background: snapshot.background === true,
     internal: snapshot.internal,
     createdBy: snapshot.createdBy,
     parentAgentId,
     labels: snapshot.labels,
+    metadata: snapshot.metadata,
   };
 }
 
 export function shouldStoreFetchedAgentInActiveDirectory(
-  agent: Pick<Agent, "internal" | "archivedAt" | "projectPlacement">,
+  agent: Pick<Agent, "internal" | "archivedAt">,
 ): boolean {
-  return !agent.internal && !agent.archivedAt && Boolean(agent.projectPlacement);
+  return !agent.internal && !agent.archivedAt;
 }

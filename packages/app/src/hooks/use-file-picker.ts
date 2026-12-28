@@ -72,25 +72,6 @@ function pickFilesWithWebInput(): Promise<SelectedFile[] | null> {
   });
 }
 
-function selectedFileFromDocumentAsset(asset: DocumentPicker.DocumentPickerAsset): SelectedFile {
-  const file = new File(asset.uri);
-  let handle: FileHandle | null = null;
-  return {
-    fileName: asset.name,
-    mimeType: asset.mimeType ?? getMimeTypeFromPath(asset.name),
-    size: asset.size ?? file.size,
-    readChunk: async (offset, length) => {
-      handle ??= file.open();
-      handle.offset = offset;
-      return handle.readBytes(length);
-    },
-    close: async () => {
-      handle?.close();
-      handle = null;
-    },
-  };
-}
-
 async function pickFilesWithDocumentPicker(): Promise<SelectedFile[] | null> {
   const result = await DocumentPicker.getDocumentAsync({
     multiple: true,
@@ -101,7 +82,40 @@ async function pickFilesWithDocumentPicker(): Promise<SelectedFile[] | null> {
     return null;
   }
 
-  return result.assets.map(selectedFileFromDocumentAsset);
+  return result.assets.map((asset) => selectedFileFromPickerAsset({ asset, files: nativeFiles }));
+}
+
+export interface PickedFileAccess {
+  size(uri: string): number;
+  open(uri: string): Pick<FileHandle, "offset" | "readBytes" | "close">;
+}
+
+const nativeFiles: PickedFileAccess = {
+  size: (uri) => new File(uri).size,
+  open: (uri) => new File(uri).open(),
+};
+
+export function selectedFileFromPickerAsset(input: {
+  asset: Pick<DocumentPicker.DocumentPickerAsset, "name" | "mimeType" | "size" | "uri">;
+  files: PickedFileAccess;
+}): SelectedFile {
+  const { asset, files } = input;
+  let handle: ReturnType<PickedFileAccess["open"]> | null = null;
+  return {
+    fileName: asset.name,
+    mimeType: asset.mimeType ?? getMimeTypeFromPath(asset.name),
+    // Android may omit the size and iOS may report zero when only the cached copy can be statted.
+    size: asset.size || files.size(asset.uri),
+    readChunk: async (offset, length) => {
+      handle ??= files.open(asset.uri);
+      handle.offset = offset;
+      return handle.readBytes(length);
+    },
+    close: async () => {
+      handle?.close();
+      handle = null;
+    },
+  };
 }
 
 export function useFilePicker() {

@@ -1,3 +1,4 @@
+import { SIDEBAR_SORTS, type SidebarSort } from "@/components/sidebar/sidebar-sort";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { persist, type StateStorage } from "zustand/middleware";
@@ -10,7 +11,7 @@ import { createValidatedPersistStorage } from "@/storage/validated-persist-stora
  * and the Command Center offer them. One list, so the two surfaces cannot disagree about which
  * modes exist or where the cycle goes next.
  */
-export const SIDEBAR_GROUP_MODES = ["project", "status", "host"] as const;
+export const SIDEBAR_GROUP_MODES = ["project", "status", "host", "none"] as const;
 
 export type SidebarGroupMode = (typeof SIDEBAR_GROUP_MODES)[number];
 
@@ -21,7 +22,7 @@ export function nextSidebarGroupMode(mode: SidebarGroupMode): SidebarGroupMode {
 
 const SIDEBAR_VIEW_STORAGE_KEY = "sidebar-view";
 const LEGACY_SIDEBAR_GROUP_MODE_STORAGE_KEY = "sidebar-group-mode";
-const SIDEBAR_VIEW_STORE_VERSION = 7;
+const SIDEBAR_VIEW_STORE_VERSION = 8;
 
 /**
  * The key standing for "this workspace carries no labels at all".
@@ -59,6 +60,7 @@ function toggleFilterEntry(list: readonly string[], key: string): string[] {
 
 interface SidebarViewStoreState {
   groupMode: SidebarGroupMode;
+  workspaceSort: SidebarSort;
   showBackground: boolean;
   // Empty means "all hosts". A non-empty list pins the sidebar to those hosts.
   hostFilters: string[];
@@ -76,18 +78,20 @@ interface SidebarViewStoreState {
   labelFilter: SidebarLabelFilter;
   toggleBackground: () => void;
   setGroupMode: (mode: SidebarGroupMode) => void;
+  setWorkspaceSort: (sort: SidebarSort) => void;
   toggleHostFilter: (serverId: string) => void;
   clearHostFilters: () => void;
+  focusHost: (serverId: string) => void;
   toggleProjectFilter: (viewKey: string) => void;
   clearProjectFilters: () => void;
   toggleLabelFilter: (name: string) => void;
   clearLabelFilter: () => void;
-  reconcileLabelFilter: (labels: readonly string[]) => void;
   reconcileHostFilters: (serverIds: readonly string[]) => void;
 }
 
 interface SidebarViewPersistedState {
   groupMode: SidebarGroupMode;
+  workspaceSort: SidebarSort;
   showBackground: boolean;
   hostFilters: string[];
   projectFilters: string[];
@@ -96,11 +100,14 @@ interface SidebarViewPersistedState {
 
 // `label` is a grouping mode that no longer exists; it stays in the schema so state written by
 // the build that had it still parses and falls back to project rather than resetting the store.
-const PersistedSidebarGroupModeSchema = z.enum(["project", "status", "host", "label"]);
+const PersistedSidebarGroupModeSchema = z.enum([...SIDEBAR_GROUP_MODES, "label"]);
 const SidebarLabelFilterSchema = z.object({
   labels: z.array(z.string()),
 });
-const SidebarViewPersistedStateSchema = z.strictObject({
+// Not strict: a newer build saves fields this one does not know, and a strict schema would
+// reset the whole arrangement when someone goes back a version.
+const SidebarViewPersistedStateSchema = z.object({
+  workspaceSort: z.enum(SIDEBAR_SORTS).optional(),
   showBackground: z.boolean().optional(),
   groupMode: PersistedSidebarGroupModeSchema.optional(),
   hostFilters: z.array(z.string()).optional(),
@@ -123,6 +130,11 @@ function readLegacyGroupMode(persistedState: SidebarViewStorageState): SidebarGr
   return modes.includes("status") ? "status" : "project";
 }
 
+// A persisted legacy `"label"` value folds to project.
+function readGroupMode(groupMode: SidebarViewStorageState["groupMode"]): SidebarGroupMode {
+  return groupMode && groupMode !== "label" ? groupMode : "project";
+}
+
 // Reads the host filter from any persisted shape: the current `hostFilters` array, or the
 // pre-v2 single `hostFilter` string (null/absent meant "all hosts").
 function readHostFilters(persistedState: SidebarViewStorageState): string[] {
@@ -142,6 +154,7 @@ export function migrateSidebarViewState(persistedState: unknown): SidebarViewPer
     return {
       showBackground: false,
       groupMode: "project",
+      workspaceSort: "created",
       hostFilters: [],
       projectFilters: [],
       labelFilter: emptyLabelFilter(),
@@ -154,6 +167,7 @@ export function migrateSidebarViewState(persistedState: unknown): SidebarViewPer
     return {
       showBackground: false,
       groupMode: legacyGroupMode,
+      workspaceSort: "created",
       hostFilters: [],
       projectFilters: [],
       labelFilter: emptyLabelFilter(),
@@ -162,19 +176,14 @@ export function migrateSidebarViewState(persistedState: unknown): SidebarViewPer
 
   return {
     showBackground: state.showBackground ?? false,
-    groupMode: normalizePersistedGroupMode(state.groupMode),
+    groupMode: readGroupMode(state.groupMode),
+    workspaceSort: state.workspaceSort ?? "created",
     hostFilters: readHostFilters(state),
     projectFilters: state.projectFilters ?? [],
     labelFilter: state.labelFilter
       ? normalizeSidebarLabelFilter(state.labelFilter)
       : emptyLabelFilter(),
   };
-}
-
-function normalizePersistedGroupMode(
-  mode: z.infer<typeof PersistedSidebarGroupModeSchema> | undefined,
-): SidebarGroupMode {
-  return mode === "status" || mode === "host" ? mode : "project";
 }
 
 /**
@@ -207,14 +216,19 @@ export const useSidebarViewStore = create<SidebarViewStoreState>()(
     (set) => ({
       showBackground: false,
       groupMode: "project",
+      workspaceSort: "created",
       hostFilters: [],
       projectFilters: [],
       labelFilter: emptyLabelFilter(),
       toggleBackground: () => set((state) => ({ showBackground: !state.showBackground })),
       setGroupMode: (mode) => set({ groupMode: mode }),
+      setWorkspaceSort: (workspaceSort) => set({ workspaceSort }),
       toggleHostFilter: (serverId) =>
         set((state) => ({ hostFilters: toggleFilterEntry(state.hostFilters, serverId) })),
       clearHostFilters: () => set({ hostFilters: [] }),
+      // An explicit navigation target must not be hidden by another host's facets.
+      focusHost: (serverId) =>
+        set({ hostFilters: [serverId], projectFilters: [], labelFilter: emptyLabelFilter() }),
       toggleProjectFilter: (viewKey) =>
         set((state) => ({ projectFilters: toggleFilterEntry(state.projectFilters, viewKey) })),
       clearProjectFilters: () => set({ projectFilters: [] }),
@@ -227,15 +241,6 @@ export const useSidebarViewStore = create<SidebarViewStoreState>()(
           return { labelFilter: { ...state.labelFilter, labels } };
         }),
       clearLabelFilter: () => set({ labelFilter: emptyLabelFilter() }),
-      reconcileLabelFilter: (labels) =>
-        set((state) => {
-          const available = new Set(labels.map(workspaceLabelKey));
-          const next = state.labelFilter.labels.filter(
-            (label) => label === SIDEBAR_UNLABELLED_LABEL_KEY || available.has(label),
-          );
-          if (next.length === state.labelFilter.labels.length) return state;
-          return { labelFilter: { labels: next } };
-        }),
       reconcileHostFilters: (serverIds) =>
         set((state) => {
           if (state.hostFilters.length === 0) {
@@ -259,6 +264,7 @@ export const useSidebarViewStore = create<SidebarViewStoreState>()(
       partialize: (state) => ({
         showBackground: state.showBackground ?? false,
         groupMode: state.groupMode,
+        workspaceSort: state.workspaceSort,
         hostFilters: state.hostFilters,
         projectFilters: state.projectFilters,
         labelFilter: state.labelFilter,

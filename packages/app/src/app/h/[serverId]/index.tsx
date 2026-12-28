@@ -78,18 +78,22 @@ export default function HostIndexRoute() {
     return <StartupSplashScreen />;
   }
 
+  // The loading screen stays up until the target route paints; a redirect alone renders nothing.
   return (
-    <Redirect
-      href={resolveHostIndexRoute({
-        serverId,
-        workspaceSelection,
-        workspaceSelectionStatus,
-        quickInput: {
-          enabled: settings.quickInputEnabled,
-          launchConsumed,
-          hasWorkspaces,
-        },
-      })}
-    />
+    <>
+      <StartupSplashScreen />
+      <Redirect
+        href={resolveHostIndexRoute({
+          serverId,
+          workspaceSelection,
+          workspaceSelectionStatus,
+          quickInput: {
+            enabled: settings.quickInputEnabled,
+            launchConsumed,
+            hasWorkspaces,
+          },
+        })}
+      />
+    </>
   );
 }

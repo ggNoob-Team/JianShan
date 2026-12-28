@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,39 +54,38 @@ export function resolveAdminStatePath(paseoHome: string): string {
   return path.join(paseoHome, "admin", "server.json");
 }
 
-export function resolveAdminUiDir(moduleUrl: string | URL = import.meta.url): string {
+async function adminAssetExists(file: string): Promise<boolean> {
+  try {
+    await access(file);
+    return true;
+  } catch (error) {
+    if (isNodeError(error) && error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+export async function resolveAdminUiDir(
+  moduleUrl: string | URL = import.meta.url,
+): Promise<string> {
   const moduleDir = path.dirname(fileURLToPath(moduleUrl));
-  const candidates = [path.join(moduleDir, "ui")];
+  const adjacent = path.join(moduleDir, "ui");
+  if (await adminAssetExists(path.join(adjacent, "index.html"))) return adjacent;
+
   let current = moduleDir;
-  while (true) {
-    if (existsSync(path.join(current, "package.json"))) {
-      candidates.push(
-        path.join(current, "src", "server", "admin", "ui"),
-        path.join(current, "dist", "server", "server", "admin", "ui"),
-      );
-      break;
-    }
+  while (!(await adminAssetExists(path.join(current, "package.json")))) {
     const parent = path.dirname(current);
-    if (parent === current) break;
+    if (parent === current) return adjacent;
     current = parent;
   }
-  return (
-    candidates.find((candidate) => existsSync(path.join(candidate, "index.html"))) ?? candidates[0]
-  );
+  const source = path.join(current, "src", "server", "admin", "ui");
+  if (await adminAssetExists(path.join(source, "index.html"))) return source;
+  const built = path.join(current, "dist", "server", "server", "admin", "ui");
+  return (await adminAssetExists(path.join(built, "index.html"))) ? built : adjacent;
 }
 
 export async function readAdminKey(paseoHome: string): Promise<string | null> {
   try {
     return normalizeAdminKey(await readFile(resolveAdminKeyPath(paseoHome), "utf8"));
-  } catch (error) {
-    if (isNodeError(error) && error.code === "ENOENT") return null;
-    throw error;
-  }
-}
-
-export function readAdminKeySync(paseoHome: string): string | null {
-  try {
-    return normalizeAdminKey(readFileSync(resolveAdminKeyPath(paseoHome), "utf8"));
   } catch (error) {
     if (isNodeError(error) && error.code === "ENOENT") return null;
     throw error;

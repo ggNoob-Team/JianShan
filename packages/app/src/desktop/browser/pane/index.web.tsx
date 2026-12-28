@@ -8,7 +8,7 @@ import {
   type CSSProperties,
 } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
-import { X } from "lucide-react-native";
+import X from "lucide-react-native/icons/x";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";

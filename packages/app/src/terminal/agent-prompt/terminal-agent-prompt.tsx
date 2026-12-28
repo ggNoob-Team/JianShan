@@ -1,10 +1,11 @@
-import { ArrowUp } from "lucide-react-native";
+import ArrowUp from "lucide-react-native/icons/arrow-up";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { StyleSheet } from "react-native-unistyles";
 import { Button } from "@/components/ui/button";
-import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { useAgentFormState } from "@/hooks/use-agent-form-state";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -39,10 +40,6 @@ interface TerminalAgentPromptProps {
 }
 
 const COMMAND_PLAN_TIMEOUT_MS = 120_000;
-
-const AgentTextInput = withUnistyles(EditingTextInput, (theme) => ({
-  placeholderTextColor: theme.colors.foregroundMuted,
-}));
 
 function createAbortError(): Error {
   const error = new Error("The terminal operator was canceled");
@@ -503,12 +500,12 @@ export function TerminalAgentPrompt({
             {t("workspace.terminal.agentPrompt.handoffInline")}
           </Text>
           <View style={styles.handoffActions}>
-            <Button onPress={handleShowDetails} size="xs" variant="ghost">
+            <Button onPress={handleShowDetails} size="sm" variant="ghost">
               {t("workspace.terminal.agentPrompt.showDetails")}
             </Button>
             <Button
               onPress={handleCancelRun}
-              size="xs"
+              size="sm"
               testID="terminal-agent-handoff-cancel"
               variant="ghost"
             >
@@ -527,7 +524,8 @@ export function TerminalAgentPrompt({
           selectedProvider={modelForm.selectedProvider}
           serverId={serverId}
         />
-        <AgentTextInput
+        <FormTextInput
+          appearance="flush"
           ref={inputRef}
           accessibilityLabel={placeholder}
           autoCapitalize="none"
@@ -538,7 +536,7 @@ export function TerminalAgentPrompt({
           onSubmitEditing={handleSubmitPress}
           placeholder={placeholder}
           returnKeyType="send"
-          style={styles.input}
+          frameStyle={styles.inputFrame}
           testID="terminal-agent-prompt-input"
         />
         <Button
@@ -547,7 +545,7 @@ export function TerminalAgentPrompt({
           leftIcon={ArrowUp}
           loading={busy}
           onPress={handleSubmitPress}
-          size="xs"
+          size="sm"
           style={styles.sendButton}
           testID="terminal-agent-prompt-send"
           variant="default"
@@ -610,11 +608,11 @@ const styles = StyleSheet.create((theme) => ({
     paddingLeft: theme.spacing[1],
     paddingRight: 4,
   },
-  input: {
+  inputFrame: {
     minWidth: 0,
     flex: 1,
-    color: theme.colors.foreground,
-    fontSize: theme.fontSize.base,
+    alignSelf: "stretch",
+    paddingHorizontal: 0,
     paddingVertical: 0,
   },
   sendButton: {

@@ -11,5 +11,12 @@
   "arrowParens": "always",
   "bracketSameLine": false,
   "bracketSpacing": true,
-  "ignorePatterns": ["*.lock", "**/*.gen.ts", "**/*.gen.tsx", "skills/paseo-archify/**"]
+  "ignorePatterns": [
+    "*.lock",
+    "**/*.gen.ts",
+    "**/*.gen.tsx",
+    "**/*.icon/**",
+    "skills/paseo-archify/**",
+    "packages/react-native-enriched-markdown/**"
+  ]
 }

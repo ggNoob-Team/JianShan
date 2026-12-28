@@ -1,12 +1,13 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
-import { ExternalLink, RotateCw } from "lucide-react-native";
+import { Text } from "react-native";
+import ExternalLink from "lucide-react-native/icons/external-link";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
 import { withUnistyles } from "react-native-unistyles";
 import { Button } from "@/components/ui/button";
-import { SettingsSection } from "@/components/settings/headings/settings-section";
+import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
+import { useSettingsRowLayout } from "@/components/settings/row-density";
 import { useDaemonStatus } from "@/desktop/hooks/use-daemon-status";
-import { settingsStyles } from "@/styles/settings";
 import { openExternalUrl } from "@/utils/open-external-url";
 
 const ThemedExternalLink = withUnistyles(ExternalLink);
@@ -43,22 +44,27 @@ export function LocalAdminConsoleSection() {
     [handleRefresh, isLoading, refreshIcon, t],
   );
 
+  const layout = useSettingsRowLayout();
+  const hint = useMemo(
+    () => (
+      <>
+        {adminUrl ? (
+          <Text style={layout.hint} selectable>
+            {adminUrl}
+          </Text>
+        ) : null}
+        <Text style={layout.hint}>{t("desktop.daemon.admin.hint")}</Text>
+      </>
+    ),
+    [adminUrl, layout, t],
+  );
+
   return (
     <SettingsSection title={t("desktop.daemon.admin.title")} trailing={refreshButton}>
-      <View style={settingsStyles.card}>
-        <View style={settingsStyles.row}>
-          <View style={settingsStyles.rowContent}>
-            {adminUrl ? (
-              <Text style={settingsStyles.rowHint} selectable>
-                {adminUrl}
-              </Text>
-            ) : null}
-            <Text style={settingsStyles.rowHint}>{t("desktop.daemon.admin.hint")}</Text>
-            {error ? <Text style={settingsStyles.rowHint}>{error}</Text> : null}
-          </View>
+      <SettingsCard>
+        <SettingsRow hint={hint} error={error ?? undefined}>
           <Button
             variant="outline"
-            size="sm"
             leftIcon={openIcon}
             onPress={handleOpen}
             disabled={!adminUrl}
@@ -66,8 +72,8 @@ export function LocalAdminConsoleSection() {
           >
             {t("desktop.daemon.admin.open")}
           </Button>
-        </View>
-      </View>
+        </SettingsRow>
+      </SettingsCard>
     </SettingsSection>
   );
 }

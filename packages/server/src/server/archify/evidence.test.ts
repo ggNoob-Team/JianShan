@@ -1,20 +1,11 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import { ARCHIFY_EVIDENCE_DIGEST_MAX_BYTES, scanArchifyEvidence } from "./evidence.js";
 
-const directories: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
-
 async function createWorkspace(): Promise<{ paseoHome: string; cwd: string }> {
-  const root = await mkdtemp(path.join(tmpdir(), "paseo-archify-evidence-"));
-  directories.push(root);
+  const root = await createTempDir("paseo-archify-evidence-");
   const paseoHome = path.join(root, "paseo-home");
   const cwd = path.join(root, "repo");
   await mkdir(path.join(cwd, "packages", "core", "src"), { recursive: true });

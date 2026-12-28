@@ -1,10 +1,9 @@
-import { lstatSync } from "node:fs";
-import { cp, lstat, mkdtemp, realpath, rename, rm } from "node:fs/promises";
+import { chmod, cp, lstat, mkdtemp, realpath, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { defaultPaseoHome, legacyPaseoHome } from "./paseo-home.js";
-import { loadPersistedConfig } from "./persisted-config.js";
+import { loadPersistedConfigAsync } from "./persisted-config.js";
 import { getPidLockInfo, isPidLockOwnerRunning } from "./pid-lock.js";
-import { ensurePrivateDirectory, ensurePrivateFile } from "./private-files.js";
+import { PRIVATE_DIRECTORY_MODE, ensurePrivateFileAsync } from "./private-files.js";
 
 // Only exclude process-owned state at its exact location. A checkout or plugin
 // can contain files with the same names, including its own runtime directory.
@@ -55,34 +54,43 @@ async function copyLegacyHome(staging: string, report: Progress) {
   await checkLegacyOwner(defaultPaseoHome());
 }
 
-function exists(file: string) {
-  return lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+async function inspectHomeEntry(file: string) {
+  try {
+    return await lstat(file);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+async function prepareStagedHome(staging: string): Promise<void> {
+  if (process.platform !== "win32") await chmod(staging, PRIVATE_DIRECTORY_MODE);
+  const stagedConfig = path.join(staging, "config.json");
+  const info = await inspectHomeEntry(stagedConfig);
+  if (!info) await loadPersistedConfigAsync(staging);
+  else if (info.isFile()) await ensurePrivateFileAsync(stagedConfig);
 }
 
 /** A published home must never be mistaken for an interrupted copy. */
 export async function initializeDefaultPaseoHome(home: string, report: Progress = () => {}) {
   if (path.relative(defaultPaseoHome(), home) !== "") return;
   const config = path.join(home, "config.json");
-  if (exists(home)) {
-    if (!exists(config)) loadPersistedConfig(home);
+  if (await inspectHomeEntry(home)) {
+    if (!(await inspectHomeEntry(config))) await loadPersistedConfigAsync(home);
     return;
   }
-  const migrating = exists(legacyPaseoHome());
+  const migrating = (await inspectHomeEntry(legacyPaseoHome())) !== null;
   if (migrating) await checkLegacyOwner(home);
   const staging = await mkdtemp(`${home}.initializing-`);
   try {
     if (migrating) await copyLegacyHome(staging, report);
-    ensurePrivateDirectory(staging);
-    const stagedConfig = path.join(staging, "config.json");
-    const info = lstatSync(stagedConfig, { throwIfNoEntry: false });
-    if (!info) loadPersistedConfig(staging);
-    else if (info.isFile()) ensurePrivateFile(stagedConfig);
+    await prepareStagedHome(staging);
     // A concurrent installer may have published a complete home first.
-    if (exists(home)) return;
+    if (await inspectHomeEntry(home)) return;
     try {
       await rename(staging, home);
     } catch (error) {
-      if (!exists(config)) throw error;
+      if (!(await inspectHomeEntry(config))) throw error;
       return;
     }
     if (migrating)

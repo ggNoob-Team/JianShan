@@ -4,28 +4,29 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import {
-  ArrowRight,
-  Camera,
-  List,
-  MessageSquare,
-  Plus,
-  Search,
-  TriangleAlert,
-} from "lucide-react-native";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
+import Camera from "lucide-react-native/icons/camera";
+import List from "lucide-react-native/icons/list";
+import MessageSquare from "lucide-react-native/icons/message-square";
+import Plus from "lucide-react-native/icons/plus";
+import Search from "lucide-react-native/icons/search";
+import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import type { AgentProvider } from "@getpaseo/protocol/agent-types";
 import { AgentStatusDot } from "@/components/agent-status-dot";
 import { BackHeader } from "@/components/headers/back-header";
 import { Button } from "@/components/ui/button";
+import { controlSizingForLayout, toolbarGlyphsFor } from "@/components/ui/control-geometry";
+import { useIsCompactFormFactor } from "@/constants/layout";
 import { AttachmentPill, AttachmentThumbnail } from "@/components/attachment-pill";
 import { CombinedModelSelector } from "@/components/combined-model-selector";
 import { PressHighlight } from "@/components/ui/press-highlight";
-import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
+import { FormTextInput } from "@/components/ui/form-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { queueComposerMessage } from "@/composer/actions";
+import { enqueueComposerAgentMessage } from "@/composer/actions";
 import { splitComposerAttachmentsForSubmit } from "@/composer/attachments/submit";
 import type { UserComposerAttachment } from "@/attachments/types";
-import { encodeAttachmentsForSend } from "@/attachments/service";
+import { prepareImageAttachmentsForSend } from "@/attachments/service";
 import { useTimeAgo } from "@/hooks/use-time-ago";
 import { useAppSettings } from "@/hooks/use-settings";
 import { useAgentFormState, type FormInitialValues } from "@/hooks/use-agent-form-state";
@@ -54,6 +55,7 @@ import {
   type QuickInputSlowRouteProgress,
   useQuickInputSlowRoute,
 } from "@/quick-input/use-quick-input-slow-route";
+import { hostSupportsFeature } from "@/runtime/host-features";
 import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
 import { useLastWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
 import { useWorkspaceDirectory } from "@/stores/session-store-hooks";
@@ -74,10 +76,6 @@ const ThemedMessageSquare = withUnistyles(MessageSquare);
 const ThemedPlus = withUnistyles(Plus);
 const ThemedList = withUnistyles(List);
 const ThemedTriangleAlert = withUnistyles(TriangleAlert);
-const ThemedTextInput = withUnistyles(EditingTextInput, (theme) => ({
-  placeholderTextColor: theme.colors.foregroundMuted,
-  selectionColor: theme.colors.foreground,
-}));
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner, (theme) => ({
   color: theme.colors.foregroundMuted,
 }));
@@ -92,6 +90,7 @@ type QuickInputImageAttachment = Extract<UserComposerAttachment, { kind: "image"
 export function QuickInputScreen() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const modelGlyph = toolbarGlyphsFor(controlSizingForLayout(useIsCompactFormFactor())).label;
   const serverId = useHostRouteServerId();
   const { settings } = useAppSettings();
   const hosts = useHosts();
@@ -386,32 +385,9 @@ export function QuickInputScreen() {
       const decision = decideQuickInputSend({
         sendBehavior: settings.sendBehavior,
         hasPendingPermission,
+        hostHasMessageQueue: hostSupportsFeature(liveSession?.serverInfo, "agentMessageQueue"),
         isRunning: selectAgentTurnPresentation(liveSession, session.agentId).isActive,
       });
-      if (decision.kind === "queue") {
-        queueComposerMessage({
-          agentId: session.agentId,
-          text,
-          attachments,
-          queue: {
-            read: (agentId) =>
-              useSessionStore.getState().sessions[session.serverId]?.queuedMessages?.get(agentId) ??
-              [],
-            write: (updater) =>
-              useSessionStore.getState().setQueuedMessages(session.serverId, updater),
-          },
-        });
-        sendAttemptRef.current = null;
-        setQuery("");
-        setAttachments([]);
-        navigateToAgent({
-          serverId: session.serverId,
-          agentId: session.agentId,
-          workspaceId: session.workspaceId,
-        });
-        return;
-      }
-
       const attempt = resolveQuickInputSendAttempt(sendAttemptRef.current, key, text);
       sendAttemptRef.current = attempt;
 
@@ -419,14 +395,27 @@ export function QuickInputScreen() {
       setSending(true);
       setSendError(null);
       try {
-        const wirePayload = splitComposerAttachmentsForSubmit(attachments);
-        const images = await encodeAttachmentsForSend(wirePayload.images);
-        await client.sendAgentMessage(session.agentId, text, {
-          messageId: attempt.messageId,
-          activeTurnBehavior: decision.activeTurnBehavior,
-          images: images ?? [],
-          attachments: wirePayload.attachments,
-        });
+        if (decision.kind === "queue") {
+          await enqueueComposerAgentMessage({
+            client,
+            agentId: session.agentId,
+            text,
+            attachments,
+            messageId: attempt.messageId,
+          });
+        } else {
+          const wirePayload = splitComposerAttachmentsForSubmit(attachments);
+          const imagePayload = await prepareImageAttachmentsForSend({
+            client,
+            images: wirePayload.images,
+          });
+          await client.sendAgentMessage(session.agentId, text, {
+            messageId: attempt.messageId,
+            activeTurnBehavior: decision.activeTurnBehavior,
+            images: imagePayload.images,
+            attachments: [...wirePayload.attachments, ...(imagePayload.attachments ?? [])],
+          });
+        }
         sendAttemptRef.current = null;
         setQuery("");
         setAttachments([]);
@@ -725,12 +714,12 @@ export function QuickInputScreen() {
                 isRetryingProvider={modelForm.isProviderModelsRefreshing}
                 serverId={modelForm.selectedServerId}
                 desktopPlacement="bottom-start"
-                desktopMinWidth={360}
-                toolbar={{ glyphSize: 16, showCaret: true }}
+                toolbar={{ glyph: modelGlyph, showCaret: true }}
               />
             </View>
             <View style={styles.inputDivider} />
-            <ThemedTextInput
+            <FormTextInput
+              appearance="flush"
               ref={inputRef}
               initialValue={query}
               onChangeText={(value) => {
@@ -745,11 +734,12 @@ export function QuickInputScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType={isSearching ? "go" : "search"}
-              style={styles.input}
+              frameStyle={styles.inputFrame}
+              inputStyle={styles.inputText}
               testID="quick-input-field"
             />
             <Button
-              size="xs"
+              size="sm"
               variant="default"
               disabled={
                 (!isSearching && !hasAttachments) ||
@@ -1116,13 +1106,14 @@ const styles = StyleSheet.create((theme) => ({
     height: 24,
     backgroundColor: theme.colors.border,
   },
-  input: {
+  inputFrame: {
     flex: 1,
     minWidth: 0,
     height: 32,
-    padding: 0,
-    outlineWidth: 0,
-    color: theme.colors.foreground,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+  },
+  inputText: {
     fontSize: theme.fontSize.lg,
   },
   hint: {

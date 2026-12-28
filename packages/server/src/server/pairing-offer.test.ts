@@ -1,24 +1,13 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { createTempDir } from "../test-utils/temp-dir.js";
 
 import { parseConnectionOfferFromUrl } from "@getpaseo/protocol/connection-offer";
 
 import { generateLocalPairingOffer } from "./pairing-offer.js";
 
-const directories: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
-
 describe("local pairing offer", () => {
   test("advertises the resolvable hosted relay alias by default", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-pairing-offer-"));
-    directories.push(home);
+    const home = await createTempDir("paseo-pairing-offer-");
 
     const pairing = await generateLocalPairingOffer({ paseoHome: home, includeQr: false });
     const parsed = parseConnectionOfferFromUrl(pairing.url!);
@@ -28,8 +17,7 @@ describe("local pairing offer", () => {
   });
 
   test("carries the requested role in the pairing offer", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-pairing-offer-"));
-    directories.push(home);
+    const home = await createTempDir("paseo-pairing-offer-");
 
     const pairing = await generateLocalPairingOffer({
       paseoHome: home,

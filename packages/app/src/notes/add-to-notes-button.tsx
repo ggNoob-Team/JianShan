@@ -1,7 +1,7 @@
 import { memo, useCallback, useState, type ReactElement } from "react";
 import { type StyleProp, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
-import { NotebookPen } from "lucide-react-native";
+import NotebookPen from "lucide-react-native/icons/notebook-pen";
 import { withUnistyles } from "react-native-unistyles";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { useNotesCaptureOptional } from "./capture-context";

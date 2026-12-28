@@ -30,7 +30,7 @@ import {
   clearAdminServerInfo,
   ensureAdminKey,
   formatAdminListen,
-  readAdminKeySync,
+  readAdminKey,
   resolveAdminListen,
   resolveAdminUiDir,
   resolveAdminUrl,
@@ -67,7 +67,11 @@ export async function startAdminServer(options: AdminServerOptions): Promise<Adm
   const listen = options.listen ?? resolveAdminListen();
   await ensureAdminKey(options.paseoHome);
   const sessions = new Map<string, AdminSession>();
-  const app = createAdminApp({ paseoHome: options.paseoHome, sessions });
+  const app = createAdminApp({
+    paseoHome: options.paseoHome,
+    sessions,
+    uiDir: await resolveAdminUiDir(),
+  });
   const server = app.listen(listen.port, listen.host);
   await once(server, "listening");
   const address = server.address();
@@ -101,6 +105,7 @@ export async function startAdminServer(options: AdminServerOptions): Promise<Adm
 }
 
 function createAdminApp(input: {
+  uiDir: string;
   paseoHome: string;
   sessions: Map<string, AdminSession>;
 }): express.Express {
@@ -122,30 +127,40 @@ function createAdminApp(input: {
     res.json({ status: "ok" });
   });
 
-  app.post("/api/session", (req, res) => {
-    const candidate = readString(req.body, "key");
-    const configuredKey = readAdminKeySync(input.paseoHome);
-    if (!candidate || !configuredKey || !matchesKey(candidate, configuredKey)) {
-      res.status(401).json({ error: "管理密钥无效" });
-      return;
+  app.post("/api/session", async (req, res, next) => {
+    try {
+      const candidate = readString(req.body, "key");
+      const configuredKey = await readAdminKey(input.paseoHome);
+      if (!candidate || !configuredKey || !matchesKey(candidate, configuredKey)) {
+        res.status(401).json({ error: "管理密钥无效" });
+        return;
+      }
+      const token = randomBytes(32).toString("base64url");
+      const expiresAt = Date.now() + 12 * 60 * 60_000;
+      input.sessions.set(token, { expiresAt, keyHash: keyHash(configuredKey) });
+      pruneSessions(input.sessions);
+      res.setHeader(
+        "Set-Cookie",
+        `paseo_admin_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`,
+      );
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
     }
-    const token = randomBytes(32).toString("base64url");
-    const expiresAt = Date.now() + 12 * 60 * 60_000;
-    input.sessions.set(token, { expiresAt, keyHash: keyHash(configuredKey) });
-    pruneSessions(input.sessions);
-    res.setHeader(
-      "Set-Cookie",
-      `paseo_admin_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`,
-    );
-    res.json({ ok: true });
   });
 
-  app.get("/api/session", (req, res) => {
-    res.json({ authenticated: readSession(req, input.sessions, input.paseoHome) !== null });
+  app.get("/api/session", async (req, res, next) => {
+    try {
+      res.json({
+        authenticated: (await readSession(req, input.sessions, input.paseoHome)) !== null,
+      });
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get("/team", (_req, res) => {
-    res.sendFile(path.join(resolveAdminUiDir(), "team.html"));
+    res.sendFile(path.join(input.uiDir, "team.html"));
   });
 
   app.get("/api/team/public", async (req, res, next) => {
@@ -160,25 +175,31 @@ function createAdminApp(input: {
     }
   });
 
-  app.delete("/api/session", (req, res) => {
-    const token = readSession(req, input.sessions, input.paseoHome);
-    if (token) input.sessions.delete(token);
-    res.setHeader(
-      "Set-Cookie",
-      "paseo_admin_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
-    );
-    res.status(204).end();
+  app.delete("/api/session", async (req, res, next) => {
+    try {
+      const token = await readSession(req, input.sessions, input.paseoHome);
+      if (token) input.sessions.delete(token);
+      res.setHeader(
+        "Set-Cookie",
+        "paseo_admin_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
+      );
+      res.status(204).end();
+    } catch (error) {
+      next(error);
+    }
   });
 
-  const requireSession = (req: Request, res: Response, next: NextFunction) => {
-    if (!readSession(req, input.sessions, input.paseoHome)) {
-      res.status(401).json({ error: "需要登录" });
-      return;
+  app.use("/api", async (req, res, next) => {
+    try {
+      if (!(await readSession(req, input.sessions, input.paseoHome))) {
+        res.status(401).json({ error: "需要登录" });
+        return;
+      }
+      next();
+    } catch (error) {
+      next(error);
     }
-    next();
-  };
-
-  app.use("/api", requireSession);
+  });
 
   app.get("/api/overview", async (_req, res, next) => {
     try {
@@ -507,9 +528,9 @@ function createAdminApp(input: {
     }
   });
 
-  app.use(express.static(resolveAdminUiDir(), { index: false, maxAge: 0 }));
+  app.use(express.static(input.uiDir, { index: false, maxAge: 0 }));
   app.get("*", (_req, res) => {
-    res.sendFile(path.join(resolveAdminUiDir(), "index.html"));
+    res.sendFile(path.join(input.uiDir, "index.html"));
   });
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
@@ -594,15 +615,15 @@ function selectRoleActor(
   };
 }
 
-function readSession(
+async function readSession(
   req: Request,
   sessions: Map<string, AdminSession>,
   paseoHome: string,
-): string | null {
+): Promise<string | null> {
   const token = parseCookies(req.headers.cookie).paseo_admin_session;
   if (!token) return null;
+  const configuredKey = await readAdminKey(paseoHome);
   const session = sessions.get(token);
-  const configuredKey = readAdminKeySync(paseoHome);
   if (
     !session ||
     session.expiresAt <= Date.now() ||

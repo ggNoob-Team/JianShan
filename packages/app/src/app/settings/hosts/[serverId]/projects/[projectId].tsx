@@ -1,8 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
 import { HostRouteBootstrapBoundary } from "@/components/host-route-bootstrap-boundary";
-import { RouteSuspense } from "@/components/route-suspense";
-import { LazySettingsScreen } from "@/screens/settings-screen-lazy";
+import { LazySettingsScreen } from "@/screens/lazy-settings-screen";
 import { normalizeProjectSettingsRouteId } from "@/utils/host-routes";
 
 export default function SettingsHostProjectDetailRoute() {
@@ -19,9 +18,7 @@ export default function SettingsHostProjectDetailRoute() {
 
   return (
     <HostRouteBootstrapBoundary>
-      <RouteSuspense>
-        <LazySettingsScreen view={view} />
-      </RouteSuspense>
+      <LazySettingsScreen view={view} />
     </HostRouteBootstrapBoundary>
   );
 }

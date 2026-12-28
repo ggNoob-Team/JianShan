@@ -7,9 +7,11 @@ import {
   goBack as goBackPath,
   MENU_ROOT_PATH,
   openSubPage,
+  pruneMissingPages,
   type MenuPath,
 } from "./menu-navigation";
 import type { Rect } from "../anchor";
+import { useDismissibleOverlay } from "../overlay-dismissal";
 
 /**
  * How a menu draws itself once it is open.
@@ -38,12 +40,12 @@ export interface MenuContextValue {
   setAnchorRect: (rect: Rect | null) => void;
   presentation: MenuPresentation;
   path: MenuPath;
-  /** Bumps when menu content changes identity or size, so floating surfaces release stale height. */
-  revision: number;
-  bumpRevision: () => void;
   openSub: (sub: { id: string; depth: number }) => void;
   closeSub: (depth: number) => void;
-  goBack: () => void;
+  /** Pops the open page. False at the root, where Back is the surface's to answer. */
+  goBack: () => boolean;
+  /** Closes any open page that no longer has a definition, falling back to its parent. */
+  prunePages: (hasPage: (id: string) => boolean) => void;
 }
 
 const MenuContext = createContext<MenuContextValue | null>(null);
@@ -111,12 +113,12 @@ export function useMenuState({
   const triggerRef = useRef<View>(null);
   const [anchorRect, setAnchorRect] = useState<Rect | null>(null);
   const [path, setPath] = useState<MenuPath>(MENU_ROOT_PATH);
-  const [revision, setRevision] = useState(0);
   const isCompact = useIsCompactFormFactor();
   const presentation: MenuPresentation = isCompact && compactMode === "sheet" ? "sheet" : "popover";
 
   const [isOpen, setIsOpenState] = useControllableOpenState({ open, defaultOpen, onOpenChange });
   useDismissKeyboardOnOpen(isOpen);
+  useDismissibleOverlay(isOpen, () => setOpen(false));
 
   // A menu always reopens on its root page, against a freshly measured anchor. Keeping either
   // would reopen the surface three levels deep, or at the coordinates of the last right click.
@@ -164,11 +166,13 @@ export function useMenuState({
   }, []);
 
   const goBack = useCallback(() => {
+    if (path.length === 0) return false;
     setPath((current) => goBackPath(current));
-  }, []);
+    return true;
+  }, [path.length]);
 
-  const bumpRevision = useCallback(() => {
-    setRevision((current) => current + 1);
+  const prunePages = useCallback((hasPage: (id: string) => boolean) => {
+    setPath((current) => pruneMissingPages(current, hasPage));
   }, []);
 
   return useMemo(
@@ -181,11 +185,10 @@ export function useMenuState({
       setAnchorRect,
       presentation,
       path,
-      revision,
-      bumpRevision,
       openSub,
       closeSub,
       goBack,
+      prunePages,
     }),
     [
       isOpen,
@@ -194,11 +197,10 @@ export function useMenuState({
       anchorRect,
       presentation,
       path,
-      revision,
-      bumpRevision,
       openSub,
       closeSub,
       goBack,
+      prunePages,
     ],
   );
 }

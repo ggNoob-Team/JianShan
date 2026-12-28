@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { RotateCw } from "lucide-react-native";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import {
   AdaptiveModalSheet,
@@ -109,7 +109,7 @@ export function ProjectNotesDialog({
       actions: (
         <SheetHeaderIconButton
           icon={RotateCw}
-          accessibilityLabel={isRefreshing ? t("notes.refreshing") : t("notes.refresh")}
+          label={isRefreshing ? t("notes.refreshing") : t("notes.refresh")}
           onPress={handleRefresh}
           busy={isRefreshing}
           testID="project-notes-refresh"
@@ -173,7 +173,7 @@ export function ProjectNotesDialog({
             </View>
             <Button
               variant="ghost"
-              size="xs"
+              size="sm"
               leftIcon={RotateCw}
               onPress={handleRefresh}
               loading={isRefreshing}

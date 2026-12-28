@@ -1,7 +1,4 @@
-import {
-  ensurePrivateDirectory,
-  initializeDefaultPaseoHome,
-} from "@getpaseo/server/daemon-control";
+import { ensurePrivateDirectory } from "@getpaseo/server/daemon-files";
 import { readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -16,6 +13,7 @@ function generateClientId(): string {
 }
 
 export async function getOrCreateCliClientId(home: string): Promise<string> {
+  const { initializeDefaultPaseoHome } = await import("@getpaseo/server/daemon-control");
   await initializeDefaultPaseoHome(home);
   const clientSessionKeyFile = join(home, "cli-client-id");
 

@@ -4,6 +4,7 @@
 import React from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Text } from "react-native";
+import { CoreRegistriesProvider } from "@/core-actions/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MenuRoot, MenuTrigger } from "./menu-root";
 import { MenuItem } from "./menu-item";
@@ -46,6 +47,7 @@ function renderGroupingMenu() {
         </MenuSubTrigger>
       </MenuSurface>
     </MenuRoot>,
+    { wrapper: CoreRegistriesProvider },
   );
 }
 
@@ -57,12 +59,12 @@ describe("MenuSubTrigger hover intent", () => {
     await waitFor(() => expect(screen.getByTestId("grouping-project")).toBeTruthy());
   });
 
-  it("ignores a finger, which enters and leaves in the same tap", async () => {
+  it.each(["touch", "pen"])("ignores %s entering and leaving in the same tap", async (pointer) => {
     renderGroupingMenu();
     const trigger = screen.getByTestId("sub-trigger");
 
-    dispatchPointer(trigger, "pointerover", "touch");
-    dispatchPointer(trigger, "pointerout", "touch");
+    dispatchPointer(trigger, "pointerover", pointer);
+    dispatchPointer(trigger, "pointerout", pointer);
     await new Promise((resolve) => setTimeout(resolve, 400));
 
     expect(screen.queryByTestId("grouping-project")).toBeNull();

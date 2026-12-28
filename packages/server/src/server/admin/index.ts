@@ -6,7 +6,6 @@ export {
   ensureAdminKey,
   formatAdminListen,
   readAdminKey,
-  readAdminKeySync,
   readAdminServerInfo,
   resolveAdminKeyPath,
   resolveAdminListen,

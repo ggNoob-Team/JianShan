@@ -1,19 +1,12 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import { ConnectedHosts } from "./index.js";
 
 describe("connected host origin binding", () => {
-  const homes: string[] = [];
-
-  afterEach(async () => {
-    await Promise.all(homes.splice(0).map((home) => rm(home, { recursive: true, force: true })));
-  });
-
   it("marks the caller's origin host as current without changing the host list", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "paseo-current-host-"));
-    homes.push(home);
+    const home = await createTempDir("paseo-current-host-");
     await writeFile(
       path.join(home, "hosts.json"),
       JSON.stringify([
@@ -34,7 +27,7 @@ describe("connected host origin binding", () => {
       ]),
     );
 
-    const hosts = new ConnectedHosts(home, { serverId: "srv_remote", label: "Remote" });
+    const hosts = new ConnectedHosts({ home, self: { serverId: "srv_remote", label: "Remote" } });
     try {
       await expect(
         hosts.listFor({

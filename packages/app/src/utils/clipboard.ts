@@ -58,7 +58,6 @@ function harmonyClipboardBridge(): HarmonyClipboardBridge | null {
 
 /** Copies text, preferring the shell's pasteboard where the platform has one. */
 export async function copyToClipboard(text: string): Promise<void> {
-  lastCopiedText = text;
   const bridge = harmonyClipboardBridge();
   if (bridge) {
     const copied = await bridgeRequest<boolean>(
@@ -66,10 +65,14 @@ export async function copyToClipboard(text: string): Promise<void> {
       false,
     );
     if (copied) {
+      lastCopiedText = text;
       return;
     }
   }
-  await Clipboard.setStringAsync(text);
+  if ((await Clipboard.setStringAsync(text)) === false) {
+    throw new Error("Unable to copy text to clipboard");
+  }
+  lastCopiedText = text;
 }
 
 /**

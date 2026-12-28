@@ -54,7 +54,9 @@ export interface LoadOlderAgentHistoryClient {
       limit: number;
       maxBytes?: number;
       projection: "projected";
+      wholeTurns: true;
       toolDetailMode?: "summary";
+      timeout: number;
     },
   ) => Promise<unknown>;
 }
@@ -101,7 +103,7 @@ export async function loadOlderAgentHistory<TPage = unknown>(
     prefetched,
   } = deps;
   if (isLoadingOlder) {
-    return true;
+    return false;
   }
   if (!client || !cursor || !hasOlder) {
     return false;
@@ -122,16 +124,16 @@ export async function loadOlderAgentHistory<TPage = unknown>(
     }
 
     if (!applied) {
-      await client.fetchAgentTimeline(
-        agentId,
-        planTimelineOlderFetch(
+      await client.fetchAgentTimeline(agentId, {
+        ...planTimelineOlderFetch(
           { epoch: cursor.epoch, seq: cursor.startSeq },
           {
             ...budget,
             ...(toolDetailMode ? { toolDetailMode } : {}),
           },
         ),
-      );
+        timeout: 10_000,
+      });
     }
   } catch (error) {
     (logger ?? console).warn("[Timeline] failed to load older agent history", agentId, error);
@@ -139,6 +141,7 @@ export async function loadOlderAgentHistory<TPage = unknown>(
       durationMs: 2200,
       testID: "agent-load-older-history-toast",
     });
+    return false;
   } finally {
     setInFlight(false);
   }
@@ -174,7 +177,10 @@ export function useLoadOlderAgentHistory({
     () =>
       new OlderHistoryPrefetcher<FetchAgentTimelinePayload>({
         fetchPage: (request) =>
-          getHostRuntimeStore().fetchAgentTimelinePage(serverId, agentId, request),
+          getHostRuntimeStore().prefetchAgentTimelinePage(serverId, agentId, {
+            ...request,
+            timeout: 10_000,
+          }),
       }),
     [agentId, serverId],
   );

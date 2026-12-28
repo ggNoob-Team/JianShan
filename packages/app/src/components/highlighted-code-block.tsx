@@ -1,24 +1,21 @@
+import React, { useCallback, useMemo, useState } from "react";
+import { View, Text, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { copyToClipboard } from "@/utils/clipboard";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Pressable,
-  View,
-  Text,
-  type StyleProp,
-  type TextStyle,
-  type ViewStyle,
-} from "react-native";
-import { StyleSheet } from "react-native-unistyles";
-import { Check, Copy, NotebookPen } from "lucide-react-native";
+import { useNotesCaptureOptional } from "@/notes/capture-context";
 import { useTranslation } from "react-i18next";
-import type { HighlightToken } from "@getpaseo/highlight";
-import { isNative, isWeb } from "@/constants/platform";
+import type { HighlightToken } from "@getpaseo/highlight/themes";
+import {
+  BlockCopyButton,
+  blockCopyGlyphInset,
+  blockCopyRoom,
+} from "@/components/markdown/block-copy-button";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { useHasFinePointer } from "@/hooks/use-fine-pointer";
+import { isWeb } from "@/constants/platform";
+import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
+import { SPACING } from "@/styles/theme";
 import { syntaxTokenStyleFor } from "@/styles/syntax-token-styles";
 import { CODE_SURFACE_DATASET } from "@/styles/code-surface";
-import { highlightToKeyedLines, type KeyedLine } from "@/utils/highlight-cache";
-import { useNotesCaptureOptional } from "@/notes/capture-context";
+import { type KeyedLine, useKeyedHighlightedLines } from "@/utils/highlight-cache";
 import {
   markdownCopyCodeBlockDataSet,
   markdownCopyDataSet,
@@ -48,9 +45,19 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   "objective-c": "m",
   markdown: "md",
   elixir: "ex",
+  terraform: "tf",
+  shell: "sh",
+  ruby: "rb",
+  kotlin: "kt",
+  powershell: "ps1",
+  pwsh: "ps1",
+  protobuf: "proto",
+  perl: "pl",
+  latex: "tex",
+  stex: "tex",
 };
 
-function fenceLanguageToExtension(info: string | null | undefined): string | null {
+export function fenceLanguageToExtension(info: string | null | undefined): string | null {
   if (!info) return null;
   const first = info.trim().split(/\s+/)[0]?.toLowerCase();
   if (!first) return null;
@@ -68,12 +75,15 @@ export const HighlightedCodeBlock = React.memo(function HighlightedCodeBlock({
   inheritedStyles,
   textStyle,
 }: HighlightedCodeBlockProps) {
+  const compact = useIsCompactFormFactor();
+  const capture = useNotesCaptureOptional();
+  const hasNotes = capture !== null;
   // Box styles (bg / padding / border / radius / margin) go on the wrapper View
   // so the absolute copy button positions relative to the visible code area,
   // not to a parent that includes the Text's own marginVertical.
   const { containerStyle, innerTextStyle } = useMemo(
-    () => splitFenceStyle(inheritedStyles, textStyle),
-    [inheritedStyles, textStyle],
+    () => splitFenceStyle(inheritedStyles, textStyle, compact, hasNotes),
+    [inheritedStyles, textStyle, compact, hasNotes],
   );
   const renderedCode = useMemo(() => stripTerminalFenceNewline(code), [code]);
   const copyDataSet = useMemo(
@@ -81,22 +91,27 @@ export const HighlightedCodeBlock = React.memo(function HighlightedCodeBlock({
     [language],
   );
 
-  const keyedLines = useMemo<KeyedLine[] | null>(
-    () => highlightToKeyedLines(renderedCode, fenceLanguageToExtension(language)),
-    [renderedCode, language],
-  );
+  const extension = fenceLanguageToExtension(language);
+  const keyedLines = useKeyedHighlightedLines(renderedCode, extension);
 
-  const isCompact = useIsCompactFormFactor();
-  const hasFinePointer = useHasFinePointer();
+  const { t } = useTranslation();
+  const revealsWithoutHover = useRevealsWithoutHover();
   const [isHovered, setIsHovered] = useState(false);
   const handlePointerEnter = useCallback(() => setIsHovered(true), []);
   const handlePointerLeave = useCallback(() => setIsHovered(false), []);
-  // Mouse users reveal the fence actions on hover; touch users always see them.
-  const controlsVisible = isHovered || isNative || isCompact || !hasFinePointer;
+  const controlsVisible = isHovered || revealsWithoutHover;
   // Copy the code without its trailing blank lines. A fence body ends in a newline,
   // and ends in more than one when the author left a blank line before the closing
   // fence; pasting any of them into a terminal runs the last line.
-  const getCode = useCallback(() => code.replace(TRAILING_CODE_LINE_BREAKS, ""), [code]);
+  const copyCode = useCallback(async () => {
+    const content = code.replace(TRAILING_CODE_LINE_BREAKS, "");
+    if (!content) return false;
+    await copyToClipboard(content);
+    return true;
+  }, [code]);
+  const addToNotes = useCallback(() => {
+    if (renderedCode.trim()) capture?.addText(renderedCode);
+  }, [capture, renderedCode]);
 
   return (
     <View
@@ -114,8 +129,12 @@ export const HighlightedCodeBlock = React.memo(function HighlightedCodeBlock({
           {renderedCode}
         </Text>
       )}
-      <CopyButton getCode={getCode} visible={controlsVisible} />
-      <CodeBlockNotesButton code={code} visible={controlsVisible} />
+      <BlockCopyButton
+        onCopy={copyCode}
+        onAddToNotes={hasNotes ? addToNotes : undefined}
+        visible={controlsVisible}
+        label={t("message.actions.copyCode")}
+      />
     </View>
   );
 });
@@ -158,9 +177,15 @@ interface SplitStyles {
 }
 
 const CONTAINER_BASE: ViewStyle = { position: "relative" };
+const COPY_GLYPH_INSET = blockCopyGlyphInset({ spacing: SPACING });
 const WEB_SELECTABLE: TextStyle = isWeb ? ({ userSelect: "text" } as TextStyle) : {};
 
-function splitFenceStyle(inheritedStyles: TextStyle, textStyle: TextStyle): SplitStyles {
+function splitFenceStyle(
+  inheritedStyles: TextStyle,
+  textStyle: TextStyle,
+  compact: boolean,
+  hasNotes: boolean,
+): SplitStyles {
   const { fontFamily, fontSize, color, ...box } = textStyle;
   const textOnly: TextStyle = { ...WEB_SELECTABLE };
   if (fontFamily !== undefined) textOnly.fontFamily = fontFamily;
@@ -168,144 +193,11 @@ function splitFenceStyle(inheritedStyles: TextStyle, textStyle: TextStyle): Spli
   if (fontSize !== undefined) textOnly.lineHeight = Math.round(fontSize * 1.45);
   if (color !== undefined) textOnly.color = color;
   return {
-    containerStyle: [box as ViewStyle, CONTAINER_BASE],
+    containerStyle: [
+      box as ViewStyle,
+      CONTAINER_BASE,
+      blockCopyRoom(compact, COPY_GLYPH_INSET, hasNotes),
+    ],
     innerTextStyle: [inheritedStyles, textOnly],
   };
 }
-
-interface CopyButtonProps {
-  getCode: () => string;
-  visible: boolean;
-}
-
-const COPIED_RESET_MS = 1500;
-
-const CopyButton = React.memo(function CopyButton({ getCode, visible }: CopyButtonProps) {
-  const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-  const resetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (resetRef.current) clearTimeout(resetRef.current);
-    },
-    [],
-  );
-
-  const handlePress = useCallback(async () => {
-    const content = getCode();
-    if (!content) return;
-    await copyToClipboard(content);
-    setCopied(true);
-    if (resetRef.current) clearTimeout(resetRef.current);
-    resetRef.current = setTimeout(() => {
-      setCopied(false);
-      resetRef.current = null;
-    }, COPIED_RESET_MS);
-  }, [getCode]);
-
-  const visibilityStyle = visible
-    ? copyButtonStyles.containerVisible
-    : copyButtonStyles.containerHidden;
-  const wrapperStyle = useMemo(
-    () => [copyButtonStyles.container, visibilityStyle],
-    [visibilityStyle],
-  );
-
-  return (
-    <Pressable
-      onPress={handlePress}
-      style={wrapperStyle}
-      pointerEvents={visible ? "auto" : "none"}
-      accessibilityRole="button"
-      accessibilityLabel={copied ? t("message.actions.copied") : t("message.actions.copyCode")}
-      hitSlop={8}
-      dataSet={markdownCopyDataSet.ignore}
-    >
-      {({ hovered }) => {
-        const iconColor = hovered
-          ? copyButtonStyles.iconHoveredColor.color
-          : copyButtonStyles.iconColor.color;
-        return copied ? (
-          <Check size={14} color={iconColor} />
-        ) : (
-          <Copy size={14} color={iconColor} />
-        );
-      }}
-    </Pressable>
-  );
-});
-
-/**
- * Code fences keep their own "add to notes" affordance: a fence is the block
- * most likely to be worth keeping, and unlike prose it has no per-message
- * action of its own. Renders nothing outside an agent chat.
- */
-const CodeBlockNotesButton = React.memo(function CodeBlockNotesButton({
-  code,
-  visible,
-}: {
-  code: string;
-  visible: boolean;
-}) {
-  const { t } = useTranslation();
-  const capture = useNotesCaptureOptional();
-  const handlePress = useCallback(() => {
-    if (!capture) return;
-    const content = stripTerminalFenceNewline(code);
-    if (!content.trim()) return;
-    capture.addText(content);
-  }, [capture, code]);
-
-  if (!capture) return null;
-
-  const visibilityStyle = visible
-    ? copyButtonStyles.containerVisible
-    : copyButtonStyles.containerHidden;
-  return (
-    <Pressable
-      onPress={handlePress}
-      style={[copyButtonStyles.container, copyButtonStyles.notesContainer, visibilityStyle]}
-      pointerEvents={visible ? "auto" : "none"}
-      accessibilityRole="button"
-      accessibilityLabel={t("notes.addEntryAction")}
-      hitSlop={8}
-      dataSet={markdownCopyDataSet.ignore}
-      testID="code-block-add-to-notes"
-    >
-      {({ hovered }) => (
-        <NotebookPen
-          size={14}
-          color={
-            hovered ? copyButtonStyles.iconHoveredColor.color : copyButtonStyles.iconColor.color
-          }
-        />
-      )}
-    </Pressable>
-  );
-});
-
-const copyButtonStyles = StyleSheet.create((theme) => ({
-  container: {
-    position: "absolute",
-    top: theme.spacing[2],
-    right: theme.spacing[2],
-    padding: theme.spacing[1],
-  },
-  containerVisible: {
-    opacity: 1,
-  },
-  containerHidden: {
-    opacity: 0,
-  },
-  notesContainer: {
-    // Sits to the left of the copy button, on the same inset rail.
-    right: theme.spacing[2] + 22,
-  },
-  iconColor: {
-    color: theme.colors.foregroundMuted,
-  },
-  iconHoveredColor: {
-    color: theme.colors.foreground,
-  },
-}));

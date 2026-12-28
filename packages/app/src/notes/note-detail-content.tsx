@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { Trash2 } from "lucide-react-native";
+import Trash2 from "lucide-react-native/icons/trash";
 import { StyleSheet } from "react-native-unistyles";
-import { AdaptiveTextInput } from "@/components/adaptive-modal-sheet";
+import { FormTextInput } from "@/components/ui/form-field";
 import { MarkdownRenderer } from "@/components/markdown/renderer";
 import { Button } from "@/components/ui/button";
 import { useCompactTimeAgo } from "@/hooks/use-time-ago";
@@ -176,32 +176,32 @@ export function NoteDetailContent({
     >
       {controller.isEditing ? (
         <View style={styles.editor}>
-          <AdaptiveTextInput
+          <FormTextInput
             initialValue={controller.draftTitle}
             resetKey={`title-${controller.editorSeed}`}
             onChangeText={controller.setDraftTitle}
             placeholder={t("notes.titlePlaceholder")}
             editable={!controller.isSaving}
-            style={styles.titleInput}
             testID="note-title-input"
           />
-          <AdaptiveTextInput
+          <FormTextInput
             initialValue={controller.draftText}
             resetKey={`text-${controller.editorSeed}`}
             onChangeText={controller.setDraftText}
             multiline
             editable={!controller.isSaving}
-            style={styles.textInput}
+            accessibilityLabel={t("notes.textHint")}
+            frameStyle={styles.textInput}
             testID="note-text-input"
           />
-          <AdaptiveTextInput
+          <FormTextInput
             initialValue={controller.draftComment}
             resetKey={`comment-${controller.editorSeed}`}
             onChangeText={controller.setDraftComment}
             placeholder={t("notes.addEntryPlaceholder")}
             multiline
             editable={!controller.isSaving}
-            style={styles.commentInput}
+            frameStyle={styles.commentInput}
             testID="note-comment-input"
           />
         </View>
@@ -283,37 +283,11 @@ const styles = StyleSheet.create((theme) => ({
     opacity: 0.85,
     marginTop: theme.spacing[2],
   },
-  titleInput: {
-    backgroundColor: theme.colors.surface0,
-    color: theme.colors.foreground,
-    paddingVertical: theme.spacing[3],
-    paddingHorizontal: theme.spacing[3],
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    fontSize: theme.fontSize.base,
-  },
   textInput: {
     minHeight: 220,
-    backgroundColor: theme.colors.surface0,
-    color: theme.colors.foreground,
-    paddingVertical: theme.spacing[3],
-    paddingHorizontal: theme.spacing[3],
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    fontSize: theme.fontSize.base,
   },
   commentInput: {
     minHeight: 72,
-    backgroundColor: theme.colors.surface0,
-    color: theme.colors.foreground,
-    paddingVertical: theme.spacing[3],
-    paddingHorizontal: theme.spacing[3],
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    fontSize: theme.fontSize.base,
   },
   deleteRow: {
     alignSelf: "flex-start",

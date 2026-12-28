@@ -14,7 +14,8 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { CalendarRange, RotateCw } from "lucide-react-native";
+import CalendarRange from "lucide-react-native/icons/calendar-range";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
 import type {
   TeamHeatmapDay,
   TeamInsights,
