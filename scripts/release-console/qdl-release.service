@@ -1,0 +1,38 @@
+[Unit]
+Description=QianDaoLake portal release manager
+After=network-online.target qdl-release-mcp.socket
+Requires=qdl-release-mcp.socket
+
+[Service]
+Sockets=qdl-release-mcp.socket
+User=qdl-release
+Group=qdl-release
+WorkingDirectory=/opt/qdl-release
+StateDirectory=qdl-release
+StateDirectoryMode=0700
+LoadCredential=harmony.key:/etc/qdl-release/harmony.key
+LoadCredential=hosts.yml:/home/workspace/.config/gh/hosts.yml
+LoadCredential=config.yml:/home/workspace/.config/gh/config.yml
+Environment=GH_CONFIG_DIR=%d PATH=/opt/qdl-release:/usr/bin:/bin APK_DIR=/srv/qdl-apk
+ExecStart=/opt/qdl-release/node server.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=tmpfs
+ProtectSystem=strict
+BindPaths=/home/workspace/paseo-artifacts/published:/srv/qdl-apk
+ReadWritePaths=/srv/qdl-apk
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

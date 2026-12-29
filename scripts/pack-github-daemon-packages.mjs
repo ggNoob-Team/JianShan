@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMainModule } from "./is-main-module.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const replacements = new Map([
@@ -24,6 +25,7 @@ const packageSpecs = [
   { source: "@getpaseo/server", directory: "packages/server" },
   { source: "@getpaseo/cli", directory: "packages/cli" },
 ];
+export const githubDaemonNames = packageSpecs.map(({ source }) => replacements.get(source));
 const dependencyFields = [
   "dependencies",
   "optionalDependencies",
@@ -219,4 +221,4 @@ function main() {
   process.stdout.write(`${manifestPath}\n`);
 }
 
-main();
+if (isMainModule(import.meta.url)) main();

@@ -3,6 +3,10 @@ name: Publish Daemon NPM
 on:
   workflow_dispatch:
     inputs:
+      approved_sha:
+        description: "Require main to still match the reviewed commit."
+        type: string
+        required: false
       version:
         description: "Version for the @ggnoob-team/paseo package."
         required: true
@@ -16,14 +20,10 @@ on:
         options:
           - "true"
           - "false"
-      overwrite:
-        description: "Delete the existing version before publishing. Use only when rebuilding the same version."
-        required: true
-        default: "false"
-        type: choice
-        options:
-          - "false"
-          - "true"
+
+concurrency:
+  group: publish-daemon-npm-${{ inputs.version }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -31,6 +31,7 @@ permissions:
 
 jobs:
   publish:
+    if: ${{ !inputs.approved_sha || (github.ref == 'refs/heads/main' && inputs.approved_sha == github.sha) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -45,6 +46,12 @@ jobs:
           registry-url: "https://npm.pkg.github.com"
           scope: "@ggnoob-team"
 
+      - name: Validate package version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || exit 1
+
       - name: Install JS dependencies
         run: node scripts/npm-retry.mjs ci
         env:
@@ -54,10 +61,11 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_OPTIONS: --max-old-space-size=8192
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           node scripts/pack-github-daemon-packages.mjs \
-            --version "${{ inputs.version }}" \
+            --version "$VERSION" \
             --output "$RUNNER_TEMP/paseo-npm"
 
       - name: Verify fresh installation and legacy upgrade before publication
@@ -66,69 +74,23 @@ jobs:
           PASEO_TEST_PACKS: ${{ runner.temp }}/paseo-npm
 
       - name: Upload package artifact
-        if: inputs.publish != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: paseo-github-package
           path: ${{ runner.temp }}/paseo-npm/*.tgz
           retention-days: 7
 
-      - name: Delete existing package versions
-        if: inputs.publish == 'true' && inputs.overwrite == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          org="${GITHUB_REPOSITORY_OWNER}"
-          version="${{ inputs.version }}"
-          packages=(paseo paseo-highlight paseo-relay paseo-protocol paseo-client paseo-plugin paseo-server)
-          for package in "${packages[@]}"; do
-            mapfile -t version_ids < <(
-              gh api --paginate "orgs/${org}/packages/npm/${package}/versions?per_page=100" \
-                --jq ".[] | select(.name == \"${version}\") | .id"
-            )
-            for version_id in "${version_ids[@]}"; do
-              echo "Deleting ${package}@${version} version ${version_id}"
-              gh api -X DELETE "orgs/${org}/packages/npm/${package}/versions/${version_id}"
-            done
-          done
-
-      - name: Publish to GitHub Packages
+      - name: Check all seven packages and publish missing versions
         if: inputs.publish == 'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          registry=https://npm.pkg.github.com
-          while IFS= read -r tarball; do
-            npm publish "$tarball" \
-              --tag archify \
-              --registry "$registry"
-          done < "$RUNNER_TEMP/paseo-npm/publish-manifest.txt"
-          # `start-daemon.sh` installs @archify; plain `npm install -g @ggnoob-team/paseo`
-          # resolves `latest`. Keep both on stable releases; prereleases stay archify-only.
-          if [[ "${{ inputs.version }}" != *-* ]]; then
-            npm dist-tag add "@ggnoob-team/paseo@${{ inputs.version }}" latest --registry "$registry"
-          fi
+          VERSION: ${{ inputs.version }}
+        run: node scripts/publish-github-daemon-packages.mjs publish "$RUNNER_TEMP/paseo-npm" "$VERSION"
 
       - name: Verify GitHub Packages publication
         if: inputs.publish == 'true'
         timeout-minutes: 5
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          metadata="$RUNNER_TEMP/paseo-package.json"
-          curl --fail --silent --show-error --max-time 60 \
-            -H "Authorization: Bearer ${NODE_AUTH_TOKEN}" \
-            https://npm.pkg.github.com/@ggnoob-team%2fpaseo > "$metadata"
-          node - "$metadata" "${{ inputs.version }}" <<'NODE'
-          const fs = require("node:fs");
-          const metadata = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-          const version = process.argv[3];
-          if (!metadata.versions?.[version]) {
-            throw new Error(`@ggnoob-team/paseo@${version} is not published`);
-          }
-          process.stdout.write(`verified @ggnoob-team/paseo@${version}\n`);
-          NODE
+          VERSION: ${{ inputs.version }}
+        run: node scripts/publish-github-daemon-packages.mjs verify "$RUNNER_TEMP/paseo-npm" "$VERSION"

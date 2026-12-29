@@ -4,17 +4,33 @@ Every packaging and deployment workflow in this fork is manual. Pushing to `main
 
 ## Portal release console
 
-Open **发布日志与管理** on the portal (`/releases/`). The console dispatches the fork workflows against the newest stable Git tag on `main`, not the files in your checkout. Prepare and push the version and tag separately. Check the commit before confirming. Each selected destination has an independent result; a failed check does not roll back other destinations.
+Open **发布日志与管理** on the portal (`/releases/`). Select destinations and enter a stable version. Preflight shows this checkout’s pending files, unpushed commits and open PRs against `main`. It cannot see unsaved work or unpushed changes on other computers. Review the file list: **提交上述全部变更** includes untracked files. **仅使用远端** excludes this checkout’s edits. Neither choice merges PRs. If the remote workflows lack the commit guard, publish the workflow changes first or include them in the reviewed push.
 
-Select both desktop platforms for automatic updates. For a single platform the console takes only the installers from a non-publishing build. The normal finalizer requires both update manifests, so running it for one platform could change the other platform's update channel. A single-platform upload never replaces a different binary with the same name. For the same reason, use a new tag for changed APKs. The console never requests npm overwrite.
+New versions update the workspace manifests, lockfile and native version, then push `main` and the new tag together. Review generated notes before submitting. A rebuild requires separate confirmation and the tag must still point at the current `main`. Only selected release assets can be replaced. A failed destination does not roll back other destinations. Check Actions before retrying a lost dispatch receipt.
 
-A green Actions entry describes a workflow, not all the destinations in a version. Check the batch and its verification events. If the console lost a dispatch receipt, check Actions before submitting again. Record external submissions and review decisions separately with the version and evidence. Never put credentials in a log entry.
+Select both desktop platforms for automatic updates. A single-platform upload only changes installers; the standard desktop finalizer requires both manifests. Desktop portal links update per verified platform when requested. Android always publishes the locally built ARM64 APK to both GitHub and the portal. Docker is not a portal target.
+
+**Daemon / CLI** checks all seven tarballs against GitHub Packages before publishing. A retry reuses matching SHA-512 digests and publishes only missing versions. A different digest requires a new version; do not delete or overwrite existing packages. An E409 during publication is not an install failure.
+
+Local installation is optional. The installer uses the seven tarballs from the verified Actions run, not `latest` or a shared npm login. Each selected user gets a separate global install and service check. Replacing a supervisor interrupts its sessions. The controllers for the workspace and port 6767 each require a second confirmation and can be skipped. If a daemon has changed since preflight, verify its home and PID before starting over.
+
+### HarmonyOS invitation tests
+
+In **鸿蒙账号配置** (`/releases/harmony`), import the original `*private.json` from a Huawei Connect API service account authorized for this app. Leave App ID empty for lookup by bundle name. Verify access, select the existing external invitation group and save. The check reads the app ID, versions and groups; it does not test write permissions or submit a build. [Signing](harmonyos.md#signing) is separate.
+
+To rotate the key, select the new file and verify it before saving. Leaving the file empty reuses the saved key. A failed check leaves the prior configuration in place. Removing it stops automated uploads and review tracking; revoke the key separately in Huawei's console. Never put the private file in the repository, a release note, or an agent prompt.
 
 ### Portal host
 
-Keep `scripts/release-console/` outside the web root. The portal vhost includes `portal.nginx.conf` behind the HTTPS proxy. `qdl-release.service` runs the server as a separate user with Node 22.20, `gh` and `unzip`. The service reads the GitHub CLI configuration through systemd credentials. Its account needs Actions and Contents write access to the fork. The only persistent writable locations are the private state directory and the APK publication directory. The SQLite database holds the password hash, release history and the last GitHub snapshot. Back it up with SQLite's backup API.
+Keep `scripts/release-console/` outside the web root. Install console files and Node 22.20, `gh` and `unzip` under `/opt/qdl-release` or on the service PATH. Install the supplied units under `/etc/systemd/system`. Enable `qdl-worker.socket`, `qdl-release-mcp.socket`, `qdl-release.service` and a `qdl-install@USER.socket` for each managed CLI owner. Review `RELEASE_CHECKOUT`, the Android SDK and JDK paths when changing hosts. The build worker runs as the checkout owner. Never run the web service or a package installer as root.
 
-For first setup only, pipe a random password of at least 20 characters into `node server.mjs init` as the service user with `STATE_DIRECTORY` set. Sign in as `release-admin` and change the password. Deploy updates by copying the console files to `/opt/qdl-release` and restarting **only** `qdl-release.service` when no publication is running. This invalidates browser sessions, not the release ledger.
+Define the allowed accounts in root-owned `/etc/qdl-release/users.json`, keyed by login name. Each record contains `prefix` (global npm prefix), `node` (Node prefix), `home` (active daemon data directory), all relative to the user’s home, and `primary: true` for protected instances. Example: `{"alice":{"prefix":".npm-global","node":".local/node","home":".paseo","primary":true}}`. Do not switch data homes during upgrades.
+
+Before enabling the manager, provision `/etc/qdl-release/harmony.key` once with 32 random bytes (binary, root-owned, mode `0600`). Systemd passes the key as a credential. Back it up separately from the encrypted SQLite settings. Replacing it prevents the manager from reading existing credentials. Hosts with an existing `agc-private.json` and `harmony.json` in that directory retain file-managed, read-only configuration.
+
+Run `node scripts/release-console/mcp.mjs` as a local stdio MCP server from a checkout with dependencies installed. The workspace account’s private socket supports `release_list`, `release_check`, `release_status`, `release_logs`, `release_create` and `release_retry`. Create and retry produce pending plans, never a publish or restart. Load a plan in the portal, review it and approve there. Do not give the MCP process a portal password.
+
+The portal vhost includes `portal.nginx.conf` behind HTTPS. The manager uses systemd credentials for GitHub Actions and Contents access. Back up the private SQLite ledger with SQLite’s backup API. For first setup only, pipe a random password of at least 20 characters into `node server.mjs init` as the service user with `STATE_DIRECTORY` set. Sign in as `release-admin` and change the password. Upgrade only when the queue is idle; restarting `qdl-release.service` invalidates browser sessions. Do not restart Paseo to update the portal.
 
 ## Before you start
 
@@ -93,7 +109,7 @@ gh workflow run desktop-release.yml \
 
 ## Android APK
 
-Use **Android APK Build** for fork APKs. The EAS-based **Android APK Release** workflow is manual too, but it requires an Expo token and access to the upstream EAS project.
+Use the release console for local ARM64 builds. For a separate CI build, use **Android APK Build**. The EAS-based **Android APK Release** workflow is manual too, but it requires an Expo token and access to the upstream EAS project.
 
 1. Open **Actions** -> **Android APK Build** -> **Run workflow**.
 2. Set:

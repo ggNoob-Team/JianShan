@@ -1,0 +1,6 @@
+[Socket]
+ListenStream=/run/qdl-worker.sock
+SocketUser=qdl-release
+SocketMode=0600
+[Install]
+WantedBy=sockets.target

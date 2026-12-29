@@ -613,7 +613,7 @@
     <div class="wrap">
       <h1>
         见山 · 未完成需求<small>JIANSHAN · OPEN REQUIREMENTS</small
-        ><span class="build-stamp">线上版本 · 2026-11-18 17:49 CST</span>
+        ><span class="build-stamp">线上版本 · 2026-12-28 21:54 CST</span>
       </h1>
 
       <p>
@@ -625,7 +625,7 @@
           <b>5</b><span>下一步 P0<br />形成可验证的闭环</span>
         </div>
         <div class="overview-item">
-          <b>21</b><span>计划中 / 未开发<br />P0 5 · P1 7 · P2 7 · 暂缓 2</span>
+          <b>22</b><span>计划中 / 未开发<br />P0 5 · P1 8 · P2 7 · 暂缓 2</span>
         </div>
         <div class="overview-item bug">
           <b>1</b><span>待复现 Bug<br />需要入口与复现证据</span>
@@ -639,16 +639,17 @@
         <b style="color: var(--plan)">探索</b>=产品方向，尚不足以直接开发；
         <b style="color: var(--bug)">Bug</b>=需要修复或复现。<br />
         优先级只看 P0 → P1 → P2。P0 优先分布式 Agent，同时保留品牌改名、服务端安装包与 Share
-        页入口、笔记闭环和个人首页；P1 做代码 / 需求可视化、会话收纳、个人知识库、本地意图目录、设备
-        / 环境感知以及消息 / 实时聊天；P2 才是任务闭环、通用办公、通用 Agent、AI 手套与新书。<br />
+        页入口、笔记闭环和个人首页；P1 做备用工作台、代码 /
+        需求可视化、会话收纳、个人知识库、本地意图目录、设备 / 环境感知以及消息 / 实时聊天；P2
+        才是任务闭环、通用办公、通用 Agent、AI 手套与新书。<br />
         下载：<a href="#download" style="color: var(--todo)">「下载」Tab</a> · Android 固定直链
         <code>https://paseo.zxyz.app/apk/paseo-latest.apk</code> · Windows、macOS 和 Android
-        已更新到 v0.14.8；Linux 保持 v0.13.8 · 鸿蒙 AppGallery 邀请测试。
+        各端版本见下载页；Linux 保持 v0.13.8 · 鸿蒙 AppGallery 邀请测试。
       </div>
 
       <div class="tabs" id="tabs">
         <button class="tab backlog on" data-tab="backlog">
-          计划中 / 未开发<span class="c">21</span>
+          计划中 / 未开发<span class="c">22</span>
         </button>
         <button class="tab bug" data-tab="bugs">Bug<span class="c">1</span></button>
         <button class="tab download" data-tab="download">
@@ -1068,8 +1069,40 @@
           </div>
         </section>
         <section class="filter-section">
-          <h2>近期 · P1 <span class="n">7 项 · P0 落地后接续</span></h2>
+          <h2>近期 · P1 <span class="n">8 项 · P0 落地后接续</span></h2>
           <div class="grid">
+            <div class="card req" data-tag="workspace">
+              <div class="t">
+                备用工作台<span class="tag g-workspace">工作区</span
+                ><span class="badge b-plan">计划中</span><span class="badge b-todo">P1</span>
+              </div>
+              <div class="d">
+                千岛湖当前作为主工作台，同时需要提供备用工作台，避免主工作台不可用或连接异常时没有可继续工作的入口。
+              </div>
+              <div class="rq">
+                <span class="k">范围</span>
+                <div class="v">
+                  <ul>
+                    <li>明确主工作台与备用工作台的角色、状态和切换入口。</li>
+                    <li>主工作台不可用或用户主动切换时，可以进入备用工作台继续操作。</li>
+                    <li>主工作台恢复后能够切回，切换过程保留当前工作上下文。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="rq">
+                <span class="k">待确认</span>
+                <div class="v">
+                  备用工作台是第二套独立实例，还是同一服务内的降级入口；哪些会话、配置和工作状态需要同步；是否支持自动切换。
+                </div>
+              </div>
+              <div class="rq">
+                <span class="k">验收</span>
+                <div class="v">
+                  主工作台不可用时，用户能找到明确入口进入备用工作台并继续工作；主工作台恢复后可以返回，关键状态不丢失。
+                </div>
+              </div>
+            </div>
+
             <div class="card req" data-tag="archify">
               <div class="t">
                 代码与需求可视化工作台<span class="tag g-archify">可视化</span
@@ -1753,7 +1786,10 @@
         <section>
           <h2>
             桌面端
-            <span class="n">WINDOWS V0.14.8 / MACOS V0.14.8 / LINUX V0.13.8</span>
+            <span class="n"
+              >WINDOWS <span id="win-current">V0.14.8</span> / MACOS
+              <span id="mac-current">V0.14.8</span> / LINUX V0.13.8</span
+            >
           </h2>
           <div class="grid">
             <div class="card">
@@ -1879,6 +1915,7 @@
               <div class="src">
                 固定直链 https://paseo.zxyz.app/apk/paseo-latest.apk ·
                 <a
+                  id="apk-github"
                   href="https://github.com/ggNoob-Team/JianShan/releases/download/v0.14.8/paseo-0.14.8-arm64.apk"
                   style="color: var(--accent, #38bdf8)"
                   >GitHub 直链</a
@@ -1906,6 +1943,9 @@
       </div>
 
       <footer>
+        更新于 <code>2026-12-28 21:54 CST</code> · 新增
+        P1「备用工作台」：千岛湖作为主工作台，另提供可独立进入的备用工作台；主工作台不可用或主动切换时可继续操作。实例形态、同步范围和自动切换策略留待确认。计划中
+        21 → 22，P1 7 → 8。<br />
         更新于 <code>2026-11-25 11:20 CST</code> · 下载页升级到 <code>v0.14.3</code>：Windows
         <code>Paseo-Setup-0.14.3.exe</code>、Android arm64 APK；macOS 保持 v0.14.2，Linux 保持
         v0.13.8。<br />
@@ -2141,6 +2181,36 @@
       </footer>
     </div>
     <script>
+      // Only change a platform's links after its artifacts pass verification.
+      fetch("/releases/downloads", { cache: "no-store" })
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(function (releases) {
+          ["windows", "macos"].forEach(function (target) {
+            var tag = releases[target];
+            if (!/^v\d+\.\d+\.\d+$/.test(tag)) return;
+            var win = target === "windows";
+            var label = document.getElementById(win ? "win-current" : "mac-current");
+            var card = label.closest("section").querySelectorAll(".card")[win ? 0 : 1];
+            var version = tag.slice(1);
+            label.textContent = "V" + version;
+            card.querySelectorAll("a").forEach(function (a) {
+              a.href = a.href.replace(/\d+\.\d+\.\d+/g, version);
+            });
+            var text = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+            while (text.nextNode()) {
+              text.currentNode.nodeValue = text.currentNode.nodeValue.replace(
+                /\d+\.\d+\.\d+/g,
+                version,
+              );
+            }
+          });
+        })
+        .catch(function () {
+          // The static download links remain usable when the manager is offline.
+        });
       (function () {
         var meta = document.getElementById("apk-meta");
         var button = document.getElementById("apk-download");
@@ -2152,6 +2222,10 @@
           })
           .then(function (info) {
             var version = info.version || "unknown";
+            if (/^\d+\.\d+\.\d+$/.test(version)) {
+              var github = document.getElementById("apk-github");
+              github.href = github.href.replace(/\d+\.\d+\.\d+/g, version);
+            }
             meta.textContent =
               "版本 " +
               version +

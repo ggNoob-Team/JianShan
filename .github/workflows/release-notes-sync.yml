@@ -3,6 +3,10 @@ name: Release Notes Sync
 on:
   workflow_dispatch:
     inputs:
+      approved_sha:
+        description: "Require main to still match the reviewed commit."
+        type: string
+        required: false
       tag:
         description: "Release tag to sync (e.g. v0.1.14). Leave empty to use top changelog entry."
         required: false
@@ -19,6 +23,7 @@ concurrency:
 
 jobs:
   sync-release-notes:
+    if: ${{ !inputs.approved_sha || (github.ref == 'refs/heads/main' && inputs.approved_sha == github.sha) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

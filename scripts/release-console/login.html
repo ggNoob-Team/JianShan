@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>登录 · 千岛湖发布管理</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="client.js"></script>
+  </head>
+  <body class="gate">
+    <main class="card login">
+      <div class="brand">
+        <span class="logo">◈</span>
+        <div>千岛湖 <small>QIANDAOLAKE</small></div>
+        <button id="theme" type="button">暗色</button>
+      </div>
+      <h1>登录发布管理</h1>
+      <p>查看发布日志、核对版本和执行发布。</p>
+      <form id="login" method="post">
+        <label>管理员账号<input name="username" autocomplete="username" required autofocus /></label
+        ><label
+          >密码<input type="password" name="password" autocomplete="current-password" required
+        /></label>
+        <div id="error" role="alert"></div>
+        <button class="primary" disabled>登录</button>
+      </form>
+      <a href="/">← 返回门户</a>
+    </main>
+  </body>
+</html>

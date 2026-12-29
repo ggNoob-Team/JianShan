@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>鸿蒙账号配置 · 千岛湖发布管理</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="client.js"></script>
+    <script defer src="harmony.js"></script>
+  </head>
+  <body class="harmony-page">
+    <header>
+      <div class="bar">
+        <a class="brand" href="./"><span class="logo">◈</span>千岛湖</a>
+        <h1>鸿蒙账号配置</h1>
+        <button id="theme" type="button">暗色</button>
+        <button id="logout" type="button">退出</button>
+      </div>
+    </header>
+    <main class="page">
+      <nav aria-label="导航">
+        <a href="./">← 返回发布管理</a><span>HarmonyOS · AppGallery 邀请测试</span>
+      </nav>
+      <div class="account-grid">
+        <section class="card account-editor">
+          <div class="heading">
+            <h2>华为 Service Account</h2>
+            <div class="space"></div>
+            <span id="accountBadge" class="status">读取中…</span>
+          </div>
+          <form id="harmonyForm" method="post" autocomplete="off">
+            <fieldset id="accountFields" disabled>
+              <div class="account-step">
+                <h3><span>1</span>导入服务账号</h3>
+                <label
+                  >凭证文件 · private.json<input
+                    id="credentials"
+                    type="file"
+                    accept=".json,application/json"
+                    aria-describedby="fileHint"
+                /></label>
+                <p id="fileHint">选择华为下载的 JSON 文件。无需个人账号密码或验证码。</p>
+                <label
+                  >App ID（可选）<input
+                    id="appId"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="32"
+                    pattern="[0-9]{1,32}"
+                    aria-describedby="appIdHint"
+                    placeholder="留空，按 sh.paseo.app 自动查询"
+                /></label>
+                <p id="appIdHint">
+                  首次验证请留空。手动填写时请使用应用信息页的 App ID，不是凭证 ID 或密钥 ID。
+                </p>
+                <div class="account-line">
+                  <button type="button" id="checkAccount">验证并读取群组</button
+                  ><small>只读查询，不上传应用或送审。</small>
+                </div>
+              </div>
+              <div class="account-step">
+                <h3><span>2</span>选择外部邀请测试群组</h3>
+                <div id="verified" role="status"></div>
+                <label
+                  >测试群组<select id="testGroup" required disabled>
+                    <option value="">验证账号后选择</option>
+                  </select></label
+                >
+                <p>请选择之前使用的群组。保存后，下一次鸿蒙发布将使用这个群组。</p>
+              </div>
+            </fieldset>
+            <div id="error" role="alert"></div>
+            <div id="notice" role="status"></div>
+            <div class="account-line actions">
+              <button id="saveAccount" type="submit" class="primary" disabled>保存配置</button>
+              <button id="resetAccount" type="button">重置表单</button>
+            </div>
+          </form>
+        </section>
+        <aside class="account-aside">
+          <section class="card">
+            <div class="heading">
+              <h2>当前配置</h2>
+              <div class="space"></div>
+              <button type="button" id="removeAccount" class="bad" hidden>移除配置</button>
+            </div>
+            <dl class="account-facts">
+              <div>
+                <dt>应用包名</dt>
+                <dd><code>sh.paseo.app</code></dd>
+              </div>
+              <div>
+                <dt>App ID</dt>
+                <dd id="savedApp">—</dd>
+              </div>
+              <div>
+                <dt>服务账号</dt>
+                <dd id="savedAccount">—</dd>
+              </div>
+              <div>
+                <dt>Key ID</dt>
+                <dd id="savedKey">—</dd>
+              </div>
+              <div>
+                <dt>测试群组</dt>
+                <dd id="savedGroup">—</dd>
+              </div>
+              <div>
+                <dt>保存时间 · 北京</dt>
+                <dd id="savedAt">—</dd>
+              </div>
+            </dl>
+          </section>
+          <section class="card">
+            <div class="heading">
+              <h2>首次配置</h2>
+              <div class="space"></div>
+              <a
+                href="https://developer.huawei.com/consumer/cn/doc/doccenter-connect-api/agc-help-connect-api-obtain-server-auth-0000002271134661"
+                target="_blank"
+                rel="noopener noreferrer"
+                >华为官方指南 ↗</a
+              >
+            </div>
+            <ol>
+              <li>
+                登录<a
+                  href="https://developer.huawei.com/consumer/cn/hdc-console#/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >华为开发者中心 ↗</a
+                >，进入「开发者管理」。
+              </li>
+              <li>
+                打开「ID、证书和 Profile → 凭证 →
+                开发者级凭证」，创建服务账号，授予所需的应用查询、上传和邀请测试权限。
+              </li>
+              <li>点击「生成公私钥」，确认后下载 <code>*private.json</code>，在这里导入并验证。</li>
+            </ol>
+            <p class="account-security">
+              私钥在服务器加密保存，页面只显示脱敏标识。请妥善保管原文件，不要发到聊天或提交到 Git。
+            </p>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <dialog id="dialog" aria-labelledby="title">
+      <div class="heading">
+        <h2 id="title"></h2>
+        <div class="space"></div>
+        <button type="button" id="close" aria-label="关闭">✕</button>
+      </div>
+      <div id="content"></div>
+      <div id="modalError" role="alert"></div>
+    </dialog>
+  </body>
+</html>

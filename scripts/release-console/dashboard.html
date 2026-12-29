@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>发布日志 · 千岛湖</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="client.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/"><span class="logo">◈</span>千岛湖</a>
+        <h1>发布管理</h1>
+        <small class="env">PRODUCTION</small>
+        <div class="space"></div>
+        <a class="settings-link" href="harmony">鸿蒙账号配置</a>
+        <button id="theme" type="button">暗色</button>
+        <span id="sync"></span><button id="refresh">↻ 同步</button
+        ><button id="password">改密</button><button id="logout">退出</button>
+      </div>
+    </header>
+    <main class="page">
+      <div id="error" role="alert"></div>
+      <div id="notice" role="status">读取发布日志…</div>
+      <section id="drafts" class="card"></section>
+      <section id="batch" class="card"></section>
+      <section class="metrics" id="metrics"></section>
+      <div class="layout">
+        <section class="card composer">
+          <div class="heading">
+            <h2>执行发布</h2>
+            <span id="ref"></span>
+            <div class="space"></div>
+            <button id="selectAll" type="button" disabled>全选</button>
+            <button id="clear" type="button" disabled>清空</button>
+          </div>
+          <div class="choices" id="choices"></div>
+          <div class="bottom">
+            <div>
+              <strong id="total"></strong> <button id="changeInstall" hidden type="button"></button>
+              <p id="scope"></p>
+            </div>
+            <button class="primary" id="preview" disabled>执行发布 →</button>
+          </div>
+        </section>
+        <section class="card">
+          <div class="heading">
+            <h2>版本矩阵</h2>
+            <small>滚动查看 · 点击版本</small>
+            <div class="space"></div>
+            <a id="releases" target="_blank" rel="noopener">全部版本 ↗</a>
+          </div>
+          <div id="matrix" class="scroll"></div>
+          <p class="legend">
+            ● 已有附件或同提交运行成功　<span class="bad">× 失败</span>　— 无匹配证据
+          </p>
+        </section>
+        <section class="card logs">
+          <div class="heading">
+            <h2>发布日志</h2>
+            <span class="count" id="count"></span>
+            <div class="space"></div>
+            <button id="record">＋ 登记外部发布</button>
+          </div>
+          <div class="filters">
+            <input
+              id="search"
+              type="search"
+              placeholder="版本 / 渠道 / SHA / 编号"
+              aria-label="搜索日志"
+            /><select id="kind" aria-label="来源">
+              <option value="">全部来源</option>
+              <option value="console">本后台</option>
+              <option value="github">Actions</option>
+              <option value="manual">手动登记</option></select
+            ><select id="filter" aria-label="结果">
+              <option value="">全部状态</option>
+              <option value="active">执行中</option>
+              <option value="success">成功</option>
+              <option value="failure">失败</option>
+              <option value="review">待处理 / 审核</option>
+              <option value="other">取消 / 待核对</option>
+            </select>
+          </div>
+          <div class="scroll logbox">
+            <table>
+              <thead>
+                <tr>
+                  <th>时间 · 北京</th>
+                  <th>发布项</th>
+                  <th>版本 / 引用</th>
+                  <th>状态</th>
+                  <th>详情</th>
+                </tr>
+              </thead>
+              <tbody id="log"></tbody>
+            </table>
+          </div>
+          <p class="foot">
+            显示后台、人工和 GitHub 发布记录 · Actions 状态只代表工作流结果，点击查看依据
+          </p>
+        </section>
+        <div class="stack">
+          <section class="card git">
+            <div class="heading">
+              <h2>代码与 Git 管理</h2>
+              <div class="space"></div>
+              <a id="repo" target="_blank" rel="noopener">打开仓库 ↗</a>
+            </div>
+            <div class="tabs" id="tabs">
+              <button data-tab="commits" class="on">提交</button
+              ><button data-tab="branches">分支</button><button data-tab="tags">标签</button
+              ><button data-tab="code">代码目录</button>
+            </div>
+            <div id="git" class="scroll"></div>
+          </section>
+          <section class="card">
+            <div class="heading">
+              <h2>外部渠道</h2>
+              <small>历史补录 · 不触发发布</small>
+            </div>
+            <div class="channels" id="channels"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+    <dialog id="dialog">
+      <div class="heading">
+        <h2 id="title"></h2>
+        <div class="space"></div>
+        <button id="close" aria-label="关闭">✕</button>
+      </div>
+      <div id="content"></div>
+      <div id="modalError" role="alert"></div>
+    </dialog>
+  </body>
+</html>

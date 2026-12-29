@@ -2,9 +2,15 @@ name: Deploy App
 
 on:
   workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: "Require main to still match the reviewed commit."
+        type: string
+        required: false
 
 jobs:
   deploy:
+    if: ${{ !inputs.approved_sha || (github.ref == 'refs/heads/main' && inputs.approved_sha == github.sha) }}
     runs-on: ubuntu-latest
 
     steps:

@@ -1,0 +1,7 @@
+[Socket]
+ListenStream=/run/qdl-release-mcp.sock
+SocketUser=workspace
+SocketMode=0600
+Service=qdl-release.service
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>目录与文件职责索引 · 见山</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        color-scheme: dark;
+        background: #070b14;
+        color: #e8edf7;
+        font:
+          15px/1.7 system-ui,
+          sans-serif;
+        margin: 0;
+      }
+      main {
+        max-width: 1080px;
+        margin: auto;
+        padding: 32px 5% 80px;
+      }
+      a,
+      code {
+        color: #75d3ff;
+      }
+      a {
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      h1 {
+        font-size: clamp(24px, 5vw, 36px);
+        margin: 28px 0 4px;
+      }
+      p,
+      output {
+        color: #aabbd3;
+        margin: 0 0 20px;
+      }
+      input,
+      button {
+        font: inherit;
+        border: 1px solid #2b3a51;
+        background: #10192b;
+        border-radius: 9px;
+        padding: 7px 13px;
+        color: inherit;
+      }
+      input {
+        width: 100%;
+        padding: 12px 16px;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 14px 0;
+      }
+      button {
+        cursor: pointer;
+        font-size: 14px;
+      }
+      button:hover,
+      [aria-pressed="true"] {
+        border-color: #22d3a7;
+        color: #61e7c6;
+        background: #0d302e;
+      }
+      #results {
+        margin-top: 12px;
+        background: #17191c;
+        padding: 14px;
+        overflow: auto;
+        border-radius: 8px;
+        font: 14px/1.65 monospace;
+        white-space: pre;
+      }
+      #results:empty {
+        display: none;
+      }
+      #results div:hover {
+        background: #242931;
+      }
+      #results span {
+        color: #9daaba;
+      }
+      #results em {
+        color: #8ec8a5;
+        font-style: normal;
+      }
+      #results code {
+        font: inherit;
+      }
+      @media (max-width: 700px) {
+        #results {
+          font-size: 12px;
+          padding: 8px;
+        }
+        main {
+          padding: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="index.html">← 见山门户</a>
+      <h1>系统目录树</h1>
+      <p>12 个软件包与核心文件 · 绿色注释为职责说明</p>
+      <input
+        type="search"
+        aria-label="搜索路径或职责"
+        placeholder="搜索路径或职责，例如：终端、工作区、agent-manager.ts"
+      />
+      <nav aria-label="按模块筛选"></nav>
+      <output></output>
+      <div id="results"></div>
+    </main>
+    <script>
+      const groups = {
+        客户端: {
+          "packages/app/": "手机、浏览器和桌面端共用的 Expo 应用。",
+          "packages/app/src/root-app.tsx": "装配应用根组件，初始化全局上下文。",
+          "packages/app/src/app/": "Expo Router 路由入口，按 URL 找页面先看这里。",
+          "packages/app/src/screens/": "页面内容与交互；通用控件放在 components/。",
+          "packages/app/src/composer/": "会话输入框，处理消息编辑和发送交互。",
+          "packages/app/src/timeline/": "组织会话时间线中的消息和工具调用。",
+          "packages/app/src/agent-stream/": "控制 Agent 回复在界面上的流式显示节奏。",
+          "packages/app/src/workspace-tabs/":
+            "管理工作区内的标签页。关闭标签和归档 Agent 是不同操作。",
+          "packages/app/src/file-explorer/": "文件树浏览与目录操作。",
+          "packages/app/src/terminal/": "终端显示和键盘输入；实际进程运行在服务端。",
+          "packages/app/src/i18n/": "应用界面翻译与语言资源。",
+          "packages/app/src/schedules/": "定时任务的配置界面，执行逻辑在服务端。",
+        },
+        服务端: {
+          "packages/server/": "本地守护进程，管理 Agent、工作区和终端，向客户端提供 API。",
+          "packages/server/src/server/bootstrap.ts": "启动服务并组装运行时依赖。",
+          "packages/server/src/server/websocket-server.ts": "接收 WebSocket 连接，接入客户端会话。",
+          "packages/server/src/server/session/": "按业务处理客户端请求，向会话返回结果和事件。",
+          "packages/server/src/server/agent/agent-manager.ts": "协调 Agent 的创建、运行与停止。",
+          "packages/server/src/server/agent/agent-storage.ts": "保存和读取 Agent 的持久化记录。",
+          "packages/server/src/server/agent/agent-timeline-store.ts":
+            "存取会话时间线，供历史消息回看。",
+          "packages/server/src/server/agent/mcp-server.ts":
+            "向 Agent 暴露可调用的 Paseo MCP 工具。",
+          "packages/server/src/server/workspace-registry.ts":
+            "维护工作区登记信息，按标识查找工作区。",
+          "packages/server/src/server/worktree/": "处理 Git 工作树相关操作。",
+          "packages/server/src/server/file-observer/":
+            "监听磁盘文件变化，为文件树等界面提供刷新信号。",
+          "packages/server/src/terminal/": "管理终端进程，转发输入和输出。",
+          "packages/server/src/server/schedule/": "管理定时任务并触发运行。",
+          "packages/server/src/server/connected-hosts/": "管理已连接主机和跨主机调用。",
+          "packages/server/src/server/service-proxy.ts": "将服务访问请求转发给工作区内运行的服务。",
+        },
+        通信与协议: {
+          "packages/client/": "App 与 CLI 共用的客户端 SDK。",
+          "packages/client/src/daemon-client.ts": "封装守护进程请求和事件订阅。",
+          "packages/client/src/terminal-stream-router.ts": "把终端输出分发给对应的订阅者。",
+          "packages/protocol/": "客户端与服务端共享的通信契约。",
+          "packages/protocol/src/messages.ts":
+            "定义 WebSocket 消息结构；查请求或响应字段从这里开始。",
+          "packages/protocol/src/binary-frames/": "定义二进制数据帧的编码和解码方式。",
+          "packages/relay/": "直连不可用时，为客户端与守护进程转发加密流量。",
+        },
+        其他入口: {
+          "packages/cli/": "命令行工具，用于调用 Agent 和管理守护进程。",
+          "packages/cli/src/commands/": "各子命令的参数处理和执行逻辑。",
+          "packages/desktop/": "Electron 桌面外壳，负责窗口和本地守护进程管理。",
+          "packages/desktop/src/preload.ts": "将桌面能力通过桥接接口提供给网页界面。",
+          "packages/harmony/": "鸿蒙应用工程，承载 Web 界面和原生打包配置。",
+          "packages/website/": "产品官网和公开文档站。修改本门户请看 docs/webview/。",
+        },
+        扩展与组件: {
+          "packages/plugin/": "插件开发接口、客户端与服务端共享的类型和 RPC 契约。",
+          "packages/server/src/server/plugins/": "在守护进程中加载和运行插件。",
+          "packages/app/src/plugins/": "接入插件提供的界面与操作。",
+          "plugin-examples/": "插件示例，新增插件时可参考。",
+          "packages/highlight/": "解析代码并生成语法高亮信息。",
+          "packages/expo-two-way-audio/": "为 Expo 应用提供双向音频采集和播放能力。",
+        },
+        工程与文档: {
+          "package.json": "声明 npm 工作区和根级开发、构建、检查命令。",
+          "scripts/": "构建、打包和发布脚本。",
+          ".github/workflows/": "GitHub Actions 自动检查和发布流程。",
+          "docs/architecture.md": "系统架构、组件关系与通信流程。",
+          "docs/development.md": "本地开发环境、启动命令与调试方法。",
+          "public-docs/": "面向产品用户的使用指南。",
+          "docs/webview/index.html": "见山门户首页，维护需求看板与下载入口。",
+          "docs/webview/code-map.html": "本页。移动目录或拆分模块后，在这里更新职责索引。",
+        },
+      };
+      const search = document.querySelector("input");
+      const filters = document.querySelector("nav");
+      const results = document.querySelector("#results");
+      let selected = "全部";
+
+      function render() {
+        const terms = search.value.trim().toLowerCase().split(/\s+/);
+        results.replaceChildren();
+        let count = 0;
+        for (const button of filters.children) {
+          button.setAttribute("aria-pressed", String(button.textContent === selected));
+        }
+        const root = new Map();
+        for (const [name, entries] of Object.entries(groups)) {
+          if (selected !== "全部" && selected !== name) continue;
+          for (const [path, description] of Object.entries(entries)) {
+            const text = `${name} ${path} ${description}`.toLowerCase();
+            if (!terms.every((term) => text.includes(term))) continue;
+            let children = root;
+            const parts = path.match(/[^/]+\/?/g);
+            for (const [depth, part] of parts.entries()) {
+              if (!children.has(part)) children.set(part, { children: new Map() });
+              const node = children.get(part);
+              if (depth === parts.length - 1) node.description = description;
+              children = node.children;
+            }
+            count++;
+          }
+        }
+        function draw(children, prefix) {
+          let index = 0;
+          for (const [label, node] of children) {
+            const last = ++index === children.size;
+            const row = document.createElement("div");
+            const branch = document.createElement("span");
+            branch.textContent = prefix + (last ? "└── " : "├── ");
+            const title = document.createElement(label.endsWith("/") ? "code" : "strong");
+            title.textContent = label;
+            row.append(branch, title);
+            if (node.description) {
+              const note = document.createElement("em");
+              note.textContent = "  # " + node.description;
+              row.append(note);
+            }
+            results.append(row);
+            draw(node.children, prefix + (last ? "    " : "│   "));
+          }
+        }
+        if (count) {
+          results.append("Paseo/");
+          draw(root, "");
+        }
+        document.querySelector("output").textContent = count
+          ? `共 ${count} 条`
+          : "没有匹配项，请切换到全部或更换关键词。";
+      }
+
+      for (const name of ["全部", ...Object.keys(groups)]) {
+        const button = document.createElement("button");
+        button.textContent = name;
+        button.onclick = () => {
+          selected = name;
+          render();
+        };
+        filters.append(button);
+      }
+      search.oninput = render;
+      render();
+    </script>
+  </body>
+</html>

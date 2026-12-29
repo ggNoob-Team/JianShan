@@ -1,0 +1,8 @@
+[Unit]
+Description=QianDaoLake CLI updater for %i
+[Service]
+User=%i
+ExecStart=/opt/qdl-release/node /opt/qdl-release/installer.mjs
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0

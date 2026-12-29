@@ -1,0 +1,12 @@
+[Unit]
+Description=QianDaoLake release checkout and local builds
+[Service]
+User=workspace
+Environment=RELEASE_CHECKOUT=/home/workspace/code/QianDaoLake PATH=/home/workspace/.local/node/bin:/home/workspace/.local/bin:/usr/bin:/bin
+ExecStart=/opt/qdl-release/node /opt/qdl-release/worker.mjs
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/workspace
+LimitCORE=0
