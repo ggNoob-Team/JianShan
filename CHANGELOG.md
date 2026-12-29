@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.10 - 2026-12-29
+
+自动发布更新
+
 For upstream Paseo releases, see the separate [Paseo changelog through 0.22.4](https://github.com/getpaseo/paseo/blob/c0accf5796c054f3c5a7efb20db2e85ea9af049e/CHANGELOG.md).
 
 ## 0.14.8 - 2026-12-25

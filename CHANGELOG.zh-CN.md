@@ -1,5 +1,9 @@
 # 更新日志
 
+## 0.14.10 - 2026-12-29
+
+自动发布更新
+
 上游 Paseo 的版本记录单独维护，见 [Paseo 更新日志（截至 0.22.4）](https://github.com/getpaseo/paseo/blob/c0accf5796c054f3c5a7efb20db2e85ea9af049e/CHANGELOG.zh-CN.md)。
 
 ## 0.14.8 - 2026-12-25

@@ -2,8 +2,8 @@
   app: {
     bundleName: "sh.paseo.app",
     vendor: "QianDaoLake",
-    versionCode: 14008,
-    versionName: "0.14.8",
+    versionCode: 14010,
+    versionName: "0.14.10",
     icon: "$media:app_icon",
     label: "$string:app_name",
   },

@@ -1,4 +1,8 @@
-const ENGLISH_RELEASE_NOTES = `## 0.14.8 - 2026-12-25
+const ENGLISH_RELEASE_NOTES = `## 0.14.10 - 2026-12-29
+
+自动发布更新
+
+## 0.14.8 - 2026-12-25
 
 JianShan is now QianDaoLake. You can run tasks on shared computers, customize your message bubbles, and restart a Dream direction without losing the conversation.
 
@@ -232,7 +236,11 @@ JianShan branding, QR pairing on HarmonyOS, workspace link tabs, faster startup,
 - Fixed the app sometimes remaining on the splash screen when settings or workspace hydration stalled.
 `;
 
-const CHINESE_RELEASE_NOTES = `## 0.14.8 - 2026-12-25
+const CHINESE_RELEASE_NOTES = `## 0.14.10 - 2026-12-29
+
+自动发布更新
+
+## 0.14.8 - 2026-12-25
 
 见山更名为千岛湖（QianDaoLake）。你可以在共享设备上执行任务、自定义消息气泡，并保留当前对话重启筑梦方向。
 
