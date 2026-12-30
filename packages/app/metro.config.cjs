@@ -112,6 +112,16 @@ function resolveWithCustomWebOverlay(context, moduleName, platform) {
 }
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (
+    process.env.PASEO_SHARED_DEV_ASSETS === "1" &&
+    platform === "web" &&
+    moduleName === "./setupHMR" &&
+    context.originModulePath.includes(
+      `${path.sep}expo${path.sep}src${path.sep}async-require${path.sep}`,
+    )
+  ) {
+    return { type: "sourceFile", filePath: path.join(projectRoot, "scripts/shared-hmr.js") };
+  }
   if (moduleName === "lucide-react-native/internal-context") {
     return {
       type: "sourceFile",

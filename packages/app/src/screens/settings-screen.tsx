@@ -2,7 +2,8 @@ import { registerRouteLeaveGuard } from "@/navigation/route-leave-guard";
 import { AppearanceText as Text } from "@/appearance/text";
 import { useHardwareKeyboardPresent } from "@/keyboard";
 import { useAddHost } from "@/hosts/add-host";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useFetchQuery } from "@/data/query";
 import type { ComponentType, ReactNode } from "react";
 import {
   Alert,
@@ -103,6 +104,10 @@ import { useDesktopSettings, type DesktopUpdateMode } from "@/desktop/settings/d
 import { useDesktopAppUpdater } from "@/desktop/updates/use-desktop-app-updater";
 import {
   buildNightlyChangesUrl,
+  describeDevRenderer,
+  getDesktopRuntimeInfo,
+  getLocalDaemonVersion,
+  type DevHotStatus,
   formatVersionWithPrefix,
   resolveReleaseChannelStatus,
   type ReleaseChannelStatus,
@@ -592,6 +597,63 @@ function DiagnosticsSection({
   );
 }
 
+function subscribeDevHotStatus(notify: () => void) {
+  if (!isWeb) return () => {};
+  window.addEventListener("qdl-dev-hot", notify);
+  return () => window.removeEventListener("qdl-dev-hot", notify);
+}
+
+function readDevHotStatus(): DevHotStatus | undefined {
+  if (!isWeb) return undefined;
+  const status = Reflect.get(window, "__QDL_DEV_HOT_STATUS__");
+  return status === "connected" || status === "disconnected" || status === "connecting"
+    ? status
+    : undefined;
+}
+
+function DesktopVersionRows() {
+  const { t } = useTranslation();
+  const shell = useFetchQuery({
+    dataShape: "value",
+    queryKey: ["desktop-runtime-info"],
+    queryFn: () => getDesktopRuntimeInfo(),
+    staleTimeMs: Infinity,
+    retry: false,
+  });
+  const version = shell.data?.appVersion;
+  const hot = useSyncExternalStore(subscribeDevHotStatus, readDevHotStatus, () => undefined);
+  const dev = describeDevRenderer(version, isWeb ? window.location.protocol : "", hot);
+  const daemon = useFetchQuery({
+    dataShape: "value",
+    staleTimeMs: 0,
+    queryKey: ["desktop-local-daemon-version"],
+    queryFn: () => getLocalDaemonVersion(),
+    enabled: !!dev,
+    retry: false,
+  });
+  if (shell.isPending) return null;
+  if (!dev) return <DesktopAppUpdateRow />;
+  const fields = [
+    [t("settings.about.dev.shell"), formatVersionWithPrefix(version)],
+    [t("settings.about.dev.source"), t(`settings.about.dev.${dev.source}`)],
+    [
+      t("settings.about.dev.revision"),
+      process.env.EXPO_PUBLIC_PASEO_DEV_COMMIT?.slice(0, 9) || "—",
+    ],
+    [t("settings.about.dev.refresh"), t(`settings.about.dev.${dev.hot}`)],
+    [t("settings.about.dev.host"), formatVersionWithPrefix(daemon.data?.version)],
+  ];
+  return (
+    <>
+      {fields.map(([label, value]) => (
+        <SettingsRow key={label} label={label}>
+          <Text style={styles.aboutValue}>{value}</Text>
+        </SettingsRow>
+      ))}
+    </>
+  );
+}
+
 interface AboutSectionProps {
   appVersionText: string;
   nightlyBuildDetails: string | null;
@@ -617,7 +679,7 @@ function AboutSection({
             <Text style={styles.aboutValue}>{appVersionText}</Text>
           </SettingsRow>
           <WhatsNewRow />
-          {isDesktopApp ? <DesktopAppUpdateRow /> : null}
+          {isDesktopApp ? <DesktopVersionRows /> : null}
           {!isDesktopApp && shouldCheckAndroidAppUpdate() ? <AndroidAppUpdateRow /> : null}
         </SettingsCard>
       </SettingsSection>

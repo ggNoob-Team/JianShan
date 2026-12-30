@@ -128,7 +128,11 @@ The iOS simulator shares the Mac's loopback, so `localhost:<port>` reaches the h
 
 Build the Apple Silicon shell on macOS with `npm run build:desktop:dev`. Install `QianDaoLake Dev.app` alongside the release app. It has its own profile, `~/.qiandaolake-dev` daemon home and local socket, and does not subscribe to release updates or register the `paseo:` link handler. Rebuild the shell for main-process, preload or native changes.
 
-On the **trusted checkout** you want to preview, install nginx and OpenSSL, then run:
+For a numbered build, run **Desktop Packages** with `mac_dev_tag` set to the next `DEVnnn` identifier. Verify the artifact and its checksum before updating the portal. Dev starts on the pinned shared renderer unless you select the bundled app or import a private pairing. Keep the same Dev user data and host home across upgrades. The About panel distinguishes the shell, loaded frontend, hot connection and local daemon; a successful download does not imply a remote daemon was upgraded.
+
+The shared server runs `npm run dev:desktop:assets` with `QDL_ASSET_BIND` set to its private gateway interface and `QDL_DEV_COMMIT` set to the deployed revision. Serve only the pinned asset endpoint. Its certificate stays outside the checkout; never expose Metro directly. The shared renderer receives Fast Refresh updates without forwarding client logs. If the server cannot start the renderer, the shell uses its bundled copy. Select **Dev → 连接默认开发服务器** to reconnect.
+
+For a **private** preview checkout, install nginx and OpenSSL, then run:
 
 ```bash
 npm run build:app-deps
@@ -139,7 +143,7 @@ Replace the example addresses. `QDL_DEV_IP` is the IPv4 address the Mac connects
 
 On Linux, if the user has exhausted the inotify instance limit, the remote Expo process polls `packages/app/src`, `assets`, `public`, and `index.ts`. Restart it after changing dependencies or Metro configuration. For the phone gateway, use [HarmonyOS remote development](harmonyos.md#remote-development).
 
-Transfer only the printed `dev-pairing.json` privately. In **Dev → 导入配对文件…**, check the IP and certificate fingerprint before approving the restart. This grants the checkout's JavaScript access to the desktop bridge; never pair an untrusted worktree. Keep the token and server key out of version control and build artifacts. To revoke access or renew the one-year certificate, stop the service, move its IP-port directory out of `~/.config/qiandaolake-dev/`, restart and pair again. With no pairing the app uses the bundled renderer. If the service drops mid-session, restart it and reload the window.
+Transfer only the printed `dev-pairing.json` privately. In **Dev → 导入配对文件…**, check the IP and certificate fingerprint before approving the restart. This grants the checkout's JavaScript access to the desktop bridge; never pair an untrusted worktree. Keep the token and server key out of version control and build artifacts. To revoke access or renew the one-year certificate, stop the service, move its IP-port directory out of `~/.config/qiandaolake-dev/`, restart and pair again. Select **Dev → 断开配对并重启到内置前端** for offline use. If the service drops mid-session, restart it and reload the window.
 
 ### Desktop renderer profiling
 

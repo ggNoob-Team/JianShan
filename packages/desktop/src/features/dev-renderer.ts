@@ -9,6 +9,8 @@ import {
   type MenuItemConstructorOptions,
 } from "electron";
 import {
+  DEV_ASSETS,
+  resolveDevRenderer,
   devOrigin,
   devRendererUrl,
   isDevResource,
@@ -17,25 +19,24 @@ import {
 } from "./dev-profile.js";
 
 function profilePath(): string {
-  return path.join(app.getPath("userData"), "dev-pairing.json");
+  return path.join(app.getPath("userData"), "dev-renderer-selection");
 }
 
 async function readDevProfile(): Promise<DevProfile | null> {
   try {
-    return parseDevProfile(await readFile(profilePath(), "utf8"));
+    return resolveDevRenderer(await readFile(profilePath(), "utf8"));
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
-      dialog.showErrorBox(
-        "Dev 配对文件不可用",
-        "已切换到内置前端。请从 Dev 菜单重新导入配对文件。",
-      );
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return resolveDevRenderer(undefined);
     }
+    dialog.showErrorBox("Dev 前端配置不可用", "已切换到内置前端。请从 Dev 菜单重新选择服务器。");
     return null;
   }
 }
 
-async function changePairing(action: "import" | "remove"): Promise<void> {
+async function changePairing(action: "import" | "live" | "bundled"): Promise<void> {
   try {
+    let selectionText = "bundled";
     if (action === "import") {
       const selection = await dialog.showOpenDialog({
         title: "导入可信开发服务器的配对文件",
@@ -53,11 +54,14 @@ async function changePairing(action: "import" | "remove"): Promise<void> {
         cancelId: 0,
       });
       if (answer.response !== 1) return;
-      const temp = `${profilePath()}.tmp`;
-      await writeFile(temp, JSON.stringify(profile), { mode: 0o600 });
-      await rename(temp, profilePath());
-    } else {
+      selectionText = JSON.stringify(profile);
+    }
+    if (action === "live") {
       await rm(profilePath(), { force: true });
+    } else {
+      const temp = `${profilePath()}.tmp`;
+      await writeFile(temp, selectionText, { mode: 0o600 });
+      await rename(temp, profilePath());
     }
     app.relaunch();
     app.quit();
@@ -70,12 +74,17 @@ function devMenu(profile: DevProfile | null): MenuItemConstructorOptions {
   return {
     label: "Dev",
     submenu: [
-      { label: profile ? `已配对 ${devOrigin(profile)}` : "内置前端 · 未配对", enabled: false },
+      { label: `测试版本 ${app.getVersion()}`, enabled: false },
+      { label: profile ? `前端地址 ${devOrigin(profile)}` : "内置前端", enabled: false },
+      {
+        label: `连接默认开发服务器 ${DEV_ASSETS.ip} 并重启`,
+        click: () => void changePairing("live"),
+      },
       { label: "导入配对文件…", click: () => void changePairing("import") },
       {
         label: "断开配对并重启到内置前端",
         enabled: !!profile,
-        click: () => void changePairing("remove"),
+        click: () => void changePairing("bundled"),
       },
     ],
   };
@@ -83,9 +92,14 @@ function devMenu(profile: DevProfile | null): MenuItemConstructorOptions {
 
 function createDevSession(profile: DevProfile): Electron.Session {
   // A new server certificate must not inherit another development host's storage.
-  const isolated = session.fromPartition(`persist:dev-${profile.certificateSha256}`, {
-    cache: false,
-  });
+  const isolated = session.fromPartition(
+    profile.accessToken
+      ? `persist:dev-${profile.certificateSha256}`
+      : "persist:qiandaolake-dev-renderer",
+    {
+      cache: false,
+    },
+  );
   const origin = devOrigin(profile);
   isolated.setCertificateVerifyProc((request, done) => {
     if (request.hostname !== profile.ip) return done(-3);
@@ -105,16 +119,27 @@ function createDevSession(profile: DevProfile): Electron.Session {
     // Never attach the desktop preload to a redirect or an external document.
     const executable = details.resourceType === "mainFrame" || details.resourceType === "script";
     const trusted = details.url.startsWith(`${origin}/`) || details.url.startsWith("paseo://app/");
-    done({ cancel: executable && !trusted });
+    const shared =
+      !profile.accessToken &&
+      (details.url.startsWith(`${origin}/`) ||
+        details.url.startsWith(`${origin.replace("https:", "wss:")}/`));
+    done({
+      cancel:
+        (executable && !trusted) ||
+        (shared && (details.method !== "GET" || !isDevResource(profile, details.url))),
+    });
   });
   isolated.webRequest.onBeforeSendHeaders((details, done) => {
     const { requestHeaders } = details;
-    // Chromium may carry custom headers across redirects. Strip it before
-    // deciding whether this particular request belongs to the paired gateway.
+    const resource = isDevResource(profile, details.url);
     for (const name of Object.keys(requestHeaders)) {
-      if (name.toLowerCase() === "x-qdl-dev") delete requestHeaders[name];
+      if (
+        name.toLowerCase() === "x-qdl-dev" ||
+        (resource && !profile.accessToken && /^(authorization|cookie|referer)$/i.test(name))
+      )
+        delete requestHeaders[name];
     }
-    if (isDevResource(profile, details.url)) requestHeaders["X-Qdl-Dev"] = profile.accessToken;
+    if (resource && profile.accessToken) requestHeaders["X-Qdl-Dev"] = profile.accessToken;
     done({ requestHeaders });
   });
   isolated.webRequest.onHeadersReceived((details, done) => {
@@ -151,7 +176,7 @@ async function loadDevRenderer(
     rejectReady = reject;
   });
   pendingRenderers.set(id, confirmReady);
-  const timer = setTimeout(() => rejectReady(new Error("Dev renderer startup timed out")), 90_000);
+  const timer = setTimeout(() => rejectReady(new Error("Dev renderer startup timed out")), 30_000);
   win.once("closed", confirmReady);
   try {
     await Promise.all([win.loadURL(devRendererUrl(profile, route)), ready]);

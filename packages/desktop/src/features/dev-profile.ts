@@ -1,13 +1,20 @@
 import { z } from "zod";
+import assets from "./dev-assets.json";
 
 const hex256 = z.string().regex(/^[a-f0-9]{64}$/);
-const devProfileSchema = z.strictObject({
+const endpointSchema = z.strictObject({
   ip: z.ipv4(),
   port: z.int().min(1).max(65535),
   certificateSha256: hex256,
-  accessToken: hex256,
 });
-export type DevProfile = z.infer<typeof devProfileSchema>;
+const devProfileSchema = endpointSchema.extend({ accessToken: hex256 });
+export const DEV_ASSETS = Object.freeze(endpointSchema.parse(assets));
+export type DevProfile = z.infer<typeof endpointSchema> & { accessToken?: string };
+
+export function resolveDevRenderer(selection: string | undefined): DevProfile | null {
+  if (selection === undefined) return DEV_ASSETS;
+  return selection === "bundled" ? null : parseDevProfile(selection);
+}
 
 export function parseDevProfile(text: string): DevProfile {
   return devProfileSchema.parse(JSON.parse(text));

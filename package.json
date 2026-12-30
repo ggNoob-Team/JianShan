@@ -98,6 +98,7 @@
     "ios": "npm run dev:ios",
     "web": "npm run web --workspace=@getpaseo/app",
     "dev:desktop": "cross-env PASEO_LISTEN=127.0.0.1:6768 npm run dev --workspace=@getpaseo/desktop",
+    "dev:desktop:assets": "node packages/desktop/scripts/dev-assets.mjs",
     "dev:desktop:remote": "node packages/desktop/scripts/dev-remote.mjs",
     "build:desktop:dev": "npm run build:desktop -- --config electron-builder.dev.cjs --mac dmg --arm64 --publish never",
     "dev:win:desktop": "npm run dev:win --workspace=@getpaseo/desktop",

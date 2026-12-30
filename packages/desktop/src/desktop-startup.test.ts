@@ -8,6 +8,7 @@ import { collectStaticImportGraph } from "../../../scripts/test-support/static-i
 import { configureDevHome } from "./features/dev-home.js";
 import {
   parseDevProfile,
+  resolveDevRenderer,
   isDevResource,
   devOrigin,
   devRendererUrl,
@@ -131,6 +132,17 @@ describe("packaged Dev renderer", () => {
     certificateSha256: "a".repeat(64),
     accessToken: "b".repeat(64),
   };
+  it("defaults a fresh Dev install to the pinned asset gateway and honors offline and private choices", () => {
+    const live = resolveDevRenderer(undefined);
+    expect(live).toEqual({
+      ip: "1.14.71.109",
+      port: 18454,
+      certificateSha256: "97a55d83dc0f90390dcc0eff6e8d040011770874ec78878b73e64c822820d08f",
+    });
+    expect(resolveDevRenderer("bundled")).toBeNull();
+    expect(resolveDevRenderer(JSON.stringify(pairing))).toEqual(pairing);
+    expect(() => resolveDevRenderer(JSON.stringify(live))).toThrow();
+  });
   it("pairs only a literal IP and preserves the route on that origin", () => {
     const profile = parseDevProfile(JSON.stringify(pairing));
     expect(devOrigin(profile)).toBe("https://192.0.2.10:18443");

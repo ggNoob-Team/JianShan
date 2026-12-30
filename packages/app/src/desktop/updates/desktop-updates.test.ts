@@ -13,6 +13,27 @@ describe("desktop-updates helpers", () => {
     vi.resetModules();
   });
 
+  it("distinguishes a Dev shell from its active UI, including offline fallback", async () => {
+    const { describeDevRenderer } = await loadModuleForPlatform("web");
+    expect(describeDevRenderer("0.14.11", "https:", "connected")).toBeNull();
+    expect(describeDevRenderer("0.14.11-DEV004", "paseo:", "connected")).toEqual({
+      source: "bundled",
+      hot: "off",
+    });
+    expect(describeDevRenderer("0.14.11-DEV004", "https:", "connected")).toEqual({
+      source: "remote",
+      hot: "connected",
+    });
+    expect(describeDevRenderer("0.14.8-DEV003", "https:", "disconnected")).toEqual({
+      source: "remote",
+      hot: "disconnected",
+    });
+    expect(describeDevRenderer("0.14.11-DEV004", "https:", undefined)).toEqual({
+      source: "remote",
+      hot: "unknown",
+    });
+  });
+
   it("normalizes versions for app-daemon comparisons", async () => {
     const { normalizeVersionForComparison } = await loadModuleForPlatform("web");
 
