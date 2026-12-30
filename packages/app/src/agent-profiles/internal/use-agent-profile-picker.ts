@@ -1,3 +1,4 @@
+import { isModelSwitch } from "@/composer/provider-switch/selection";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { mergeCreateAgentSelectionPreferences } from "@/create-agent-preferences/preferences";
@@ -29,7 +30,8 @@ export type AgentProfileApplyTarget =
       agentId: string;
       availableModeIds: readonly string[] | null;
       currentProvider?: string | null;
-      isSwitchInFlight?: () => boolean;
+      currentModel?: string | null;
+      isModelLocked?: () => boolean;
       onApplySameProvider?: () => void;
       onStageProviderSwitch?: (profile: MaterializedAgentProfile) => void;
     }
@@ -157,10 +159,13 @@ export function useAgentProfilePicker(
         return;
       }
 
+      if (target.isModelLocked?.()) return;
       if (
         target.onStageProviderSwitch &&
-        (target.isSwitchInFlight?.() ||
-          (target.currentProvider && resolved.provider !== target.currentProvider))
+        isModelSwitch(target.currentProvider, target.currentModel, {
+          provider: resolved.provider,
+          model: resolved.modelId,
+        })
       ) {
         target.onStageProviderSwitch(resolved);
         return;

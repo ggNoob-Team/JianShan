@@ -218,6 +218,7 @@ async function connectClient(
   const client = new DaemonClient({
     url,
     clientId: randomUUID(),
+    clientName: "Provider switch test",
     webSocketFactory: (wsUrl) => new WebSocket(wsUrl) as unknown as WebSocketLike,
     reconnect: { enabled: false },
     ...(capabilities ? { capabilities } : {}),
@@ -1035,6 +1036,7 @@ describe("Provider switching with the daemon message queue", () => {
     await chat.startLongClaudeTurn();
     await client.switchAgentProvider(agentId, {
       provider: "codex",
+      model: "codex-large",
       text: "First for Codex",
       messageId: "msg-a",
       activeTurnBehavior: "queue",

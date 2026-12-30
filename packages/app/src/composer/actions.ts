@@ -16,7 +16,7 @@ import type {
   UploadedFileAttachment,
 } from "@getpaseo/protocol/messages";
 import { AgentProviderSwitchError } from "@getpaseo/client/internal/daemon-client";
-import type { StagedProviderSwitch } from "@/composer/provider-switch";
+import { isModelSwitch, type StagedProviderSwitch } from "@/composer/provider-switch";
 import type {
   AttachmentMetadata,
   ComposerAttachment,
@@ -249,23 +249,19 @@ export interface DispatchComposerAgentMessageInput {
 
 function buildPendingProviderSwitch(
   input: DispatchComposerAgentMessageInput,
+  target: StagedProviderSwitch | null,
   clientMessageId: string,
   timestamp: Date,
 ): ProviderSwitchItem | undefined {
-  if (
-    !input.stagedProviderSwitch ||
-    !input.client.switchAgentProvider ||
-    !input.currentProvider ||
-    input.stagedProviderSwitch.provider === input.currentProvider
-  ) {
+  if (!target || !input.client.switchAgentProvider || !input.currentProvider) {
     return undefined;
   }
   return createPendingProviderSwitchItem({
     clientMessageId,
     fromProvider: input.currentProvider,
-    toProvider: input.stagedProviderSwitch.provider,
+    toProvider: target.provider,
     fromModel: input.currentModel ?? null,
-    toModel: input.stagedProviderSwitch.model,
+    toModel: target.model,
     timestamp,
   });
 }
@@ -295,7 +291,17 @@ export async function dispatchComposerAgentMessage(
     images: [...wirePayload.images, ...sent.images],
     attachments: sent.attachments,
   });
-  const pendingProviderSwitch = buildPendingProviderSwitch(input, clientMessageId, timestamp);
+  const target =
+    input.stagedProviderSwitch &&
+    isModelSwitch(input.currentProvider, input.currentModel, input.stagedProviderSwitch)
+      ? input.stagedProviderSwitch
+      : null;
+  const pendingProviderSwitch = buildPendingProviderSwitch(
+    input,
+    target,
+    clientMessageId,
+    timestamp,
+  );
   input.submission.begin(
     input.agentId,
     userMessage,
@@ -304,13 +310,13 @@ export async function dispatchComposerAgentMessage(
   try {
     await input.waitForAgentArchiveSettled?.();
     const imagePayload = await prepareImagePayload(input, wirePayload.images);
-    if (input.stagedProviderSwitch && input.client.switchAgentProvider) {
+    if (target && input.client.switchAgentProvider) {
       const result = await input.client.switchAgentProvider(input.agentId, {
-        provider: input.stagedProviderSwitch.provider,
-        model: input.stagedProviderSwitch.model,
-        modeId: input.stagedProviderSwitch.modeId,
-        thinkingOptionId: input.stagedProviderSwitch.thinkingOptionId,
-        providerOptions: input.stagedProviderSwitch.providerOptions,
+        provider: target.provider,
+        model: target.model,
+        modeId: target.modeId,
+        thinkingOptionId: target.thinkingOptionId,
+        providerOptions: target.providerOptions,
         text: input.text,
         messageId: clientMessageId,
         ...(imagePayload.images ? { images: imagePayload.images } : {}),

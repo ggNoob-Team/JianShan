@@ -685,10 +685,6 @@ export const ru: TranslationResources = {
       pasteImageFailed: "Не удалось вставить изображение",
       fileTooLarge: "Файл {{fileName}} слишком большой (максимальный размер: {{size}})",
     },
-    providerSwitch: {
-      switchingNextMessage: "Переключение на {{provider}} в следующем сообщении",
-      switchingAfterTurn: "Переключение на {{provider}} после этого хода",
-    },
     clientCommands: {
       archiveAgent: "Архивировать текущего агента",
       freshDraft: "Архивировать этого агента и создать новый черновик",
@@ -922,11 +918,7 @@ export const ru: TranslationResources = {
       workedFor: "Время работы: {{duration}}",
     },
     providerSwitch: {
-      switched: "Переключено с {{from}} на {{to}}",
-      contextSummary: "Передано элементов: {{count}} ({{chars}} / {{budget}} симв.)",
-      trimmed: "Сокращено: {{reasons}}",
-      reasonTailWindow: "более ранняя история вне окна",
-      reasonCharBudget: "лимит символов",
+      switched: "Модель изменена с {{from}} на {{to}}",
     },
     compaction: {
       loading: "Сжатие контекста...",

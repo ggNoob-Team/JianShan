@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { ReplaceTextOptions } from "@/components/ui/text-input";
 import {
   beginStagedProviderSwitch,
+  isModelSwitch,
   clearStagedProviderSwitch,
   endStagedProviderSwitch,
   captureStagedProviderSwitch,
@@ -20,7 +21,6 @@ import {
   settleCommittedProviderSwitch,
   settleStagedProviderSwitch,
   useFailedStartupSettings,
-  useIsStagedProviderSwitchInFlight,
   useStagedProviderSwitch,
   useStagedProviderSwitchStore,
 } from "@/composer/provider-switch";
@@ -71,7 +71,6 @@ import {
 import { hasSoftwareKeyboard } from "@/keyboard";
 import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
 import { useShallow } from "zustand/shallow";
-import ArrowRightLeft from "lucide-react-native/icons/arrow-right-left";
 import Square from "lucide-react-native/icons/square";
 import AudioLines from "lucide-react-native/icons/audio-lines";
 import ImageIcon from "lucide-react-native/icons/image";
@@ -323,10 +322,12 @@ function captureComposerTarget(serverId: string, agentId: string) {
   const staged = session?.serverInfo?.features?.providerSwitching
     ? captureStagedProviderSwitch(serverId, agentId)
     : null;
+  const currentModel = agent?.runtimeInfo?.model ?? agent?.model ?? null;
   return {
     currentProvider: agent?.provider ?? null,
-    currentModel: agent?.model ?? null,
-    stagedProviderSwitch: staged && staged.snapshot.provider !== agent?.provider ? staged : null,
+    currentModel,
+    stagedProviderSwitch:
+      staged && isModelSwitch(agent?.provider, currentModel, staged.snapshot) ? staged : null,
   };
 }
 
@@ -342,7 +343,7 @@ function buildAgentStateSelector(serverId: string, agentId: string) {
       contextWindowUsedTokens: usage?.contextWindowUsedTokens ?? null,
       totalCostUsd: usage?.totalCostUsd ?? null,
       sessionMetrics: agent.sessionMetrics ?? EMPTY_METRICS,
-      model: agent.model ?? null,
+      model: agent.runtimeInfo?.model ?? agent.model ?? null,
     };
   };
 }
@@ -973,19 +974,15 @@ function ComposerContentImpl({
     (state) => state.sessions[serverId]?.serverInfo?.features?.providerSwitching === true,
   );
   const rawStagedSwitch = useStagedProviderSwitch(serverId, agentId);
-  const isStagedSwitchInFlight = useIsStagedProviderSwitchInFlight(serverId, agentId);
   const failedStartupSettings = useFailedStartupSettings(serverId, agentId);
   const stagedSwitch =
     supportsProviderSwitching &&
     rawStagedSwitch &&
     agentState.provider &&
-    rawStagedSwitch.provider !== agentState.provider
+    isModelSwitch(agentState.provider, agentState.model, rawStagedSwitch)
       ? rawStagedSwitch
       : null;
   const { entries: providerSnapshotEntries } = useProvidersSnapshot(serverId, { cwd });
-  const stagedProviderLabel = stagedSwitch
-    ? resolveProviderLabel(stagedSwitch.provider, providerSnapshotEntries)
-    : null;
   const providerLabel = useCallback(
     (provider: string) => resolveProviderLabel(provider, providerSnapshotEntries),
     [providerSnapshotEntries],
@@ -995,17 +992,12 @@ function ComposerContentImpl({
     if (
       rawStagedSwitch &&
       agentState.provider &&
-      rawStagedSwitch.provider === agentState.provider &&
+      !isModelSwitch(agentState.provider, agentState.model, rawStagedSwitch) &&
       !isStagedProviderSwitchInFlight(serverId, agentId)
     ) {
       clearStagedProviderSwitch(serverId, agentId);
     }
-  }, [agentId, agentState.provider, rawStagedSwitch, serverId]);
-
-  const handleCancelStagedSwitch = useCallback(() => {
-    clearStagedProviderSwitch(serverId, agentId);
-    setSendError(null);
-  }, [agentId, serverId]);
+  }, [agentId, agentState.provider, agentState.model, rawStagedSwitch, serverId]);
 
   const handleRetryFailedStartupSettings = useCallback(() => {
     setSendError(null);
@@ -2302,38 +2294,6 @@ function ComposerContentImpl({
     ? t("composer.github.searching")
     : t("composer.github.noResults");
 
-  const stagedSwitchBannerNode = useMemo(() => {
-    if (!stagedSwitch || !stagedProviderLabel || isStagedSwitchInFlight) return null;
-    const message = isAgentRunning
-      ? t("composer.providerSwitch.switchingAfterTurn", { provider: stagedProviderLabel })
-      : t("composer.providerSwitch.switchingNextMessage", { provider: stagedProviderLabel });
-    return (
-      <View style={styles.stagedSwitchBanner} testID="staged-provider-switch-banner">
-        <View style={styles.stagedSwitchLabelRow}>
-          <ThemedArrowRightLeft size={ICON_SIZE.sm} uniProps={iconForegroundMutedMapping} />
-          <Text style={styles.stagedSwitchText} numberOfLines={1}>
-            {message}
-          </Text>
-        </View>
-        <Button
-          variant="ghost"
-          size="sm"
-          onPress={handleCancelStagedSwitch}
-          testID="cancel-staged-provider-switch"
-        >
-          {t("common.actions.cancel")}
-        </Button>
-      </View>
-    );
-  }, [
-    handleCancelStagedSwitch,
-    isAgentRunning,
-    isStagedSwitchInFlight,
-    stagedProviderLabel,
-    stagedSwitch,
-    t,
-  ]);
-
   const messageInputNode = (
     <RenderProfile id="MessageInput">
       <StableMessageInput
@@ -2436,7 +2396,6 @@ function ComposerContentImpl({
                 onError={handleQueueError}
               />
             ) : null}
-            {isFullscreen ? null : stagedSwitchBannerNode}
             {!isFullscreen && sendErrorNode}
 
             <ComposerInputCap fullscreen={isFullscreen}>
@@ -2598,35 +2557,9 @@ const styles = StyleSheet.create((theme: Theme) => ({
   buttonDisabled: {
     opacity: 0.5,
   },
-  stagedSwitchBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingLeft: theme.spacing[3],
-    paddingRight: theme.spacing[1.5],
-    paddingVertical: theme.spacing[1],
-    backgroundColor: theme.colors.surface1,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: theme.borderWidth[1],
-    borderColor: theme.colors.border,
-    gap: theme.spacing[2],
-  },
-  stagedSwitchLabelRow: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing[1.5],
-    minWidth: 0,
-  },
-  stagedSwitchText: {
-    flex: 1,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.foregroundMuted,
-  },
 })) as unknown as Record<string, object>;
 
 const ThemedAttachmentSpinner = withUnistyles(LoadingSpinner);
-const ThemedArrowRightLeft = withUnistyles(ArrowRightLeft);
 const ThemedAudioLines = withUnistyles(AudioLines);
 const ThemedPaperclip = withUnistyles(Paperclip);
 const ThemedImageIcon = withUnistyles(ImageIcon);

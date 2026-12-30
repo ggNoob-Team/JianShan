@@ -117,8 +117,48 @@ describe("buildProviderSwitchHandoff", () => {
     expect(handoff.summary.includedItems).toBe(1);
   });
 
-  it("caps included items to HANDOFF_TAIL_LIMIT when a single turn exceeds 80 rows", () => {
-    const oversizedRows = Array.from({ length: 85 }, (_, index) =>
+  it("keeps the first question and multiline answer across tool-heavy model and provider switches", () => {
+    const answer = "Keep the staged files.\n```ts\nconst n = 42;\n```";
+    const priorSwitch = {
+      type: "provider_switch",
+      fromProvider: "claude",
+      toProvider: "claude",
+      fromModel: "sonnet",
+      toModel: "opus",
+      fromSessionId: "s1",
+      toSessionId: "s2",
+      context: { includedItems: 2, truncated: false, charCount: 100, budgetChars: 100_000 },
+    } as const;
+    const handoff = buildProviderSwitchHandoff({
+      rows: [
+        row(1, { type: "user_message", text: "What should I keep?", messageId: "m1" }),
+        row(2, { type: "assistant_message", text: answer }),
+        row(3, priorSwitch),
+        ...Array.from({ length: 100 }, (_, i) =>
+          row(i + 4, {
+            type: "tool_call",
+            callId: `c${i}`,
+            name: "read_file",
+            status: "completed",
+            error: null,
+            detail: { type: "read", filePath: `src/${i}.ts` },
+          }),
+        ),
+        row(104, { ...priorSwitch, toProvider: "codex", fromModel: "opus", toModel: "gpt" }),
+      ],
+      hasOlder: false,
+      fromProvider: "codex",
+      toProvider: "pi",
+    });
+    expect(handoff.attachment?.text).toContain(
+      `[User] What should I keep?\n[Assistant] ${answer}\n[Switched model: sonnet -> opus]`,
+    );
+    expect(handoff.attachment?.text).toContain("[Switched provider: claude -> codex]");
+    expect(handoff.summary).toMatchObject({ includedItems: 104, truncated: false });
+  });
+
+  it("caps included items when a single turn exceeds 2,000 rows", () => {
+    const oversizedRows = Array.from({ length: 2_001 }, (_, index) =>
       row(index + 1, {
         type: "assistant_message",
         text: `Step ${index + 1}`,
@@ -132,11 +172,11 @@ describe("buildProviderSwitchHandoff", () => {
     });
 
     expect(handoff.attachment).not.toBeNull();
-    expect(handoff.summary.includedItems).toBe(80);
+    expect(handoff.summary.includedItems).toBe(2_000);
     expect(handoff.summary.truncated).toBe(true);
     expect(handoff.summary.omittedReasons).toEqual(["tail_window_limit"]);
     expect(handoff.attachment!.text).toContain("[Earlier chat history omitted]");
-    expect(handoff.attachment!.text).toContain("Step 85");
+    expect(handoff.attachment!.text).toContain("Step 2001");
     expect(handoff.attachment!.text).not.toContain("Step 1\n");
   });
 

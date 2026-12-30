@@ -679,10 +679,6 @@ export const ar: TranslationResources = {
       pasteImageFailed: "تعذر لصق الصورة",
       fileTooLarge: "{{fileName}} كبير جدًا (الحد الأقصى {{size}})",
     },
-    providerSwitch: {
-      switchingNextMessage: "التبديل إلى {{provider}} في الرسالة التالية",
-      switchingAfterTurn: "سيتم التبديل إلى {{provider}} بعد هذا الدور",
-    },
     clientCommands: {
       archiveAgent: "أرشفة الوكيل الحالي",
       freshDraft: "أرشفة هذا الوكيل وابدأ مسودة جديدة",
@@ -913,11 +909,7 @@ export const ar: TranslationResources = {
       workedFor: "عمل لمدة {{duration}}",
     },
     providerSwitch: {
-      switched: "تم التبديل من {{from}} إلى {{to}}",
-      contextSummary: "تم نقل {{count}} عنصر ({{chars}} / {{budget}} حرف)",
-      trimmed: "تم الاقتطاع: {{reasons}}",
-      reasonTailWindow: "سجل أقدم خارج النطاق",
-      reasonCharBudget: "حد الأحرف",
+      switched: "تم تغيير النموذج من {{from}} إلى {{to}}",
     },
     compaction: {
       loading: "الضغط...",

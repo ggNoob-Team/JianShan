@@ -12,7 +12,7 @@ import {
   type RewindMode,
 } from "@/components/rewind";
 import { TaskListRow } from "@/components/task-list-row";
-import { Button } from "@/components/ui/button";
+import { resolveSwitchLabels } from "@/utils/provider-definitions";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AddToNotesButton } from "@/notes/add-to-notes-button";
@@ -48,13 +48,10 @@ import type {
   AgentCapabilityFlags,
   AgentMetric,
   AgentProvider,
-  ProviderSwitchContextSummary,
 } from "@getpaseo/protocol/agent-types";
 import type { AgentAttachment } from "@getpaseo/protocol/messages";
-import ArrowRightLeft from "lucide-react-native/icons/arrow-right-left";
 import Check from "lucide-react-native/icons/check";
 import CheckSquare from "lucide-react-native/icons/square-check-big";
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import CircleDot from "lucide-react-native/icons/circle-dot";
 import Copy from "lucide-react-native/icons/copy";
@@ -1208,7 +1205,8 @@ interface CompactionMarkerProps {
   preTokens?: number;
 }
 
-const compactionStylesheet = StyleSheet.create((theme) => ({
+const markerStylesheet = StyleSheet.create((theme) => ({
+  switchLabel: { maxWidth: "85%", flexShrink: 1, textAlign: "center" },
   container: {
     flexDirection: "row",
     alignItems: "center",
@@ -1241,30 +1239,20 @@ export const CompactionMarker = memo(function CompactionMarker({
   const label = getCompactionMarkerLabel({ status, trigger, preTokens });
 
   return (
-    <View style={compactionStylesheet.container}>
-      <View style={compactionStylesheet.line} />
-      <View style={compactionStylesheet.label}>
+    <View style={markerStylesheet.container}>
+      <View style={markerStylesheet.line} />
+      <View style={markerStylesheet.label}>
         {status === "loading" ? (
           <LoadingSpinner size="small" color="#a1a1aa" />
         ) : (
           <Scissors size={12} color="#a1a1aa" />
         )}
-        <Text style={compactionStylesheet.text}>{label}</Text>
+        <Text style={markerStylesheet.text}>{label}</Text>
       </View>
-      <View style={compactionStylesheet.line} />
+      <View style={markerStylesheet.line} />
     </View>
   );
 });
-
-const StyledSwitchIcon = withUnistyles(ArrowRightLeft, (theme) => ({
-  color: theme.colors.foregroundMuted,
-}));
-const StyledChevronDownIcon = withUnistyles(ChevronDown, (theme) => ({
-  color: theme.colors.foregroundMuted,
-}));
-const StyledChevronRightIcon = withUnistyles(ChevronRight, (theme) => ({
-  color: theme.colors.foregroundMuted,
-}));
 
 export interface ProviderSwitchMarkerProps {
   serverId?: string | null;
@@ -1272,186 +1260,21 @@ export interface ProviderSwitchMarkerProps {
   toProvider: AgentProvider;
   fromModel?: string | null;
   toModel?: string | null;
-  context?: ProviderSwitchContextSummary;
 }
 
-const providerSwitchStylesheet = StyleSheet.create((theme) => ({
-  wrapper: {
-    paddingVertical: theme.spacing[2],
-    gap: theme.spacing[2],
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing[2],
-    width: "100%",
-  },
-  line: {
-    flex: 1,
-    minWidth: 12,
-    height: 1,
-    backgroundColor: theme.colors.border,
-  },
-  triggerButton: {
-    flexShrink: 1,
-    minWidth: 0,
-    maxWidth: "85%",
-  },
-  triggerContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexShrink: 1,
-    minWidth: 0,
-    maxWidth: "100%",
-    gap: theme.spacing[1.5],
-  },
-  triggerText: {
-    flexShrink: 1,
-    minWidth: 0,
-    fontFamily: theme.fontFamily.ui,
-    fontSize: 13,
-    color: theme.colors.foregroundMuted,
-  },
-  chevronSlot: {
-    width: 12,
-    height: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  detailsCard: {
-    alignSelf: "center",
-    maxWidth: 480,
-    width: "100%",
-    paddingVertical: theme.spacing[2],
-    paddingHorizontal: theme.spacing[3],
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface0,
-    gap: theme.spacing[1],
-  },
-  detailRow: {
-    fontFamily: theme.fontFamily.ui,
-    fontSize: 12,
-    color: theme.colors.foregroundMuted,
-  },
-}));
-
-function resolveProviderSwitchLabel(
-  provider: string,
-  entries: ReturnType<typeof useProvidersSnapshot>["entries"],
-): string {
-  return entries?.find((entry) => entry.provider === provider)?.label ?? provider;
-}
-
-function resolveProviderSwitchModelLabel(
-  provider: string,
-  modelId: string | null | undefined,
-  entries: ReturnType<typeof useProvidersSnapshot>["entries"],
-): string | null {
-  if (!modelId) return null;
-  const entry = entries?.find((candidate) => candidate.provider === provider);
-  return entry?.models?.find((model) => model.id === modelId)?.label ?? modelId;
-}
-
-function formatProviderSwitchEndpoint(providerLabel: string, modelLabel: string | null): string {
-  return modelLabel ? `${providerLabel} (${modelLabel})` : providerLabel;
-}
-
-export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
-  serverId = null,
-  fromProvider,
-  toProvider,
-  fromModel,
-  toModel,
-  context,
-}: ProviderSwitchMarkerProps) {
+export const ProviderSwitchMarker = memo(function ProviderSwitchMarker(
+  props: ProviderSwitchMarkerProps,
+) {
   const { t } = useTranslation();
-  const { entries: providerEntries } = useProvidersSnapshot(serverId);
-  const [expanded, setExpanded] = useState(false);
-  const handleToggle = useCallback(() => setExpanded((prev) => !prev), []);
-
-  const fromLabel = resolveProviderSwitchLabel(fromProvider, providerEntries);
-  const toLabel = resolveProviderSwitchLabel(toProvider, providerEntries);
-  const fromModelLabel = resolveProviderSwitchModelLabel(fromProvider, fromModel, providerEntries);
-  const toModelLabel = resolveProviderSwitchModelLabel(toProvider, toModel, providerEntries);
-
-  const title = t("message.providerSwitch.switched", {
-    from: fromLabel,
-    to: toLabel,
-  });
-  const contextLine = context
-    ? t("message.providerSwitch.contextSummary", {
-        count: context.includedItems,
-        chars: context.charCount.toLocaleString(),
-        budget: context.budgetChars.toLocaleString(),
-      })
-    : null;
-  const reasonsLine =
-    context?.truncated && context.omittedReasons?.length
-      ? t("message.providerSwitch.trimmed", {
-          reasons: context.omittedReasons
-            .map((reason) => {
-              if (reason === "tail_window_limit") {
-                return t("message.providerSwitch.reasonTailWindow");
-              }
-              if (reason === "char_budget") {
-                return t("message.providerSwitch.reasonCharBudget");
-              }
-              return reason;
-            })
-            .join(", "),
-        })
-      : null;
-
-  let chevronIcon: React.ReactNode = null;
-  if (context) {
-    chevronIcon = expanded ? (
-      <StyledChevronDownIcon size={12} />
-    ) : (
-      <StyledChevronRightIcon size={12} />
-    );
-  }
-
+  const { entries } = useProvidersSnapshot(props.serverId ?? null);
+  const labels = resolveSwitchLabels(props, entries);
   return (
-    <View style={providerSwitchStylesheet.wrapper} testID="provider-switch-marker">
-      <View style={providerSwitchStylesheet.row}>
-        <View style={providerSwitchStylesheet.line} />
-        <Button
-          variant="ghost"
-          size="sm"
-          style={providerSwitchStylesheet.triggerButton}
-          onPress={context ? handleToggle : undefined}
-          accessibilityLabel={title}
-          testID="provider-switch-marker-toggle"
-        >
-          <View style={providerSwitchStylesheet.triggerContent}>
-            <StyledSwitchIcon size={12} />
-            <Text
-              style={providerSwitchStylesheet.triggerText}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {title}
-            </Text>
-            <View style={providerSwitchStylesheet.chevronSlot}>{chevronIcon}</View>
-          </View>
-        </Button>
-        <View style={providerSwitchStylesheet.line} />
-      </View>
-      {expanded && context ? (
-        <View style={providerSwitchStylesheet.detailsCard} testID="provider-switch-marker-details">
-          <Text style={providerSwitchStylesheet.detailRow}>
-            {`${formatProviderSwitchEndpoint(fromLabel, fromModelLabel)} → ${formatProviderSwitchEndpoint(toLabel, toModelLabel)}`}
-          </Text>
-          {contextLine ? (
-            <Text style={providerSwitchStylesheet.detailRow}>{contextLine}</Text>
-          ) : null}
-          {reasonsLine ? (
-            <Text style={providerSwitchStylesheet.detailRow}>{reasonsLine}</Text>
-          ) : null}
-        </View>
-      ) : null}
+    <View style={markerStylesheet.container} testID="provider-switch-marker">
+      <View style={markerStylesheet.line} />
+      <Text style={[markerStylesheet.text, markerStylesheet.switchLabel]}>
+        {t("message.providerSwitch.switched", labels)}
+      </Text>
+      <View style={markerStylesheet.line} />
     </View>
   );
 });

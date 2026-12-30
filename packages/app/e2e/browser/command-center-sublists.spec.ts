@@ -10,6 +10,7 @@ import {
   openCommandCenter,
   switchThemeViaCommandCenter,
 } from "../support/helpers/command-center";
+import { expectComposerModel } from "../support/helpers/agent-profiles";
 import { expectWorkspaceAgentConfiguration } from "../support/helpers/command-center-agent-controls";
 import { holdDirectorySuggestionResponses } from "../support/helpers/command-center-file-search";
 import { expectFileTabOpen } from "../support/helpers/file-explorer";
@@ -41,10 +42,12 @@ test("Switch model and Search files sub-lists keep top-level search clean and qu
   test.setTimeout(180_000);
 
   const leanSpec = await seedWorkspace({
+    clientName: "Command center test",
     repoPrefix: "lean-spec-",
     title: "lean-spec",
   });
   const activeWorkspace = await seedMockAgentWorkspace({
+    clientName: "Command center test",
     repoPrefix: "cc-sublists-",
     title: "Command center sublists",
     model: "five-minute-stream",
@@ -78,7 +81,7 @@ test("Switch model and Search files sub-lists keep top-level search clean and qu
       await expect(panel.locator('[data-testid^="command-center-file-row-"]')).toHaveCount(0);
     });
 
-    await test.step("Switch model sub-list shows active model and switches directly on Enter", async () => {
+    await test.step("Switch model sub-list shows active model and stages the selection on Enter", async () => {
       await enterCommandCenterSublist(panel, "Switch model", "Search models...");
       await expect(searchInput).toHaveValue("");
       await expect(searchInput).toBeFocused();
@@ -93,10 +96,11 @@ test("Switch model and Search files sub-lists keep top-level search clean and qu
       await page.keyboard.press("Enter");
       await expect(panel).not.toBeVisible();
 
+      await expectComposerModel(page, "Ten second stream");
       await expectWorkspaceAgentConfiguration(activeWorkspace, {
         id: activeWorkspace.agentId,
         provider: "mock",
-        model: "ten-second-stream",
+        model: "five-minute-stream",
         modeId: "load-test",
       });
     });
@@ -165,6 +169,7 @@ test("Change theme sub-list filters, switches themes across Dark, Light, and Pur
   test.setTimeout(180_000);
 
   const workspace = await seedWorkspace({
+    clientName: "Command center test",
     repoPrefix: "cc-theme-switcher-",
     title: "Theme switcher workspace",
   });

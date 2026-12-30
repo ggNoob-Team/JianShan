@@ -12,6 +12,16 @@ initializing → idle → running → idle (or error → closed)
 
 Each live agent in `AgentManager` carries a `lastStatus` of `initializing`, `idle`, `running`, or `error`. `closed` is the persisted, resumable state for an agent record that has no live provider runtime. State transitions persist to disk and stream to subscribed clients via WebSocket.
 
+### Model switches
+
+One `agentId` owns one timeline and workspace across model changes. A switch replaces the
+provider session, even when both models use the same provider. It does not fork the checkout,
+rerun setup, or reset uncommitted files. The daemon prepares the target before closing the source
+so a failed launch leaves the original session usable. Only the target receives the next turn.
+
+The timeline remains readable across the boundary. The new session receives a bounded text
+handoff, not the old provider's private state. Rewind stops at the latest switch marker.
+
 ## Daemon restart recovery
 
 Restart recovery is off by default. Enable `agents.resumeOnStartup` in host config or
@@ -176,7 +186,7 @@ A provider switch can wait in the queue too (`agent.provider.switch.request` wit
 with nothing, and divides the queue: what is ahead of it goes to the current provider, and it and
 what follows go to the target. A direct provider switch queues right behind any items queued for
 the current provider so those items dispatch first. Promoting the switch cuts the running turn once the target is known to be usable. A chat
-already on the target takes the message and its settings as a plain prompt. A switch that fails keeps
+already on the target provider and model takes the message and its settings as a plain prompt. A switch that fails keeps
 the message and holds the queue; the reason is in the daemon log.
 
 The queue is saved in `$PASEO_HOME/paseo.db` ([data model](data-model.md#agent-message-queues)),
@@ -305,8 +315,10 @@ lifecycle is separate from public workspace visibility and is not a public creat
 
 Archive is a **soft delete**: the agent record stays on disk with `archivedAt` set, the runtime is closed, and the agent disappears from active lists. Archive is **global** — it lives on the server and propagates to every connected client.
 
-Archive sets `archivedAt`, invokes the provider's native archive hook, and cascades to managed
-children. The timeline and the provider children stay, so an archived chat reads them without its
+Archive covers the whole conversation. It sets `archivedAt`, syncs the current and previous
+native handles, and cascades to managed children. Restoring removes the archive flag. Earlier
+segments stay `model_switched`; only the last session can resume. Missing native files for an
+older segment do not block restore. The timeline and the provider children stay, so an archived chat reads them without its
 provider; deleting the agent removes them.
 
 `create_agent_request` can opt an agent into `autoArchive`. In that mode the daemon archives the agent after the first terminal turn event (`turn_completed`, `turn_failed`, or `turn_canceled`). When the agent owns an isolated workspace, auto-archive archives that workspace too; the managed worktree is removed when its final workspace reference is gone.
@@ -486,8 +498,9 @@ Rows take these commands:
 A message you send directly (`steer` or `interrupt`) runs right away without sweeping the queue track;
 queued rows stay visible in place and dispatch after the turn ends (unless held by Stop).
 
-A message sent mid-turn with a staged provider switch is queued whatever the send behavior, and its
-row names the target.
+Choose a model while the agent is idle. The composer stages the change until you send; choosing
+its current provider and model again cancels it. Stop a running turn or wait for it to finish
+before switching. A switch already queued by another client still names its target.
 
 A row the host is `dispatching` takes no command. A held queue shows a paused notice. The notice
 does not name Stop, because a refused turn start holds the queue too.

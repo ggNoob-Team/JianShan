@@ -459,17 +459,13 @@ export async function removeOpenModalAgentProfileWithConfirm(
   page: Page,
   decision: "accept" | "dismiss",
 ): Promise<void> {
-  const dialogMessage = page.waitForEvent("dialog").then(async (dialog) => {
-    const message = dialog.message();
-    if (decision === "accept") {
-      await dialog.accept();
-    } else {
-      await dialog.dismiss();
-    }
-    return message;
-  });
   await page.getByTestId("agent-profile-modal-remove-button").click();
-  expect(await dialogMessage).toMatch(/remove/i);
+  const dialog = page.getByTestId("confirm-dialog");
+  await expect(dialog).toContainText(/remove/i);
+  await dialog
+    .getByTestId(decision === "accept" ? "confirm-dialog-confirm" : "confirm-dialog-cancel")
+    .click();
+  await expect(dialog).toHaveCount(0);
 }
 
 export async function switchSettingsSectionWithConfirm(

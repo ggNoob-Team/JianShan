@@ -1,6 +1,5 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { expectAgentIdle, expectAgentReadyToInterrupt } from "../support/helpers/agent-stream";
@@ -14,7 +13,6 @@ import {
 import { expectWorkspaceAgentConfiguration } from "../support/helpers/command-center-agent-controls";
 import {
   expectComposerVisible,
-  expectQueuedMessageButton,
   submitMessage,
   submitMessageWithButton,
 } from "../support/helpers/composer";
@@ -53,7 +51,7 @@ test.use({
   },
 });
 
-interface PluginInstallDaemonClient extends Pick<DaemonClient, "listAgentQueue"> {
+interface PluginInstallDaemonClient {
   connect(): Promise<void>;
   close(): Promise<void>;
   getDaemonConfig(): Promise<{ config: { pluginsEnabled?: boolean } }>;
@@ -193,7 +191,7 @@ async function stageProviderDesktop(
   }
   await drillIntoProvider(page, providerId);
   await selectModelRow(page, { provider: providerId, modelId });
-  await expect(page.getByTestId("staged-provider-switch-banner")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("staged-provider-switch-banner")).toHaveCount(0);
 }
 
 async function rememberDirectProviderOptions(page: Page): Promise<void> {
@@ -225,10 +223,10 @@ async function stageDirectProviderCompact(page: Page): Promise<void> {
   }
   await modelPage.getByTestId(`model-row-${DIRECT_PROVIDER.id}-${DIRECT_PROVIDER.modelId}`).click();
   await expect(page.getByTestId("agent-controls-settings-list")).toBeVisible({ timeout: 30_000 });
-  // Dismiss the agent-controls sheet so the composer and banner are ready to submit.
+  // Dismiss the agent-controls sheet so the composer is ready to submit.
   await page.getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(page.getByTestId("agent-controls-model")).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByTestId("staged-provider-switch-banner")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("staged-provider-switch-banner")).toHaveCount(0);
 }
 
 async function rewindConversation(page: Page, userMessage: Locator, prompt: string): Promise<void> {
@@ -262,7 +260,7 @@ test.describe.serial("Provider switching in chat", () => {
     await pluginFixture?.cleanup().catch(() => undefined);
   });
 
-  test("stages, cancels, switches providers, inspects marker, scopes rewind, and survives reload", async ({
+  test("stages, cancels, switches providers, checks static marker, scopes rewind, and survives reload", async ({
     page,
   }) => {
     test.setTimeout(150_000);
@@ -273,13 +271,15 @@ test.describe.serial("Provider switching in chat", () => {
     const postRewindPrompt = "Continue on Direct provider after rewinding.";
 
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Provider switch test",
       repoPrefix: "provider-switch-desktop-",
       title: "Provider switch desktop",
-      model: "e2e-fast-stream",
+      model: "ten-second-stream",
       modeId: "load-test",
     });
 
     try {
+      await rememberDirectProviderOptions(page);
       await openAgentRoute(page, workspace);
       await approveClientPluginsInUi(page, [DIRECT_PROVIDER.pluginId]);
       await expectComposerVisible(page);
@@ -288,17 +288,15 @@ test.describe.serial("Provider switching in chat", () => {
       const initialUrl = page.url();
       await completeMockTurn(page, workspace, preSwitchPrompt);
 
-      await test.step("staging updates only draft state and Cancel restores the live provider", async () => {
+      await test.step("staging updates only draft state and reselecting the original model cancels", async () => {
         await stageDirectProviderDesktop(page);
         await expectComposerModel(page, DIRECT_PROVIDER.modelLabel);
         await expectComposerMode(page, DIRECT_PROVIDER.modeLabel);
-        await expect(page.getByTestId("staged-provider-switch-banner")).toContainText(
-          DIRECT_PROVIDER.label,
-        );
+        await expect(page.getByTestId("provider-switch-marker")).toHaveCount(0);
         await expectWorkspaceAgentConfiguration(workspace, {
           id: workspace.agentId,
           provider: "mock",
-          model: "e2e-fast-stream",
+          model: "ten-second-stream",
           modeId: "load-test",
         });
         // Editing a staged provider option must keep all staged option controls visible.
@@ -312,12 +310,11 @@ test.describe.serial("Provider switching in chat", () => {
         await expectNoHorizontalOverflow(page);
         await captureQaScreenshot(page, "desktop-staged-switch.png");
 
-        await page.getByTestId("cancel-staged-provider-switch").click();
+        await stageProviderDesktop(page, "mock", "ten-second-stream");
         await expect(page.getByTestId("staged-provider-switch-banner")).toHaveCount(0);
         await expectComposerMode(page, "Load test");
 
-        // Returning to the live provider by choosing a different model clears the staged switch
-        // and applies the newly chosen model directly to the live provider.
+        // Choosing a different model on the original provider is still only a draft.
         await stageDirectProviderDesktop(page);
         await openModelPicker(page);
         const picker = page.getByTestId("combobox-desktop-container");
@@ -332,12 +329,12 @@ test.describe.serial("Provider switching in chat", () => {
         await expectWorkspaceAgentConfiguration(workspace, {
           id: workspace.agentId,
           provider: "mock",
-          model: "one-minute-stream",
+          model: "ten-second-stream",
           modeId: "load-test",
         });
       });
 
-      await test.step("submitting commits the switch in place with clean user display text and inspectable marker", async () => {
+      await test.step("submitting commits the switch in place with clean user display text and static marker", async () => {
         await stageDirectProviderDesktop(page);
         await startSwitchOrderGuard(page);
         const switchedMessage = await completeDirectTurn(page, workspace, postSwitchPrompt);
@@ -364,26 +361,18 @@ test.describe.serial("Provider switching in chat", () => {
         await expect(directReply).toContainText(preSwitchPrompt);
         await expect(directReply).toContainText(postSwitchPrompt);
 
-        // Switch marker is visible and expands to show context handoff details.
         const marker = page.getByTestId("provider-switch-marker");
-        await expect(marker).toBeVisible({ timeout: 30_000 });
-        await marker.scrollIntoViewIfNeeded();
-        await marker.getByTestId("provider-switch-marker-toggle").click();
-        const details = marker.getByTestId("provider-switch-marker-details");
-        await expect(details).toBeVisible();
-        await expect(details).toContainText("Mock");
-        await expect(details).toContainText(DIRECT_PROVIDER.label);
+        await expect(marker).toHaveText("Model switched from Ten second stream to Example 1");
+        await expect(marker.getByRole("button")).toHaveCount(0);
         await marker.scrollIntoViewIfNeeded();
         await expectNoHorizontalOverflow(page);
-        await captureQaScreenshot(page, "desktop-switched-expanded.png");
-        await marker.getByTestId("provider-switch-marker-toggle").click();
-        await expect(details).toHaveCount(0);
+        await captureQaScreenshot(page, "desktop-switched.png");
       });
 
       await test.step("switching back to Mock enforces segment-scoped rewind and preserves pre-switch turns", async () => {
         const backToMockPrompt = "Switch back to Mock for segment-scoped rewind.";
         await stageProviderDesktop(page, "mock", "ten-second-stream");
-        await expect(page.getByTestId("staged-provider-switch-banner")).toContainText("Mock");
+        await expectComposerModel(page, "Ten second stream");
 
         const backToMockMessage = await completeMockTurn(page, workspace, backToMockPrompt);
         await expect(backToMockMessage).not.toContainText("<chat-history-summary>");
@@ -459,121 +448,47 @@ test.describe.serial("Provider switching in chat", () => {
     }
   });
 
-  test("stages a switch mid-turn, queues the prompt, and switches cleanly between turns", async ({
+  test("locks the model picker until stopped, then stages a same-provider switch", async ({
     page,
   }) => {
-    test.setTimeout(150_000);
     await page.setViewportSize({ width: 1280, height: 800 });
-
-    const runningPrompt = "Run a ten-second mock turn first.";
-    const queuedPrompt = "Queued handoff prompt for Direct provider.";
-
     const workspace = await seedMockAgentWorkspace({
-      repoPrefix: "provider-switch-midturn-",
-      title: "Provider switch midturn",
-      model: "ten-second-stream",
+      clientName: "Provider switch test",
+      repoPrefix: "provider-switch-running-",
+      title: "Stop before switching",
+      model: "one-minute-stream",
       modeId: "load-test",
     });
-
     try {
       await openAgentRoute(page, workspace);
       await approveClientPluginsInUi(page, [DIRECT_PROVIDER.pluginId]);
       await expectComposerVisible(page);
-
-      await submitMessage(page, runningPrompt);
+      await submitMessage(page, "Run a long turn");
       await expectAgentReadyToInterrupt(page);
-
-      // Stage Direct provider while Mock is actively streaming.
-      await stageDirectProviderDesktop(page);
+      const trigger = page.getByTestId("combined-model-selector").filter({ visible: true }).first();
+      await expect(trigger).toBeDisabled();
+      await page.getByRole("button", { name: "Stop agent", exact: true }).click();
+      await expect(trigger).toBeEnabled();
+      await stageProviderDesktop(page, "mock", "ten-second-stream");
+      await expectComposerModel(page, "Ten second stream");
+      await expectWorkspaceAgentConfiguration(workspace, {
+        id: workspace.agentId,
+        provider: "mock",
+        model: "one-minute-stream",
+        modeId: "load-test",
+      });
+      await expect(page.getByTestId("provider-switch-marker")).toHaveCount(0);
+      await startSwitchOrderGuard(page);
+      await completeMockTurn(page, workspace, "Continue in this chat");
+      expect(await stopSwitchOrderGuard(page)).toEqual([]);
+      await expect(page.getByTestId("provider-switch-marker")).toHaveText(
+        "Model switched from One minute stream to Ten second stream",
+      );
       await expectWorkspaceAgentConfiguration(workspace, {
         id: workspace.agentId,
         provider: "mock",
         model: "ten-second-stream",
         modeId: "load-test",
-      });
-
-      // Submitting queues the prompt instead of racing the live turn.
-      await submitMessage(page, queuedPrompt);
-      await expectQueuedMessageButton(page);
-
-      // Once the mock turn completes, the queue drains and commits the switch.
-      await expect(page.getByTestId("provider-switch-marker")).toBeVisible({ timeout: 45_000 });
-      await expect(page.getByTestId("staged-provider-switch-banner")).toHaveCount(0, {
-        timeout: 30_000,
-      });
-      await expect(
-        page.getByTestId("assistant-message").filter({ hasText: queuedPrompt }).last(),
-      ).toBeVisible({ timeout: 30_000 });
-      await expectAgentIdle(page);
-      await expectWorkspaceAgentConfiguration(workspace, {
-        id: workspace.agentId,
-        provider: DIRECT_PROVIDER.id,
-        model: DIRECT_PROVIDER.modelId,
-        modeId: "build",
-      });
-    } finally {
-      await workspace.cleanup();
-    }
-  });
-
-  test("edits a queued switch and sends it now, cutting the running turn", async ({ page }) => {
-    test.setTimeout(150_000);
-    await page.setViewportSize({ width: 1280, height: 800 });
-
-    const queuedPrompt = "Take over now on the Direct provider.";
-    const workspace = await seedMockAgentWorkspace({
-      repoPrefix: "provider-switch-queued-edit-",
-      title: "Provider switch queued edit",
-      model: "one-minute-stream",
-      modeId: "load-test",
-    });
-
-    try {
-      await rememberDirectProviderOptions(page);
-      await openAgentRoute(page, workspace);
-      await approveClientPluginsInUi(page, [DIRECT_PROVIDER.pluginId]);
-      await expectComposerVisible(page);
-      await submitMessage(page, "Run a one-minute mock turn first.");
-      await expectAgentReadyToInterrupt(page);
-      await stageDirectProviderDesktop(page);
-
-      await page
-        .getByRole("button", { name: /Concise responses/i })
-        .first()
-        .click();
-      const banner = page.getByTestId("staged-provider-switch-banner");
-      const queuedRow = page.getByRole("listitem").filter({ hasText: queuedPrompt });
-      await submitMessage(page, queuedPrompt);
-      await expect(queuedRow).toContainText(`Switches to ${DIRECT_PROVIDER.label}`);
-      const queuedOptions = async () =>
-        (await pluginClient.listAgentQueue(workspace.agentId)).items[0]?.providerSwitch
-          ?.providerOptions;
-      await expect.poll(queuedOptions).toEqual({
-        voice: "direct",
-        concise: true,
-      });
-      await expect(banner).toHaveCount(0);
-      await captureQaScreenshot(page, "queued-provider-switch.png");
-
-      await queuedRow.getByRole("button", { name: "Edit queued message" }).click();
-      await expect(queuedRow).toHaveCount(0);
-      await expect(banner).toBeVisible();
-
-      await submitMessage(page, queuedPrompt);
-      await expect(queuedRow).toContainText(`Switches to ${DIRECT_PROVIDER.label}`);
-      await expect.poll(queuedOptions).toEqual({ voice: "direct", concise: true });
-      await queuedRow.getByRole("button", { name: "Send queued message now" }).click();
-
-      await expect(page.getByTestId("provider-switch-marker")).toBeVisible({ timeout: 30_000 });
-      await expect(
-        page.getByTestId("assistant-message").filter({ hasText: queuedPrompt }).last(),
-      ).toBeVisible({ timeout: 30_000 });
-      await expectAgentIdle(page);
-      await expectWorkspaceAgentConfiguration(workspace, {
-        id: workspace.agentId,
-        provider: DIRECT_PROVIDER.id,
-        model: DIRECT_PROVIDER.modelId,
-        modeId: "build",
       });
     } finally {
       await workspace.cleanup();
@@ -590,9 +505,10 @@ test.describe.serial("Provider switching in chat", () => {
     const postSwitchPrompt = "Compact handoff on Direct.";
 
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Provider switch test",
       repoPrefix: "provider-switch-compact-",
       title: "Provider switch compact",
-      model: "e2e-fast-stream",
+      model: "ten-second-stream",
       modeId: "load-test",
     });
 
@@ -621,15 +537,10 @@ test.describe.serial("Provider switching in chat", () => {
       const marker = page.getByTestId("provider-switch-marker");
       await expect(marker).toBeVisible({ timeout: 30_000 });
       await marker.scrollIntoViewIfNeeded();
-      const toggle = marker.getByTestId("provider-switch-marker-toggle");
-      const toggleBox = await toggle.boundingBox();
-      expect(toggleBox).not.toBeNull();
-      expect((toggleBox?.x ?? 0) + (toggleBox?.width ?? 0)).toBeLessThanOrEqual(390);
-      await toggle.click();
-      await expect(marker.getByTestId("provider-switch-marker-details")).toBeVisible();
-      await marker.scrollIntoViewIfNeeded();
+      await expect(marker).toHaveText("Model switched from Ten second stream to Example 1");
+      await expect(marker.getByRole("button")).toHaveCount(0);
       await expectNoHorizontalOverflow(page);
-      await captureQaScreenshot(page, "compact-switched-expanded.png");
+      await captureQaScreenshot(page, "compact-switched.png");
     } finally {
       await workspace.cleanup();
     }
