@@ -665,10 +665,6 @@ export const zhCN: TranslationResources = {
       pasteImageFailed: "无法粘贴图片",
       fileTooLarge: "{{fileName}} 太大（最大 {{size}}）",
     },
-    providerSwitch: {
-      switchingNextMessage: "下一条消息将切换到 {{provider}}",
-      switchingAfterTurn: "本轮结束后将切换到 {{provider}}",
-    },
     clientCommands: {
       archiveAgent: "归档当前智能体",
       freshDraft: "归档此智能体并开始新的草稿",
@@ -769,6 +765,18 @@ export const zhCN: TranslationResources = {
       unarchiving: "正在取消归档...",
     },
   },
+  sessions: {
+    title: "历史",
+    empty: "还没有会话",
+    noMatches: "没有匹配的会话",
+    tooManyMatches: "匹配过多 — 请缩小搜索范围",
+    hostLoadFailed: "{{host}}：无法加载历史",
+    searchPlaceholder: "搜索历史",
+    actions: {
+      loadMore: "加载更多",
+      clearSearch: "清除搜索",
+    },
+  },
   archivedAgents: {
     title: "已归档的智能体",
     empty: "没有已归档的智能体",
@@ -778,8 +786,24 @@ export const zhCN: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "新会话",
+    dateSections: {
+      today: "今天",
+      yesterday: "昨天",
+      thisWeek: "本周",
+      thisMonth: "本月",
+      older: "更早",
+    },
+    status: {
+      idle: "空闲",
+      error: "错误",
+    },
     badges: {
       archived: "已归档",
+      pending: "{{count}} 个待处理",
+    },
+    archiveSheet: {
+      runningAgent: "此智能体仍在运行。归档将停止它。",
+      archive: "归档",
     },
   },
   message: {
@@ -899,11 +923,7 @@ export const zhCN: TranslationResources = {
       workedFor: "用时 {{duration}}",
     },
     providerSwitch: {
-      switched: "已从 {{from}} 切换到 {{to}}",
-      contextSummary: "已传递 {{count}} 项上下文（{{chars}} / {{budget}} 字符）",
-      trimmed: "已裁剪：{{reasons}}",
-      reasonTailWindow: "超出窗口的早期历史",
-      reasonCharBudget: "字符预算限制",
+      switched: "模型已从 {{from}} 切换到 {{to}}",
     },
     compaction: {
       loading: "正在压缩...",
@@ -1943,6 +1963,7 @@ export const zhCN: TranslationResources = {
       appName: "见山",
     },
     sections: {
+      sessions: "历史",
       recent: "最近",
       notes: "笔记",
       search: "搜索",
@@ -2478,6 +2499,7 @@ export const zhCN: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch: "当前主机不支持在已有会话中切换提供商，请更新主机后重试。",
     title: "选择提供商",
     selectModel: "选择模型",
     selectedModel: "选择模型（{{model}}）",

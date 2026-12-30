@@ -1,8 +1,21 @@
+import {
+  assertReleaseVersion,
+  ReleaseVersionError,
+  selectRelease,
+  canPublishApkDraft,
+} from "./release-console/github.mjs";
+import { call, localServer, sendProgress } from "./release-console/transport.mjs";
+import { installDependencies, buildStage } from "./release-console/build.mjs";
+import { InputError } from "./release-console/plan.mjs";
+import satisfies from "semver/functions/satisfies.js";
 import { readPackages, publishMissing, verifyPackages } from "./publish-github-daemon-packages.mjs";
 import { agentRequest } from "./release-console/requests.mjs";
-import { approve } from "./release-console/coordinator.mjs";
+import { compareBuildSources } from "./release-console/git.mjs";
+import { approve, coordinator, retryReview } from "./release-console/coordinator.mjs";
+import { harmonySigning, SigningFieldError } from "./release-console/harmony-signing.mjs";
+import { hapStorage } from "./release-console/hap-storage.mjs";
 import { harmonyAccount } from "./release-console/harmony-account.mjs";
-import { reviewResult } from "./release-console/agc.mjs";
+import { agc, invitationWindow, reviewResult } from "./release-console/agc.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -28,7 +41,14 @@ import {
   origin,
   supportsDispatch,
 } from "./release-console/plan.mjs";
-import { randomUUID, randomBytes, generateKeyPairSync, verify, constants } from "node:crypto";
+import {
+  createHash,
+  randomUUID,
+  randomBytes,
+  generateKeyPairSync,
+  verify,
+  constants,
+} from "node:crypto";
 import { store } from "./release-console/store.mjs";
 import { application, initialize } from "./release-console/server.mjs";
 import { PUBLISH_WORKSPACES } from "./publish-release-packages.mjs";
@@ -2084,11 +2104,22 @@ test("only the logged-in portal can manage Harmony credentials; no key is return
   const input = { revision: null, account, appId: "1234567890123456789", groupId: "group-1" };
   assert.match(await (await request("/harmony")).text(), /id="login"/);
   assert.equal((await request("/harmony/status")).status, 401);
+  assert.equal((await request("/harmony/signing")).status, 401);
+  assert.equal((await request("/harmony/hap/1")).status, 401);
+  assert.equal((await request("/harmony/signing/save", {})).status, 401);
   assert.equal((await request("/harmony/save", input)).status, 401);
   assert.equal(calls.length, 0);
   const login = await request("/login", { username: "release-admin", password });
   cookie = login.headers.get("set-cookie").split(";")[0];
-  assert.match(await (await request("/harmony")).text(), /id="harmonyForm"/);
+  const page = await (await request("/harmony")).text();
+  assert.match(page, /id="harmonyForm"/);
+  assert.match(page, /id="signForm"/);
+  assert.equal((await request("/harmony/signing/save", {}, "https://example.org")).status, 400);
+  assert.equal((await request("/harmony/signing/save", {})).status, 400);
+  assert.deepEqual(await (await request("/harmony/signing")).json(), {
+    configured: false,
+    revision: null,
+  });
   assert.equal((await request("/harmony/check", input, "https://example.org")).status, 400);
   assert.equal((await request("/harmony/check", input)).status, 200);
   const saved = await request("/harmony/save", input);
@@ -2235,4 +2266,765 @@ test("npm installation verifies the run, applies other users first and separatel
     [23, "primary", true],
   ]);
   assert.equal(db.history()[0].state, "success");
+});
+
+test("all shipped plugin requirements admit this fork release", () => {
+  const version = JSON.parse(readFileSync(new URL("package.json", repoRoot))).version;
+  for (const name of readdirSync(new URL("plugins/", repoRoot))) {
+    const path = new URL(`plugins/${name}/paseo-plugin.json`, repoRoot);
+    if (!existsSync(path)) continue;
+    const manifest = JSON.parse(readFileSync(path));
+    assert.equal(satisfies(version, manifest.requirements.paseo), true, manifest.id);
+  }
+});
+
+test("local builds report their own stages and run while desktop is pending", async (t) => {
+  const jobs = [];
+  const started = [];
+  let done = false;
+  const db = store(
+    ":memory:",
+    {
+      dispatch: async (task) => {
+        jobs.push(task.key);
+        return 21;
+      },
+      run: async () => ({
+        id: 21,
+        event: "workflow_dispatch",
+        head_sha: "a".repeat(40),
+        status: done ? "completed" : "in_progress",
+        conclusion: "success",
+        path: ".github/workflows/desktop-release.yml",
+      }),
+      verify: async () => "双端发布完成",
+    },
+    {
+      ...simulated(),
+      build: async (task, report, wait) => {
+        started.push(task.key);
+        report("下载依赖");
+        report("检查签名");
+        if (task.key === "apk") {
+          await wait();
+          return null;
+        }
+        return { versionId: "test" };
+      },
+    },
+  );
+  t.after(() => db.close());
+  await db.enqueue({
+    ...reviewed,
+    tag: "v1.0.0",
+    confirm: "v1.0.0",
+    batch: randomUUID(),
+    selected: ["windows", "macos", "apk", "harmony"],
+  });
+  await db.tick();
+  await db.tick();
+  await db.tick();
+  assert.deepEqual(started, ["apk", "harmony"]);
+  assert.deepEqual(jobs, ["desktop"]);
+  const waiting = db.history().find((r) => r.target === "apk");
+  assert.equal(waiting.state, "running");
+  assert.match(waiting.detail, /等待桌面/);
+  assert.equal(db.history().find((r) => r.target === "harmony").state, "review");
+  done = true;
+  await db.tick();
+  await db.tick();
+  const apk = db.history().find((r) => r.target === "apk");
+  assert.equal(apk.state, "success");
+  assert.deepEqual(
+    db
+      .events(apk.id)
+      .slice(-4)
+      .map((e) => e.detail),
+    ["下载依赖", "检查签名", waiting.detail, "本机构建完成 · GitHub 与门户 APK 摘要核对通过"],
+  );
+});
+
+test("local build stages travel separately from the binary and a failure after progress stays an error", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-stage-"));
+  const socket = join(dir, "test.sock");
+  const seen = [];
+  const server = localServer(async (op, input, res) => {
+    sendProgress(res, "编译 · Gradle");
+    if (input.fail) throw new InputError("签名失败");
+    res.end(Buffer.from([0, 255, 13, 10]));
+  });
+  await new Promise((resolve) => server.listen(socket, resolve));
+  t.after(() => {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const opts = { save: join(dir, "apk"), progress: (msg) => seen.push(msg) };
+  await call(socket, "build", {}, opts);
+  assert.deepEqual(readFileSync(opts.save), Buffer.from([0, 255, 13, 10]));
+  await assert.rejects(call(socket, "build", { fail: true }, opts), /签名失败/);
+  assert.deepEqual(seen, ["编译 · Gradle", "编译 · Gradle"]);
+});
+
+test("targeted installs skip Apple assets, preserve Android math, and restore the pinned manifest on failure", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-install-scope-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "package.json");
+  const original = '{"name":"test"}\n';
+  writeFileSync(file, original);
+  await assert.rejects(
+    installDependencies(dir, async (bin, args) => {
+      assert.equal(bin, "npm");
+      assert.equal(args[0], "ci");
+      assert.deepEqual(JSON.parse(readFileSync(file))["enriched-markdown"], {
+        enableMath: false,
+        enableCodeHighlight: false,
+      });
+      throw new Error("ci failed");
+    }),
+    /ci failed/,
+  );
+  assert.equal(readFileSync(file, "utf8"), original);
+  assert.equal(buildStage("> Task :app:minifyReleaseWithR8"), "Gradle · 压缩与优化");
+  assert.equal(buildStage("password=secret"), undefined);
+});
+
+test("APK retries reuse only the exact automated draft and never auto-publish unrelated assets", () => {
+  const tag = "v0.14.10",
+    sha = "a".repeat(40);
+  const draft = {
+    id: 42,
+    tag_name: tag,
+    name: `QianDaoLake ${tag}`,
+    target_commitish: "main",
+    draft: true,
+    prerelease: false,
+    assets: [],
+    author: { login: "github-actions[bot]" },
+  };
+  assert.equal(selectRelease([{ ...draft, tag_name: "untagged-dupe" }, draft], tag, sha), draft);
+  assert.throws(() => selectRelease([draft, draft], tag, sha), /多个/);
+  assert.throws(
+    () => selectRelease([{ ...draft, target_commitish: "unrelated" }], tag, sha),
+    /草稿/,
+  );
+  assert.throws(() => selectRelease([{ ...draft, author: { login: "other" } }], tag, sha), /草稿/);
+  const task = { key: "apk", tag, releaseId: 42, publishDraft: true };
+  const apk = { name: "paseo-0.14.10-arm64.apk", state: "uploaded", size: 100 };
+  const staged = { ...draft, assets: [apk] };
+  assert.equal(canPublishApkDraft(task, staged), true);
+  assert.equal(canPublishApkDraft({ ...task, desktopSelected: true }, staged), false);
+  const own = { ...draft, target_commitish: sha, author: { login: "console" } };
+  assert.equal(selectRelease([own], tag, sha, "console"), own);
+  assert.throws(
+    () => selectRelease([{ ...own, target_commitish: "main" }], tag, sha, "console"),
+    /草稿/,
+  );
+  assert.equal(canPublishApkDraft({ ...task, releaseId: 44 }, staged), false);
+  assert.equal(canPublishApkDraft({ ...task, publishDraft: false }, staged), false);
+  assert.equal(
+    canPublishApkDraft(task, { ...staged, assets: [apk, { name: "partial.exe" }] }),
+    false,
+  );
+});
+
+test("signing uploads are encrypted independently, revision checked and never returned to the client", async () => {
+  const key = randomBytes(32);
+  let encoded;
+  let busy = false;
+  const storage = {
+    get: () => encoded,
+    put: (_key, value) => {
+      encoded = value;
+    },
+    busy: () => busy,
+  };
+  const options = {
+    key,
+    verifySigning: async (material) => {
+      if (material.keyAlias !== "private-alias") throw new InputError("签名校验失败");
+      return { expiresAt: Date.now() + 3600000, signAlg: "SHA256withECDSA", fingerprint: "test" };
+    },
+  };
+  const sig = harmonySigning(storage, options);
+  const input = {
+    revision: null,
+    p12: randomBytes(9000).toString("base64"),
+    cer: "YWJj",
+    p7b: "YWJj",
+    keyAlias: "private-alias",
+    keystorePwd: randomUUID(),
+    keyPwd: randomUUID(),
+  };
+  await assert.rejects(sig.save({ ...input, cer: "not_base64" }), /cer/);
+  await assert.rejects(sig.save({ ...input, p7b: Buffer.alloc(131073).toString("base64") }), /p7b/);
+  await assert.rejects(
+    sig.save(input, () => false),
+    /过期/,
+  );
+  assert.equal(encoded, undefined);
+  const saved = await sig.save(input);
+  assert(saved.configured);
+  for (const value of [input.p12, input.keystorePwd, input.keyPwd, input.keyAlias]) {
+    assert(!encoded.includes(value));
+    assert(!JSON.stringify(saved).includes(value));
+  }
+  assert.deepEqual(harmonySigning(storage, options).status(), saved);
+  assert.throws(() => harmonyAccount(storage, options).status(), /无法解密/);
+  await assert.rejects(sig.save(input), /已变化/);
+  await assert.rejects(
+    sig.save({ ...input, revision: saved.revision, keyAlias: "wrong" }),
+    /校验失败/,
+  );
+  assert.deepEqual(sig.status(), saved);
+  assert.throws(() => sig.sign("old-revision"), /已变化/);
+  busy = true;
+  assert.throws(
+    () => sig.remove({ revision: saved.revision, confirm: "sh.paseo.app" }),
+    /暂不可修改/,
+  );
+  busy = false;
+  assert.throws(() => sig.remove({ revision: saved.revision, confirm: "wrong" }), /确认/);
+  assert.equal(sig.remove({ revision: saved.revision, confirm: "sh.paseo.app" }).configured, false);
+});
+
+test("unsigned HAP explicitly skips credentials, tagging and AGC while signed builds use exactly the approved revision", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-hap-"));
+  const socket = join(dir, "test.sock");
+  const main = "a".repeat(40),
+    tag = "v0.14.10";
+  const calls = [];
+  const server = localServer(async (op, task, res) => {
+    if (op === "inspect") return { stamp: "x", canPush: true, changes: [] };
+    if (op !== "build") throw new InputError("unexpected worker op");
+    calls.push(task.hapOnly ? "hap" : "app");
+    res.end("unsigned archive");
+  });
+  await new Promise((resolve) => server.listen(socket, resolve));
+  t.after(() => {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const gh = {
+    inspect: async () => ({ version: "0.14.10", main }),
+    checkMain: async (sha) => assert.equal(sha, main),
+    source: async () => {},
+  };
+  const signing = {
+    status: () => ({ revision: null, configured: false }),
+    sign: async (revision, path) => {
+      assert.equal(revision, "signed-revision");
+      assert.equal(readFileSync(join(path, "unsigned.app"), "utf8"), "unsigned archive");
+      calls.push("sign");
+      return "signed.app";
+    },
+  };
+  const client = () => ({
+    check: async () => {
+      calls.push("check");
+      return { groupId: "test" };
+    },
+    submit: async (_task, file) => {
+      assert.equal(file, "signed.app");
+      calls.push("submit");
+      return { versionId: "1" };
+    },
+  });
+  const haps = hapStorage(join(dir, "haps"));
+  const ops = coordinator(gh, client, signing, haps, socket);
+  const spec = { tag, selected: ["harmony"] };
+  assert.match((await ops.inspect(spec)).blocked, /未检测到/);
+  await assert.rejects(ops.inspect({ ...spec, hapOnly: true, tag: "v0.14.11" }), /当前版本/);
+  const check = await ops.inspect({ ...spec, hapOnly: true });
+  const approved = approve({ proof: check.proof, mode: "remote" }, check);
+  assert.equal(approved.preview, true);
+  assert.equal(await ops.prepare(approved), main);
+  assert.throws(() => approve({ proof: check.proof, mode: "push" }, check), /远端 main/);
+  const task = { key: "harmony", id: 1, tag, sha: main, hapOnly: true, preview: true };
+  const receipt = await ops.build(task, () => {});
+  assert.match(receipt.hap, /^[a-f0-9]{64}$/);
+  assert.deepEqual(calls, ["hap"]);
+  const first = haps.lookup(1, tag);
+  assert.match(first.name, /unsigned.hap$/);
+  assert.equal(readFileSync(first.path, "utf8"), "unsigned archive");
+  for (const id of [2, 3, 4]) await haps.save(id, first.path);
+  assert.equal(haps.lookup(1, tag), null);
+  assert.equal(
+    (await ops.inspect({ ...spec, selected: ["web", "harmony"], hapOnly: true })).preview,
+    false,
+  );
+  signing.status = () => ({ revision: "signed-revision", configured: true });
+  const signed = await ops.inspect(spec);
+  assert.notEqual(signed.proof, check.proof);
+  await ops.build(
+    { ...task, hapOnly: false, preview: false, signingRevision: signed.signature.revision },
+    () => {},
+  );
+  assert.deepEqual(calls, ["hap", "check", "app", "sign", "submit"]);
+});
+
+test("three-file signing only reuses credentials bound to the exact keystore and prefers saved overrides", async () => {
+  const bytes = randomBytes(96);
+  const files = { p12: bytes.toString("base64"), cer: "YWJj", p7b: "YWJj" };
+  const localSigning = {
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    keyAlias: "from-host",
+    keystorePwd: randomUUID(),
+    keyPwd: randomUUID(),
+  };
+  let value;
+  const verified = [];
+  const signing = harmonySigning(
+    {
+      get: () => value,
+      put: (_k, v) => {
+        value = v;
+      },
+      busy: () => false,
+    },
+    {
+      key: randomBytes(32),
+      localSigning,
+      verifySigning: async (material) => {
+        verified.push(material);
+        if (!material.keystorePwd) throw new InputError("missing password");
+        return { expiresAt: Date.now() + 60000, signAlg: "SHA256withECDSA", fingerprint: "public" };
+      },
+    },
+  );
+  const first = await signing.save({ ...files, revision: null });
+  assert.equal(first.configured, true);
+  assert.equal(verified[0].keyAlias, localSigning.keyAlias);
+  assert.equal(verified[0].keyPwd, localSigning.keyPwd);
+  assert.equal(verified[0].keystorePwd, localSigning.keystorePwd);
+  const replacement = randomUUID();
+  const second = await signing.save({
+    ...files,
+    revision: first.revision,
+    keystorePwd: replacement,
+  });
+  assert.equal(verified[1].keyPwd, replacement);
+  const saved = await signing.save({ ...files, revision: second.revision });
+  assert.equal(verified[2].keystorePwd, replacement);
+  assert.equal(verified[2].keyPwd, replacement);
+  await assert.rejects(
+    signing.save({ ...files, revision: saved.revision, p12: "Zm9v" }),
+    /missing password/,
+  );
+  assert.equal(verified[3].keyAlias, "");
+  assert.equal(verified[3].keystorePwd, "");
+  assert.equal(verified[3].keyPwd, "");
+  assert.deepEqual(signing.status(), saved);
+  for (const secret of [
+    localSigning.keyAlias,
+    localSigning.keystorePwd,
+    localSigning.keyPwd,
+    replacement,
+  ])
+    assert(!JSON.stringify(saved).includes(secret));
+});
+
+test("signing follow-up sends only the missing fields and cannot swap files, sessions or revisions", async (t) => {
+  const password = randomUUID();
+  const db = store(":memory:", {}, simulated(), {
+    key: randomBytes(32),
+    verifySigning: async (material) => {
+      if (!material.keystorePwd) throw new SigningFieldError("keystorePwd", "请输入密钥库密码");
+      if (material.keyPwd !== "separate") throw new SigningFieldError("keyPwd", "请输入密钥密码");
+      assert.equal(material.p12, files.p12);
+      return { fingerprint: "example", expiresAt: Date.now() + 60000, signAlg: "SHA256withECDSA" };
+    },
+  });
+  await initialize(db, password);
+  const { server } = application(db, {});
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  const post = async (path, body, cookie = "") => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-QDL": "1", origin, cookie },
+      body: JSON.stringify(body),
+    });
+    return {
+      code: response.status,
+      cookie: response.headers.get("set-cookie")?.split(";")[0],
+      body: await response.json(),
+    };
+  };
+  const login = () => post("login", { username: "release-admin", password });
+  const a = await login(),
+    b = await login();
+  const files = {
+    revision: null,
+    p12: randomBytes(18000).toString("base64"),
+    cer: "YWJj",
+    p7b: "YWJj",
+  };
+  const first = await post("harmony/signing/save", files, a.cookie);
+  assert.equal(first.body.field, "keystorePwd");
+  assert.equal(typeof first.body.uploadId, "string");
+  const complete = "harmony/signing/complete";
+  const data = { uploadId: first.body.uploadId, keystorePwd: randomUUID() };
+  assert.equal((await post(complete, data)).code, 401);
+  assert.equal((await post(complete, data, b.cookie)).code, 410);
+  assert.equal((await post(complete, { ...data, p12: "YmFk" }, a.cookie)).code, 400);
+  const more = await post(complete, data, a.cookie);
+  assert.equal(more.body.field, "keyPwd");
+  assert.equal(more.body.uploadId, data.uploadId);
+  assert.equal(db.signing.status().configured, false);
+  assert.equal(db.get("harmony:signing"), undefined);
+  const finish = { ...data, keyPwd: "separate" };
+  const saved = await post(complete, finish, a.cookie);
+  assert.equal(saved.code, 200);
+  assert.equal(saved.body.configured, true);
+  assert.equal((await post(complete, finish, a.cookie)).code, 410);
+  const stale = await post(
+    "harmony/signing/save",
+    { ...files, p12: "Zm9v", revision: saved.body.revision },
+    a.cookie,
+  );
+  assert.equal(stale.body.field, "keystorePwd");
+  await post(
+    "harmony/signing/remove",
+    { revision: saved.body.revision, confirm: "sh.paseo.app" },
+    b.cookie,
+  );
+  assert.equal(
+    (await post(complete, { ...finish, uploadId: stale.body.uploadId }, a.cookie)).code,
+    410,
+  );
+  for (const secret of [data.keystorePwd, files.p12])
+    assert(!JSON.stringify([first, more, saved]).includes(secret));
+});
+
+test("preflight offers an unused main version without moving a stale draft, reusing its tag or advancing a valid retry", () => {
+  const main = "a".repeat(40),
+    old = "b".repeat(40),
+    tag = "v0.14.10";
+  const tags = [{ name: tag, commit: { sha: old } }];
+  const releases = [{ id: 502187390, tag_name: tag, draft: true, name: `QianDaoLake ${tag}` }];
+  const input = { tag, main, version: "0.14.10", tags, releases };
+  const check = (overrides = {}) => assertReleaseVersion({ ...input, ...overrides });
+  const matches = (suggestedTag) => (error) =>
+    error instanceof ReleaseVersionError &&
+    error.suggestedTag === suggestedTag &&
+    error.message.includes(suggestedTag);
+  assert.throws(() => check(), matches("v0.14.11"));
+  assert.throws(() => check({ releases: [] }), matches("v0.14.11"));
+  assert.throws(() => check({ tags: [] }), matches("v0.14.11"));
+  assert.throws(
+    () =>
+      check({
+        tags: [...tags, { name: "v0.14.11", commit: { sha: old } }],
+        releases: [
+          ...releases,
+          { tag_name: "v0.14.12", draft: true },
+          { tag_name: "untagged-duplicate", draft: true, name: "Paseo v0.14.13" },
+        ],
+      }),
+    matches("v0.14.14"),
+  );
+  assert.throws(() => check({ tag: "v0.14.9" }), matches("v0.14.11"));
+  assert.throws(() => check({ version: "0.14.999" }), matches("v0.15.0"));
+  assert.doesNotThrow(() => check({ main: old }));
+  assert.doesNotThrow(() => check({ tag: "v0.14.11" }));
+  assert.equal(tags[0].commit.sha, old);
+  assert.equal(releases[0].draft, true);
+});
+
+test("retry checks every changed path, including deletions, and only offers failed unchanged destinations", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-retry-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  git("init", "-q");
+  git("config", "user.name", "test");
+  git("config", "user.email", "release@example.org");
+  git("config", "commit.gpgsign", "false");
+  const commit = () => {
+    git("add", "-A");
+    git("commit", "-qm", "changes");
+    return git("rev-parse", "HEAD");
+  };
+  const file = join(dir, "app.ts");
+  writeFileSync(file, "app");
+  const tagSha = commit();
+  for (const path of ["scripts/release-console", "plugins/example"])
+    mkdirSync(join(dir, path), { recursive: true });
+  writeFileSync(join(dir, "scripts/release-console/client.js"), "console");
+  writeFileSync(join(dir, "plugins/example/paseo-plugin.json"), "{}");
+  const main = commit();
+  const tag = "v0.14.10",
+    selected = ["harmony", "apk", "web", "windows", "macos"];
+  const delta = await compareBuildSources(dir, tagSha, main, selected);
+  assert.equal(delta.count, 2);
+  const rows = ["web", "harmony", "apk", "desktop"].map((target, id) => ({
+    id,
+    tag,
+    sha: tagSha,
+    target,
+    state: target === "web" ? "success" : "failure",
+    batch: "old",
+  }));
+  const remote = { main, existing: tagSha, version: "0.14.10", suggestedTag: "v0.14.11" };
+  const review = retryReview(tag, selected, remote, delta, rows);
+  assert.deepEqual(review.eligible, ["harmony", "apk"]);
+  assert.equal(review.items.find((i) => i.key === "windows").changed, 1);
+  assert.equal(review.items.find((i) => i.key === "harmony").changed, 0);
+  assert.deepEqual(retryReview(tag, selected, remote, delta, []).eligible, []);
+  assert.deepEqual(
+    retryReview(tag, selected, remote, delta, [{ ...rows[1], id: 99, state: "review" }, ...rows])
+      .eligible,
+    ["apk"],
+  );
+  rmSync(file);
+  const changed = commit();
+  const unsafe = await compareBuildSources(dir, tagSha, changed, selected);
+  assert.deepEqual(retryReview(tag, selected, remote, unsafe, rows).eligible, []);
+  assert.equal((await compareBuildSources(dir, changed, tagSha, selected)).comparable, false);
+});
+
+test("a same-version retry needs explicit approval of both pins and never prepares, updates or moves a tag", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-retry-preview-")),
+    socket = join(dir, "worker.sock");
+  const main = "b".repeat(40),
+    existing = "a".repeat(40),
+    tag = "v0.14.10";
+  const calls = [];
+  const worker = localServer(async (op, input) => {
+    calls.push(op);
+    assert.equal(op, "inspect");
+    assert.equal(input.tagSha, existing);
+    return {
+      changes: [],
+      branch: "main",
+      missing: [],
+      canPush: true,
+      delta: { comparable: true, count: 5, changed: { harmony: 0 } },
+    };
+  });
+  await new Promise((resolve) => worker.listen(socket, resolve));
+  t.after(() => {
+    worker.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const gh = {
+    inspect: async () => ({
+      main,
+      existing,
+      version: "0.14.10",
+      suggestedTag: "v0.14.11",
+      draft: true,
+    }),
+    source: async (...args) => calls.push(args),
+  };
+  const history = [
+    { id: 13, tag, sha: existing, target: "harmony", state: "failure", batch: "past" },
+  ];
+  const ops = coordinator(
+    gh,
+    () => ({ check: async () => ({ groupId: "group" }) }),
+    { status: () => ({ configured: true, revision: "key" }) },
+    null,
+    socket,
+    () => history,
+  );
+  const check = await ops.inspect({ tag, selected: ["harmony"] });
+  assert.deepEqual(check.retry.eligible, ["harmony"]);
+  const input = { proof: check.proof, confirmOverwrite: tag, mode: "remote" };
+  assert.throws(() => approve(input, check), /确认/);
+  assert.throws(() => approve({ ...input, mode: "push", confirmRetry: existing }, check), /远端/);
+  const spec = approve({ ...input, confirmRetry: existing, retryTagSha: "untrusted" }, check);
+  assert.equal(spec.retryTagSha, existing);
+  assert.equal(await ops.prepare(spec), main);
+  assert.deepEqual(calls, ["inspect", [tag, main, existing]]);
+  history[0].state = "success";
+  await assert.rejects(ops.inspect({ tag, selected: ["harmony"] }), ReleaseVersionError);
+});
+
+test("invitation window uses two Beijing calendar months and clamps the last day of February", () => {
+  const start = Date.parse("2026-12-30T15:30:15.671+08:00");
+  assert.deepEqual(invitationWindow(start), {
+    startTime: Math.floor(start / 1000) * 1000,
+    endTime: Date.parse("2027-02-28T23:59:59+08:00"),
+  });
+  const next = Date.parse("2027-12-29T16:30:00Z");
+  assert.equal(invitationWindow(next).endTime, Date.parse("2028-02-29T23:59:59+08:00"));
+});
+
+function invitationFixture(t) {
+  const { account, path } = harmonyFixture(t);
+  const signed = path + ".app";
+  writeFileSync(signed, "fixture");
+  const versionId = "2116797709934449920",
+    groupId = "group-1",
+    pkgId = "pkg123",
+    tag = "v0.14.11";
+  const draft = { versionId, releaseType: 6, testType: 3, state: 7 };
+  const info = {
+    appInfo: { releaseState: 7, versionId, onshelfSelfDetect: 0 },
+    openTestInfo: {
+      testDesc: "QianDaoLake " + tag,
+      testTaskInfo: { groupInfos: [{ groupId, bind: 0 }] },
+    },
+  };
+  const state = {
+    signed,
+    draft,
+    info,
+    tag,
+    versions: [draft],
+    writes: [],
+    versionId,
+    groupId,
+    pkgId,
+  };
+  const ok = (payload) => Response.json({ ret: { code: 0 }, ...payload });
+  const request = async (url, options) => {
+    const body = options.body && JSON.parse(options.body);
+    const endpoint = url.pathname.split("/").at(-1);
+    if (url.pathname.endsWith("brief-info/list")) return ok({ versionList: state.versions });
+    if (endpoint === "app-info") return ok(state.info);
+    if (url.pathname.endsWith("test-group/list"))
+      return ok({ groups: [{ groupId, groupName: "原群组", groupType: 0 }] });
+    if (endpoint === "for-obs")
+      return ok({
+        urlInfo: {
+          url: "https://example.invalid/upload",
+          objectId: "object",
+          headers: {},
+          method: "PUT",
+        },
+      });
+    if (endpoint === "status") return ok({ pkgStateList: [{ pkgId, successStatus: 0 }] });
+    state.writes.push([options.method, endpoint, body]);
+    if (endpoint === "pkg") return ok({ pkgVersion: [pkgId] });
+    if (endpoint === "version" && options.method === "POST") return ok({ versionId });
+    if (endpoint === "version" && options.method === "PUT") {
+      if (state.rejectUpdate)
+        return ok({ ret: { code: 203489281, msg: "startTime invalid: private details" } });
+      state.info.openTestInfo = body.openTestInfo;
+      draft.packageList = [{ versionName: "0.14.11", versionCode: 14011, packageId: pkgId }];
+      state.versions = [draft];
+      return ok({});
+    }
+    if (endpoint === "submit") return ok({});
+    throw new Error("Unexpected request");
+  };
+  const records = new Map();
+  state.client = agc(
+    {
+      account,
+      appId: "1234",
+      groupId,
+      revision: "one",
+      drafts: { get: (k) => records.get(k), put: (k, v) => records.set(k, v) },
+    },
+    request,
+    async () => new Response(null, { status: 200 }),
+  );
+  return state;
+}
+
+test("Harmony retry keeps the approved invitation draft, sends the required fields, and submits once", async (t) => {
+  const x = invitationFixture(t);
+  const group = await x.client.check(x.tag);
+  assert.equal(group.draftVersionId, x.versionId);
+  const result = await x.client.submit({ group, tag: x.tag }, x.signed, () => {});
+  assert.equal(result.versionId, x.versionId);
+  assert.deepEqual(
+    x.writes.map((r) => r.slice(0, 2)),
+    [
+      ["POST", "pkg"],
+      ["PUT", "version"],
+      ["POST", "submit"],
+    ],
+  );
+  const { versionId, pkgId, openTestInfo } = x.writes[1][2];
+  assert.equal(versionId, x.versionId);
+  assert.equal(pkgId, x.pkgId);
+  assert(openTestInfo.startTime > 0 && openTestInfo.endTime > openTestInfo.startTime);
+  assert.deepEqual(openTestInfo.testTaskInfo, {
+    groupInfos: [{ groupId: x.groupId, groupName: "原群组", bind: 1 }],
+    needShareLink: 1,
+    needNotify: 1,
+    displayArea: "1",
+  });
+  assert.equal(x.writes[2][2].versionId, x.versionId);
+  x.draft.state = 4;
+  await assert.rejects(x.client.check(x.tag), /相同或更高/);
+});
+
+test("Harmony refuses unrelated, ambiguous or changed drafts and does not submit after validation failure", async (t) => {
+  const x = invitationFixture(t);
+  const group = await x.client.check(x.tag);
+  x.versions = [];
+  await assert.rejects(
+    x.client.submit({ group, tag: x.tag }, x.signed, () => {}),
+    /已变化/,
+  );
+  x.versions = [x.draft, x.draft];
+  await assert.rejects(x.client.check(x.tag), /多个/);
+  x.versions = [x.draft];
+  x.info.openTestInfo.testDesc = "Other version";
+  await assert.rejects(x.client.check(x.tag), /草稿/);
+  x.info.openTestInfo.testDesc = "QianDaoLake " + x.tag;
+  x.info.openTestInfo.testTaskInfo.groupInfos = [{ groupId: "unapproved", bind: 1 }];
+  await assert.rejects(x.client.check(x.tag), /群组/);
+  assert.equal(x.writes.length, 0);
+  x.versions = [];
+  x.rejectUpdate = true;
+  const fresh = await x.client.check(x.tag);
+  await assert.rejects(
+    x.client.submit({ group: fresh, tag: x.tag }, x.signed, () => {}),
+    (e) =>
+      e.message.includes("203489281") &&
+      e.message.includes("字段校验") &&
+      !e.message.includes("private details") &&
+      !e.message.includes("权限"),
+  );
+  assert.deepEqual(
+    x.writes.map((r) => r.slice(0, 2)),
+    [
+      ["POST", "version"],
+      ["POST", "pkg"],
+      ["PUT", "version"],
+    ],
+  );
+});
+
+test("Harmony explicitly disables store self-check at creation, keeps tester notifications and can retry the resulting draft", async (t) => {
+  const x = invitationFixture(t);
+  x.versions = [];
+  x.rejectUpdate = true;
+  const group = await x.client.check(x.tag);
+  await assert.rejects(
+    x.client.submit({ tag: x.tag, group, onshelfSelfDetect: 1 }, x.signed, () => {}),
+    /203489281/,
+  );
+  assert.deepEqual(x.writes[0], [
+    "POST",
+    "version",
+    { releaseType: 6, testType: 3, testDesc: "QianDaoLake " + x.tag, onshelfSelfDetect: 0 },
+  ]);
+  assert.equal(x.writes[2][2].openTestInfo.testTaskInfo.needNotify, 1);
+  delete x.info.appInfo.onshelfSelfDetect;
+  x.versions = [x.draft];
+  assert.equal((await x.client.check(x.tag)).draftVersionId, x.versionId);
+  x.info.appInfo.onshelfSelfDetect = 1;
+  await assert.rejects(x.client.check(x.tag), /自检/);
+});
+
+test("Harmony never submits an old draft with unknown or enabled store self-check", async (t) => {
+  const x = invitationFixture(t);
+  const group = await x.client.check(x.tag);
+  delete x.info.appInfo.onshelfSelfDetect;
+  await assert.rejects(x.client.check(x.tag), /自检/);
+  x.info.appInfo.onshelfSelfDetect = 1;
+  await assert.rejects(
+    x.client.submit({ tag: x.tag, group }, x.signed, () => {}),
+    /自检/,
+  );
+  assert.deepEqual(x.writes, []);
 });

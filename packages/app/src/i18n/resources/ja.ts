@@ -677,10 +677,6 @@ export const ja: TranslationResources = {
       pasteImageFailed: "画像を貼り付けられませんでした",
       fileTooLarge: "{{fileName}}が大きすぎます（最大{{size}}）",
     },
-    providerSwitch: {
-      switchingNextMessage: "次のメッセージで {{provider}} に切り替えます",
-      switchingAfterTurn: "このターン終了後に {{provider}} に切り替えます",
-    },
     clientCommands: {
       archiveAgent: "現在のエージェントをアーカイブ",
       freshDraft: "このエージェントをアーカイブして新しい下書きを開始",
@@ -784,6 +780,18 @@ export const ja: TranslationResources = {
       unarchiving: "アーカイブ解除中...",
     },
   },
+  sessions: {
+    title: "履歴",
+    empty: "セッションがまだありません",
+    noMatches: "一致するセッションはありません",
+    tooManyMatches: "一致が多すぎます — 検索条件を絞ってください",
+    hostLoadFailed: "{{host}}: 履歴を読み込めませんでした",
+    searchPlaceholder: "履歴を検索",
+    actions: {
+      loadMore: "さらに読み込む",
+      clearSearch: "検索をクリア",
+    },
+  },
   archivedAgents: {
     title: "アーカイブ済みのエージェント",
     empty: "アーカイブ済みのエージェントはありません",
@@ -793,8 +801,24 @@ export const ja: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "新しいセッション",
+    dateSections: {
+      today: "今日",
+      yesterday: "昨日",
+      thisWeek: "今週",
+      thisMonth: "今月",
+      older: "以前",
+    },
+    status: {
+      idle: "アイドル",
+      error: "エラー",
+    },
     badges: {
       archived: "アーカイブ済み",
+      pending: "{{count}}件保留中",
+    },
+    archiveSheet: {
+      runningAgent: "このエージェントはまだ実行中です。アーカイブするとエージェントが停止します。",
+      archive: "アーカイブ",
     },
   },
   message: {
@@ -915,11 +939,7 @@ export const ja: TranslationResources = {
       workedFor: "作業時間 {{duration}}",
     },
     providerSwitch: {
-      switched: "{{from}} から {{to}} に切り替えました",
-      contextSummary: "{{count}} 件を引き継ぎました ({{chars}} / {{budget}} 文字)",
-      trimmed: "省略: {{reasons}}",
-      reasonTailWindow: "ウィンドウ外の古い履歴",
-      reasonCharBudget: "文字数上限",
+      switched: "モデルを {{from}} から {{to}} に切り替えました",
     },
     compaction: {
       loading: "コンテキストを圧縮中...",
@@ -1984,6 +2004,7 @@ export const ja: TranslationResources = {
       appName: "QianDaoLake",
     },
     sections: {
+      sessions: "履歴",
       recent: "最近",
       notes: "ノート",
       search: "検索",
@@ -2522,6 +2543,8 @@ export const ja: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch:
+      "既存のチャットでプロバイダーを切り替えるには、このホストを更新してください。",
     title: "プロバイダーを選択",
     selectModel: "モデルを選択",
     selectedModel: "モデルを選択（{{model}}）",

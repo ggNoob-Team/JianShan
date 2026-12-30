@@ -1,3 +1,4 @@
+export { isModelSwitch, resolveSwitchSettings } from "./selection";
 export {
   applyFailedStartupSettings,
   beginStagedProviderSwitch,

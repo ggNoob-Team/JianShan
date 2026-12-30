@@ -288,3 +288,15 @@ test("keeps the sections in view when an entry has no highlights", () => {
 
   assert.equal(syncedNotes, "## 0.1.60-beta.1 - 2026-04-20\n\n### Fixed\n\n- Fixed a crash\n");
 });
+
+test("fork notes prefer the tagged QianDaoLake draft over an untagged legacy duplicate", () => {
+  const drafts = [
+    { id: 1, name: "Paseo v0.14.10", draft: true, tag_name: "untagged-old" },
+    { id: 2, name: "QianDaoLake v0.14.10", draft: true, tag_name: "v0.14.10" },
+  ];
+  const result = getGitHubRelease("ggNoob-Team/JianShan", "v0.14.10", (_bin, args) => {
+    if (args[1].includes("/tags/")) throw notFoundError();
+    return JSON.stringify(drafts);
+  });
+  assert.equal(result.id, 2);
+});

@@ -1005,3 +1005,60 @@ dialog .heading {
     padding: 5px 7px;
   }
 }
+.account-grid[hidden] {
+  display: none;
+}
+.config-tabs {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.config-tabs a {
+  color: var(--dim);
+  padding: 8px 10px;
+  border-bottom: 2px solid transparent;
+  font-weight: 600;
+}
+.config-tabs a[aria-current] {
+  color: var(--green);
+  border-color: var(--green);
+}
+#signFlag {
+  font-size: 11px;
+  background: var(--info);
+  border-radius: 12px;
+  padding: 2px 6px;
+  color: var(--blue);
+}
+#signFields {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+#signMessage:not(:empty) {
+  padding: 12px 18px;
+  overflow-wrap: anywhere;
+}
+#signPanel [hidden],
+#signPanel .account-step label[hidden] {
+  display: none;
+}
+.sign-hint {
+  font-size: 12px;
+  color: var(--dim);
+  background: var(--choice);
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+#signExtra {
+  padding-block: 14px;
+  background: var(--footer);
+}
+#signPanel .account-step label {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+#signPanel input {
+  min-width: 0;
+}

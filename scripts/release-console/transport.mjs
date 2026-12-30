@@ -13,13 +13,37 @@ async function json(stream) {
   }
   return JSON.parse(Buffer.concat(buffers));
 }
-export async function call(socketPath, op, data = {}, { save, upload, timeout = 45000 } = {}) {
+// Informational responses keep progress out of both the binary stream and final error response.
+export function sendProgress(res, message) {
+  if (!res.destroyed)
+    res.writeEarlyHints({
+      link: '</build>; rel="status"',
+      "x-qdl-stage": encodeURIComponent(message),
+    });
+}
+export async function call(
+  socketPath,
+  op,
+  data = {},
+  { save, upload, progress, timeout = 45000 } = {},
+) {
   try {
     const res = await new Promise((resolve, reject) => {
       const req = request(
         { socketPath, path: `/${op}`, method: "POST", agent: false, timeout },
         resolve,
       );
+      if (progress)
+        req.on("information", (info) => {
+          const stage = info.headers["x-qdl-stage"];
+          if (info.statusCode === 103 && stage) {
+            try {
+              progress(decodeURIComponent(stage));
+            } catch (error) {
+              req.destroy(error);
+            }
+          }
+        });
       req.on("error", reject);
       req.on("timeout", () => req.destroy(new Error("timeout")));
       if (upload) {

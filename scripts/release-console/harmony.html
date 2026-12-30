@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/png" sizes="48x48" href="/webview/assets/favicon.png" />
-    <title>鸿蒙账号配置 · 千岛湖发布管理</title>
+    <title>鸿蒙发布配置 · 千岛湖发布管理</title>
     <link rel="stylesheet" href="style.css" />
     <script src="client.js"></script>
     <script defer src="harmony.js"></script>
@@ -13,16 +13,20 @@
     <header>
       <div class="bar">
         <a class="brand" href="./"><span class="logo">◈</span>千岛湖</a>
-        <h1>鸿蒙账号配置</h1>
+        <h1>鸿蒙发布配置</h1>
         <button id="theme" type="button">暗色</button>
         <button id="logout" type="button">退出</button>
       </div>
     </header>
     <main class="page">
       <nav aria-label="导航">
-        <a href="./">← 返回发布管理</a><span>HarmonyOS · AppGallery 邀请测试</span>
+        <a href="./">← 返回发布管理</a><span>HarmonyOS · AppGallery 邀请测试 · 上架自检：关闭</span>
       </nav>
-      <div class="account-grid">
+      <div class="account-line config-tabs" aria-label="鸿蒙发布配置">
+        <a id="accountLink" href="#account" aria-current="page">服务账号</a>
+        <a id="signLink" href="#signing">签名文件 <span id="signFlag">读取中…</span></a>
+      </div>
+      <div class="account-grid" id="accountPanel">
         <section class="card account-editor">
           <div class="heading">
             <h2>华为 Service Account</h2>
@@ -83,7 +87,7 @@
             <div class="heading">
               <h2>当前配置</h2>
               <div class="space"></div>
-              <button type="button" id="removeAccount" class="bad" hidden>移除配置</button>
+              <button type="button" id="removeAccount" class="bad" hidden>移除账号</button>
             </div>
             <dl class="account-facts">
               <div>
@@ -140,6 +144,124 @@
             </ol>
             <p class="account-security">
               私钥在服务器加密保存，页面只显示脱敏标识。请妥善保管原文件，不要发到聊天或提交到 Git。
+            </p>
+          </section>
+        </aside>
+      </div>
+      <div class="account-grid" id="signPanel" hidden>
+        <section class="card account-editor">
+          <div class="heading">
+            <h2>鸿蒙发布签名</h2>
+            <div class="space"></div>
+            <span class="status" id="signBadge">读取中…</span>
+          </div>
+          <form id="signForm" autocomplete="off" method="post">
+            <fieldset id="signFields" disabled>
+              <div class="account-step">
+                <h3>选择同一套发布文件</h3>
+                <label>密钥库 · .p12<input required type="file" id="p12" accept=".p12" /></label>
+                <label>发布证书 · .cer<input required type="file" id="cer" accept=".cer" /></label>
+                <label
+                  >发布 Profile · .p7b<input required type="file" id="p7b" accept=".p7b"
+                /></label>
+                <p>仅限 sh.paseo.app · AppGallery 发布类型。单个文件不超过 128 KiB。</p>
+                <div class="sign-hint">
+                  后台会自动识别密钥别名，只有同一份 .p12
+                  才能复用已保存的密码。需要补充信息时会在这里提示。
+                </div>
+              </div>
+              <div id="signExtra" class="account-step" hidden>
+                <h3>补充密钥信息</h3>
+                <p>文件已加密暂存 10 分钟。继续验证只提交补充信息，无需重新选择文件。</p>
+                <label hidden
+                  >密钥库密码<input
+                    type="password"
+                    id="keystorePwd"
+                    disabled
+                    autocomplete="new-password"
+                    maxlength="256"
+                /></label>
+                <label hidden
+                  >密钥别名 · Key alias<input
+                    id="keyAlias"
+                    disabled
+                    maxlength="256"
+                    autocomplete="off"
+                    placeholder="创建密钥库时填写的别名"
+                /></label>
+                <label hidden
+                  >密钥密码<input
+                    type="password"
+                    id="keyPwd"
+                    disabled
+                    autocomplete="new-password"
+                    maxlength="256"
+                /></label>
+              </div>
+            </fieldset>
+            <div class="account-line actions">
+              <button type="submit" id="saveSign" class="primary" disabled>自动验证并保存</button
+              ><button type="reset" id="clearSign">清空表单</button>
+            </div>
+          </form>
+          <div id="signMessage" role="status" aria-live="polite"></div>
+        </section>
+        <aside class="account-aside">
+          <section class="card">
+            <div class="heading">
+              <h2>当前签名</h2>
+              <div class="space"></div>
+              <button type="button" class="bad" id="removeSign" hidden>移除签名</button>
+            </div>
+            <dl class="account-facts">
+              <div>
+                <dt>应用包名</dt>
+                <dd>sh.paseo.app</dd>
+              </div>
+              <div>
+                <dt>有效期至 · 北京</dt>
+                <dd id="expires">—</dd>
+              </div>
+              <div>
+                <dt>证书指纹</dt>
+                <dd class="mono" id="fingerprint">—</dd>
+              </div>
+              <div>
+                <dt>验证时间 · 北京</dt>
+                <dd id="signDate">—</dd>
+              </div>
+            </dl>
+          </section>
+          <section class="card">
+            <div class="heading"><h2>首次配置 · 去哪里找签名文件？</h2></div>
+            <ol>
+              <li>
+                <strong>密钥库 .p12</strong>：在原打包电脑的 DevEco Studio「File → Project Structure
+                → Project → Signing Configs」查看 Store file
+                路径，或从原签名备份恢复。密钥库和密码不能从华为后台下载。
+              </li>
+              <li>
+                <strong>发布证书 .cer</strong>：登录<a
+                  href="https://developer.huawei.com/consumer/cn/hdc-console#/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >华为开发者中心 ↗</a
+                >，进入「开发者管理 → ID、证书和 Profile → 证书」，找到用原密钥库的 CSR
+                申请的发布证书，下载完整证书链。
+              </li>
+              <li>
+                <strong>发布 Profile .p7b</strong>：在同一菜单进入「Profile」，选择 sh.paseo.app
+                对应的 AppGallery 发布 Profile
+                并下载。若没有，选择同一应用和上一步的发布证书创建后下载。
+              </li>
+              <li>
+                只有全新应用才从 DevEco Studio「Build → Generate Key and CSR」开始生成密钥库和
+                CSR。已有应用请先找回原密钥库，不要直接换新密钥。
+              </li>
+            </ol>
+            <p class="account-security">
+              签名文件和密码会加密保存，不回显或提供下载。服务账号只用于送审，不能代替签名。未签名
+              HAP 需另行签名才能在真机安装。
             </p>
           </section>
         </aside>

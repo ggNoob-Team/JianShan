@@ -12,6 +12,8 @@ import {
   rawFilePathForUrl,
   readRawFile,
 } from "../web/rawfile-assets";
+import { createPreview, IS_DEV_EDITION } from "../web/edition";
+import type { Preview } from "../web/preview";
 import { PhotoPickerBridge } from "../web/photo-picker-bridge";
 import { ScreenCaptureBridge } from "../web/screen-capture-bridge";
 
@@ -98,6 +100,8 @@ struct Index {
   private photoPicker = new PhotoPickerBridge();
   private screenCapture = new ScreenCaptureBridge(this.controller);
   private proxiesRegistered = false;
+  private preview: Preview | null = null;
+  @State private previewLabel: string = "内置前端";
   private resources: resourceManager.ResourceManager | null = null;
   /**
    * A unique document URL per launch. The bundle and its document are served from
@@ -112,6 +116,20 @@ struct Index {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.resources = context.resourceManager;
     this.screenKeepAwake.setContext(context);
+    this.preview = createPreview(context.filesDir, (label: string) => {
+      this.previewLabel = label;
+    });
+    this.preview?.update();
+  }
+
+  onPageShow(): void {
+    if (this.preview?.update() && this.proxiesRegistered) {
+      this.controller.loadUrl(`${ENTRY_URL}?launch=${Date.now()}`);
+    }
+  }
+
+  aboutToDisappear(): void {
+    this.preview?.stop();
   }
 
   /**
@@ -239,6 +257,7 @@ struct Index {
       this.controller.registerJavaScriptProxy(this.screenCapture, "paseoScreenCapture", [], [
         "capturePage",
       ]);
+      this.preview?.attach(this.controller);
       this.proxiesRegistered = true;
     } catch (error) {
       hilog.warn(LOG_DOMAIN, LOG_TAG, "registerJavaScriptProxy failed: %{public}s", `${error}`);
@@ -247,13 +266,26 @@ struct Index {
 
   build() {
     Column() {
+      if (IS_DEV_EDITION) {
+        Row({space: 8}) {
+          Text('DEV').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#5EE0AE')
+          Text(this.previewLabel).fontSize(13).fontColor('#EEF5F2').maxLines(1).layoutWeight(1)
+          Button('刷新', {type: ButtonType.Normal}).fontSize(14).height(36).backgroundColor(Color.Transparent)
+            .onClick(() => { this.preview?.reload(); })
+          Button('配对', {type: ButtonType.Normal}).fontSize(14).height(32).borderRadius(8)
+            .backgroundColor('#286650').onClick(() => {
+              this.getUIContext().getRouter().pushUrl({url:'pages/Dev'});
+            })
+        }
+        .width('100%').height(44).padding({left:14,right:10}).backgroundColor('#172420')
+      }
       Web({ src: this.entryUrl, controller: this.controller })
         .javaScriptAccess(true)
         .domStorageAccess(true)
         // Hashed assets are safe to cache; the entry document remains no-cache
         // and carries a per-launch URL, so an updated hap cannot keep running
         // JavaScript from the previous install.
-        .cacheMode(CacheMode.Default)
+        .cacheMode(IS_DEV_EDITION ? CacheMode.None : CacheMode.Default)
         // Copy buttons in the web app write here instead of through ArkWeb's
         // gated clipboard API. See ClipboardBridge.
         .onControllerAttached(() => {
@@ -264,7 +296,7 @@ struct Index {
         .mediaPlayGestureAccess(true)
         .mixedMode(MixedMode.All)
         .onInterceptRequest((event) => {
-          return this.serveRawFile(event);
+          return this.preview?.intercept(event) ?? this.serveRawFile(event);
         })
         .onPageEnd(() => {
           this.logWebPlatformDiagnostics();
@@ -303,22 +335,21 @@ struct Index {
         // the shell can never be stranded on a page with no way back.
         .onLoadIntercept((event) => {
           const url = event?.data.getRequestUrl();
-          if (url === undefined || !event?.data.isMainFrame() || !/^https?:/i.test(url)) {
-            return false;
-          }
+          if (url === undefined || !event?.data.isMainFrame()) return false;
+          if (!/^https?:/i.test(url)) return IS_DEV_EDITION && !url.startsWith(ENTRY_URL);
           this.openInSystemBrowser(url);
           return true;
         })
         // Surface the web app's console in hilog; it is the only debugging
         // channel we have on device.
         .onConsole((event) => {
-          if (event) {
+          if (event && !IS_DEV_EDITION) {
             hilog.info(LOG_DOMAIN, LOG_TAG, "%{public}s", event.message.getMessage());
           }
           return false;
         })
         .width("100%")
-        .height("100%")
+        .layoutWeight(1)
     }
     .width("100%")
     .height("100%")
@@ -329,7 +360,7 @@ struct Index {
     // controls that must stay clear of them.
     .expandSafeArea(
       [SafeAreaType.SYSTEM],
-      [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END],
+      IS_DEV_EDITION ? [SafeAreaEdge.BOTTOM] : [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END],
     )
   }
 

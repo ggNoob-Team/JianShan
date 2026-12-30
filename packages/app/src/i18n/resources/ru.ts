@@ -685,10 +685,6 @@ export const ru: TranslationResources = {
       pasteImageFailed: "Не удалось вставить изображение",
       fileTooLarge: "Файл {{fileName}} слишком большой (максимальный размер: {{size}})",
     },
-    providerSwitch: {
-      switchingNextMessage: "Переключение на {{provider}} в следующем сообщении",
-      switchingAfterTurn: "Переключение на {{provider}} после этого хода",
-    },
     clientCommands: {
       archiveAgent: "Архивировать текущего агента",
       freshDraft: "Архивировать этого агента и создать новый черновик",
@@ -791,6 +787,18 @@ export const ru: TranslationResources = {
       unarchiving: "Разархивация...",
     },
   },
+  sessions: {
+    title: "История",
+    empty: "Сессий пока нет",
+    noMatches: "Подходящих сессий не найдено",
+    tooManyMatches: "Слишком много совпадений — уточните запрос",
+    hostLoadFailed: "{{host}}: не удалось загрузить историю",
+    searchPlaceholder: "Поиск по истории",
+    actions: {
+      loadMore: "Загрузить ещё",
+      clearSearch: "Очистить поиск",
+    },
+  },
   archivedAgents: {
     title: "Архивные агенты",
     empty: "Нет архивных агентов",
@@ -800,8 +808,24 @@ export const ru: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "Новая сессия",
+    dateSections: {
+      today: "Сегодня",
+      yesterday: "Вчера",
+      thisWeek: "На этой неделе",
+      thisMonth: "В этом месяце",
+      older: "Более ранние",
+    },
+    status: {
+      idle: "Ожидает",
+      error: "Ошибка",
+    },
     badges: {
       archived: "В архиве",
+      pending: "На рассмотрении: {{count}}",
+    },
+    archiveSheet: {
+      runningAgent: "Этот агент всё ещё работает. Перемещение в архив остановит его.",
+      archive: "Архивировать",
     },
   },
   message: {
@@ -922,11 +946,7 @@ export const ru: TranslationResources = {
       workedFor: "Время работы: {{duration}}",
     },
     providerSwitch: {
-      switched: "Переключено с {{from}} на {{to}}",
-      contextSummary: "Передано элементов: {{count}} ({{chars}} / {{budget}} симв.)",
-      trimmed: "Сокращено: {{reasons}}",
-      reasonTailWindow: "более ранняя история вне окна",
-      reasonCharBudget: "лимит символов",
+      switched: "Модель изменена с {{from}} на {{to}}",
     },
     compaction: {
       loading: "Сжатие контекста...",
@@ -2000,6 +2020,7 @@ export const ru: TranslationResources = {
       appName: "QianDaoLake",
     },
     sections: {
+      sessions: "История",
       recent: "Недавние",
       notes: "Заметки",
       search: "Поиск",
@@ -2552,6 +2573,7 @@ export const ru: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch: "Обновите этот хост, чтобы переключать провайдеров в текущем чате.",
     title: "Выберите провайдера",
     selectModel: "Выберите модель",
     selectedModel: "Выберите модель ({{model}})",

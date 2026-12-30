@@ -559,3 +559,30 @@ describe("main app session permissions", () => {
     ).toBe(false);
   });
 });
+
+it("limits the paired Dev origin to its own app session and main frame", () => {
+  const appWindow = { getType: () => "window" };
+  const dev = createFakeSession();
+  const stable = createFakeSession();
+  const trustedOrigin = "paseo://app";
+  const pairedOrigin = "https://192.0.2.1:18443";
+  installAppSessionPermissions(dev.session, { trustedOrigin, pairedOrigin });
+  installAppSessionPermissions(stable.session, { trustedOrigin });
+  expect(stable.check(appWindow, "clipboard-read", pairedOrigin)).toBe(false);
+  expect(dev.check(appWindow, "clipboard-read", trustedOrigin)).toBe(true);
+  expect(dev.check(appWindow, "clipboard-read", pairedOrigin)).toBe(true);
+  expect(dev.check(appWindow, "clipboard-read", pairedOrigin, { isMainFrame: false })).toBe(false);
+  expect(
+    dev.request(appWindow, "clipboard-read", {
+      isMainFrame: true,
+      requestingUrl: pairedOrigin + "/welcome",
+    }),
+  ).toBe(true);
+  expect(
+    dev.request(appWindow, "clipboard-read", {
+      isMainFrame: true,
+      requestingUrl: "https://192.0.2.1:18444/",
+    }),
+  ).toBe(false);
+  expect(dev.check({ getType: () => "webview" }, "clipboard-read", pairedOrigin)).toBe(false);
+});

@@ -161,6 +161,16 @@ function appendToolCallEntries(
     appendBody(entries, call.detail.text);
 }
 
+function formatSwitchEntry(
+  item: Extract<AgentTimelineItem, { type: "provider_switch" }>,
+): ActivityEntry {
+  return activityEntry(
+    item.fromProvider === item.toProvider
+      ? `[Switched model: ${item.fromModel ?? "default"} -> ${item.toModel ?? "default"}]`
+      : `[Switched provider: ${item.fromProvider} -> ${item.toProvider}]`,
+  );
+}
+
 export function curateProjectedActivityEntries(
   items: readonly AgentTimelineItem[],
   options?: ActivityCuratorOptions,
@@ -207,9 +217,7 @@ export function curateProjectedActivityEntries(
         if (item.status === "completed") entries.push(activityEntry("[Compacted]"));
         break;
       case "provider_switch":
-        entries.push(
-          activityEntry(`[Switched provider: ${item.fromProvider} -> ${item.toProvider}]`),
-        );
+        entries.push(formatSwitchEntry(item));
         break;
     }
   }

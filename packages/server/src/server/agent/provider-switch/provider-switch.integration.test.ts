@@ -1,11 +1,12 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import { AgentManager, AgentProviderSwitchStartError } from "../agent-manager.js";
-import { AgentStorage } from "../agent-storage.js";
+import { AgentStorage, projectConversationSessionGroup } from "../agent-storage.js";
 import { ensureAgentLoaded } from "../agent-loading.js";
 import { startAgentRun } from "../agent-prompt.js";
 import { buildProviderRegistry } from "../provider-registry.js";
@@ -16,6 +17,7 @@ import {
 import { openTestTimelineDatabase } from "../timeline/testing.js";
 import type {
   AgentClient,
+  AgentLaunchContext,
   AgentPersistenceHandle,
   AgentPromptInput,
   AgentProvider,
@@ -51,6 +53,7 @@ class FakeSession implements AgentSession {
   private listeners = new Set<(event: AgentStreamEvent) => void>();
   private persistence: AgentPersistenceHandle | null;
   private turnCount = 0;
+  model?: string;
   private readonly onStartTurn?: (
     session: FakeSession,
     prompt: AgentPromptInput,
@@ -174,7 +177,7 @@ class FakeSession implements AgentSession {
     return {
       provider: this.provider,
       sessionId: this.persistence?.sessionId ?? null,
-      model: `${this.provider}-model`,
+      model: this.model ?? `${this.provider}-model`,
     };
   }
   describePersistence(): AgentPersistenceHandle | null {
@@ -213,7 +216,11 @@ class FakeClient implements AgentClient {
     return this.available;
   }
 
-  async createSession(_config: AgentSessionConfig): Promise<AgentSession> {
+  readonly launches: { cwd: string; env?: Record<string, string> }[] = [];
+  async createSession(
+    config: AgentSessionConfig,
+    context?: AgentLaunchContext,
+  ): Promise<AgentSession> {
     if (this.failNextCreate) {
       const error = this.failNextCreate;
       this.failNextCreate = null;
@@ -232,6 +239,8 @@ class FakeClient implements AgentClient {
         this.onStartTurn?.(activeSession, prompt, options),
       onClose: () => this.onClose?.(),
     });
+    session.model = config.model ?? undefined;
+    this.launches.push({ cwd: config.cwd, env: context?.env });
     this.createdSessions.push(session);
     return session;
   }
@@ -320,6 +329,94 @@ async function runAndWaitIdle(
 }
 
 describe("AgentManager provider switching", () => {
+  it.each(["worktree", "local"])(
+    "replaces only model sessions in a dirty %s checkout",
+    async (isolation) => {
+      const { cwd: root, manager, storage, timeline, claude, codex } = createHarness();
+      const git = (cwd: string, ...args: string[]) =>
+        execFileSync("git", args, { cwd, encoding: "utf8" });
+      git(root, "init", "-q", "-b", "main");
+      git(
+        root,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.org",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "init",
+      );
+      const cwd = isolation === "worktree" ? join(root, "checkout") : root;
+      if (isolation === "worktree") git(root, "worktree", "add", "-qb", "feature", cwd);
+      writeFileSync(join(cwd, "pending"), "staged");
+      git(cwd, "add", "pending");
+      writeFileSync(join(cwd, "pending"), "unstaged");
+      writeFileSync(join(cwd, "notes"), "untracked");
+      const snapshot = () => ({
+        checkouts: git(root, "worktree", "list", "--porcelain"),
+        branch: git(cwd, "branch", "--show-current"),
+        status: git(cwd, "status", "--porcelain"),
+        index: git(cwd, "show", ":pending"),
+        pending: readFileSync(join(cwd, "pending"), "utf8"),
+        notes: readFileSync(join(cwd, "notes"), "utf8"),
+      });
+      const before = snapshot();
+      const env = { WORKSPACE_EXAMPLE: "kept" };
+      const { id } = await manager.createAgent(
+        { provider: "claude", model: "sonnet", cwd },
+        randomUUID(),
+        { workspaceId: "ws", env },
+      );
+      await runAndWaitIdle(manager, id, "First question", "one");
+      const next = {
+        toProvider: "claude",
+        model: "opus",
+        prompt: "Second question",
+        messageId: "two",
+      };
+      const second = await manager.switchAgentProvider(id, next);
+      expect(claude.createdSessions[0]!.closed).toBe(true);
+      expect(second.agent).toMatchObject({ id, cwd, workspaceId: "ws", launchEnv: env });
+      expect((await manager.switchAgentProvider(id, next)).markerSeq).toBe(second.markerSeq);
+      expect(claude.createdSessions).toHaveLength(2);
+      await runAndWaitIdle(manager, id, second.handoffPrompt, "two");
+      expect(
+        renderProviderPromptText(claude.createdSessions[1]!.receivedPrompts[0]!.prompt),
+      ).toContain("[User] First question\n[Assistant] claude reply 1");
+      await expect(
+        manager.switchAgentProvider(id, { ...next, messageId: "not-a-switch" }),
+      ).rejects.toThrow(/already using/);
+      const third = await manager.switchAgentProvider(id, {
+        toProvider: "codex",
+        model: "gpt",
+        prompt: "Third question",
+        messageId: "three",
+      });
+      await runAndWaitIdle(manager, id, third.handoffPrompt, "three");
+      expect(claude.createdSessions[1]!.closed).toBe(true);
+      expect(third.agent).toMatchObject({ id, cwd, workspaceId: "ws", launchEnv: env });
+      expect([...claude.launches, ...codex.launches]).toMatchObject(Array(3).fill({ cwd, env }));
+      expect(
+        renderProviderPromptText(codex.createdSessions[0]!.receivedPrompts[0]!.prompt),
+      ).toContain(
+        "[User] First question\n[Assistant] claude reply 1\n[Switched model: sonnet -> opus]\n[User] Second question\n[Assistant] claude reply 1",
+      );
+      const rows = await timeline.readRows({ agentId: id });
+      expect(rows.filter((r) => r.item.type === "provider_switch").map((r) => r.seq)).toEqual([
+        second.markerSeq,
+        third.markerSeq,
+      ]);
+      expect(rows.flatMap((r) => (r.item.type === "user_message" ? [r.item.text] : []))).toEqual([
+        "First question",
+        "Second question",
+        "Third question",
+      ]);
+      expect((await storage.listActive()).map((r) => r.id)).toEqual([id]);
+      expect(snapshot()).toEqual(before);
+    },
+  );
+
   it("switches a live agent to a provider with null initial persistence, preserves history, keeps <chat-history-summary> out of item.text, and tracks previousSessions", async () => {
     const { cwd, manager, storage, timeline, claude, codex } = createHarness();
     // Simulate Codex/Claude returning persistence: null until turn 1 runs
@@ -401,7 +498,7 @@ describe("AgentManager provider switching", () => {
   });
 
   it("archives and restores every native session the chat used, not only the current one", async () => {
-    const { cwd, manager, claude, codex } = createHarness();
+    const { cwd, dir, manager, storage, logger, claude, codex } = createHarness();
     const created = await manager.createAgent({ provider: "claude", cwd }, randomUUID(), {});
     await runAndWaitIdle(manager, created.id, "First", "msg-1");
     const toCodex = await manager.switchAgentProvider(created.id, {
@@ -417,7 +514,47 @@ describe("AgentManager provider switching", () => {
     });
     await runAndWaitIdle(manager, created.id, backToClaude.handoffPrompt, "msg-3");
 
+    const group = async () =>
+      projectConversationSessionGroup((await new AgentStorage(dir, logger).get(created.id))!);
+    const live = await group();
+    expect(live).toMatchObject({
+      groupId: created.id,
+      segments: [
+        {
+          role: "historical",
+          provider: "claude",
+          model: "claude-model",
+          persistence: { sessionId: "claude-sess-1" },
+          endMarkerSeq: toCodex.markerSeq,
+          switchedAt: expect.any(String),
+          intrinsicStatus: "model_switched",
+          effectiveStatus: "model_switched",
+        },
+        {
+          role: "historical",
+          provider: "codex",
+          model: "codex-model",
+          persistence: { sessionId: "codex-sess-1" },
+          endMarkerSeq: backToClaude.markerSeq,
+          intrinsicStatus: "model_switched",
+          effectiveStatus: "model_switched",
+        },
+        {
+          role: "active",
+          provider: "claude",
+          persistence: { sessionId: "claude-sess-2" },
+          intrinsicStatus: "idle",
+          effectiveStatus: "idle",
+        },
+      ],
+    });
     await manager.archiveAgent(created.id);
+    expect((await group()).segments.map((segment) => segment.effectiveStatus)).toEqual([
+      "archived",
+      "archived",
+      "archived",
+    ]);
+    expect((await storage.listAll()).map((record) => record.id)).toEqual([created.id]);
 
     expect(claude.archivedHandles.map((handle) => handle.sessionId).sort()).toEqual([
       "claude-sess-1",
@@ -426,6 +563,13 @@ describe("AgentManager provider switching", () => {
     expect(codex.archivedHandles.map((handle) => handle.sessionId)).toEqual(["codex-sess-1"]);
 
     await manager.unarchiveSnapshot(created.id);
+    const restored = await group();
+    expect(restored.segments.slice(0, 2)).toEqual(live.segments.slice(0, 2));
+    expect(restored.segments[2]).toMatchObject({ role: "active", effectiveStatus: "closed" });
+    await ensureAgentLoaded(created.id, { agentManager: manager, agentStorage: storage, logger });
+    expect((await group()).segments).toEqual(live.segments);
+    expect(claude.resumeCalls).toBe(1);
+    expect(codex.resumeCalls).toBe(0);
 
     expect(claude.unarchivedHandles.map((handle) => handle.sessionId).sort()).toEqual([
       "claude-sess-1",
@@ -579,6 +723,19 @@ describe("AgentManager provider switching", () => {
 
     const repairedRecord = await storage.get(created.id);
     expect(repairedRecord?.provider).toBe("codex");
+    const marker = (await timeline.readRows({ agentId: created.id })).find(
+      (row) => row.item.type === "provider_switch",
+    )!;
+    expect(repairedRecord?.switchedSegments).toEqual([
+      {
+        provider: "claude",
+        model: "claude-model",
+        persistence: { provider: "claude", sessionId: "claude-sess-1" },
+        status: "model_switched",
+        endMarkerSeq: marker.seq,
+        switchedAt: marker.timestamp,
+      },
+    ]);
     expect(repairedRecord?.previousSessions).toEqual([
       expect.objectContaining({ provider: "claude", sessionId: "claude-sess-1" }),
     ]);

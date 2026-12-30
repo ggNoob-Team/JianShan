@@ -27,6 +27,51 @@ export async function command(cwd, bin, args, description, options = {}) {
 export const git = (cwd, ...args) => command(cwd, "git", args, `Git ${args[0]}`);
 const unsafe =
   /(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|id_rsa|id_ed25519|signing\.json|.*\.(?:p12|key|pem|jks|keystore)|.*(?:credentials|secrets?|apiclient|private).*\.json)$/i;
+// Compare both committed trees (including deleted paths). Unknown paths, changes to
+// dependencies and changes to native build inputs must always count as product changes.
+const releaseOnly = new Set([
+  "docs/manual-packaging.md",
+  "scripts/ci-workflow.test.mjs",
+  "scripts/sync-release-notes-from-changelog.test.mjs",
+]);
+const mobileUnrelated = new Set([
+  ".github/workflows/desktop-release.yml",
+  "scripts/github-release.mjs",
+  "scripts/sync-release-notes-from-changelog.mjs",
+]);
+function affectsProduct(path, key) {
+  if (releaseOnly.has(path) || path.startsWith("scripts/release-console/")) return false;
+  if (["harmony", "apk", "notes"].includes(key))
+    return !mobileUnrelated.has(path) && !/^plugins\/[^/]+\/paseo-plugin\.json$/.test(path);
+  return true;
+}
+export async function compareBuildSources(root, tagSha, main, selected) {
+  if (![tagSha, main].every((sha) => typeof sha === "string" && /^[a-f0-9]{40}$/.test(sha)))
+    throw new InputError("无法核对重试提交");
+  try {
+    await git(root, "merge-base", "--is-ancestor", tagSha, main);
+    const names = await git(
+      root,
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-renames",
+      "--ignore-submodules=none",
+      "--name-only",
+      "-z",
+      tagSha,
+      main,
+      "--",
+    );
+    const paths = names.split("\0").filter(Boolean);
+    const changed = Object.fromEntries(
+      selected.map((key) => [key, paths.filter((path) => affectsProduct(path, key)).length]),
+    );
+    return { comparable: true, count: paths.length, changed };
+  } catch {
+    return { comparable: false };
+  }
+}
 export async function inspectGit(root, main) {
   if (!/^[0-9a-f]{40}$/.test(main)) throw new InputError("无效的 main 提交");
   const branch = await git(root, "branch", "--show-current");

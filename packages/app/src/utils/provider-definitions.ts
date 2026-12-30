@@ -1,3 +1,4 @@
+import { findModelByReference } from "@/provider-selection/model-catalog";
 import type { ProviderSnapshotEntry } from "@getpaseo/protocol/agent-types";
 import {
   type AgentModeColorTier,
@@ -45,4 +46,36 @@ export function resolveProviderDefinition(
   snapshotEntries: ProviderSnapshotEntry[] | undefined,
 ): AgentProviderDefinition | undefined {
   return buildProviderDefinitions(snapshotEntries).find((definition) => definition.id === provider);
+}
+
+function modelLabel(
+  provider: string,
+  modelId: string | null | undefined,
+  entries: ProviderSnapshotEntry[] | undefined,
+) {
+  const entry = entries?.find((item) => item.provider === provider);
+  const id = modelId?.trim();
+  if (!id)
+    return entry?.models?.find((model) => model.isDefault)?.label ?? entry?.label ?? provider;
+  return findModelByReference(entry?.models ?? null, id)?.label ?? id;
+}
+
+export function resolveSwitchLabels(
+  change: {
+    fromProvider: string;
+    toProvider: string;
+    fromModel?: string | null;
+    toModel?: string | null;
+  },
+  entries: ProviderSnapshotEntry[] | undefined,
+) {
+  const from = modelLabel(change.fromProvider, change.fromModel, entries);
+  const to = modelLabel(change.toProvider, change.toModel, entries);
+  if (from !== to || change.fromProvider === change.toProvider) return { from, to };
+  const source = resolveProviderLabel(change.fromProvider, entries);
+  const target = resolveProviderLabel(change.toProvider, entries);
+  return {
+    from: `${from} (${source === target ? change.fromProvider : source})`,
+    to: `${to} (${source === target ? change.toProvider : target})`,
+  };
 }

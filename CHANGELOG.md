@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.11 - 2026-12-30
+
+- feat(release): manage Harmony signing uploads and private unsigned HAP builds
+- fix(release): unblock local builds, report live progress and protect draft assets
+
 ## 0.14.10 - 2026-12-29
 
 自动发布更新

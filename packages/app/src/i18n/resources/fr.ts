@@ -689,10 +689,6 @@ export const fr: TranslationResources = {
       pasteImageFailed: "Impossible de coller l’image",
       fileTooLarge: "{{fileName}} est trop volumineux (maximum {{size}})",
     },
-    providerSwitch: {
-      switchingNextMessage: "Passage à {{provider}} au prochain message",
-      switchingAfterTurn: "Passage à {{provider}} après ce tour",
-    },
     clientCommands: {
       archiveAgent: "Archiver l’agent actuel",
       freshDraft: "Archiver cet agent et démarrer un nouveau brouillon",
@@ -795,6 +791,18 @@ export const fr: TranslationResources = {
       unarchiving: "Désarchivage...",
     },
   },
+  sessions: {
+    title: "Historique",
+    empty: "Aucune session pour l’instant",
+    noMatches: "Aucune session correspondante",
+    tooManyMatches: "Trop de résultats — affinez la recherche",
+    hostLoadFailed: "{{host}} : impossible de charger l’historique",
+    searchPlaceholder: "Rechercher dans l’historique",
+    actions: {
+      loadMore: "Charger plus",
+      clearSearch: "Effacer la recherche",
+    },
+  },
   archivedAgents: {
     title: "Agents archivés",
     empty: "Aucun agent archivé",
@@ -804,8 +812,24 @@ export const fr: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "Nouvelle session",
+    dateSections: {
+      today: "Aujourd’hui",
+      yesterday: "Hier",
+      thisWeek: "Cette semaine",
+      thisMonth: "Ce mois-ci",
+      older: "Plus anciens",
+    },
+    status: {
+      idle: "Inactif",
+      error: "Erreur",
+    },
     badges: {
       archived: "Archivé",
+      pending: "{{count}} en attente",
+    },
+    archiveSheet: {
+      runningAgent: "Cet agent est toujours en cours d’exécution. L’archiver l’arrêtera.",
+      archive: "Archiver",
     },
   },
   message: {
@@ -925,11 +949,7 @@ export const fr: TranslationResources = {
       workedFor: "A travaillé pendant {{duration}}",
     },
     providerSwitch: {
-      switched: "Passé de {{from}} à {{to}}",
-      contextSummary: "{{count}} éléments transférés ({{chars}} / {{budget}} caractères)",
-      trimmed: "Tronqué : {{reasons}}",
-      reasonTailWindow: "historique antérieur hors fenêtre",
-      reasonCharBudget: "limite de caractères",
+      switched: "Modèle changé de {{from}} à {{to}}",
     },
     compaction: {
       loading: "Compaction…",
@@ -2011,6 +2031,7 @@ export const fr: TranslationResources = {
       appName: "QianDaoLake",
     },
     sections: {
+      sessions: "Historique",
       recent: "Récents",
       notes: "Notes",
       search: "Recherche",
@@ -2577,6 +2598,8 @@ export const fr: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch:
+      "Mettez à jour cet hôte pour changer de fournisseur dans une conversation existante.",
     title: "Sélectionner le fournisseur",
     selectModel: "Sélectionner le modèle",
     selectedModel: "Sélectionner le modèle ({{model}})",

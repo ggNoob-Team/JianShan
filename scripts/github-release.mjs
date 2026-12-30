@@ -9,6 +9,13 @@ function isNotFoundError(error) {
   return String(error?.stderr ?? "").includes("HTTP 404");
 }
 
+function findTaggedDraft(drafts, tag) {
+  const tagged = drafts.filter((r) => r.tag_name === tag);
+  if (tagged.length) return tagged;
+  const names = new Set([`QianDaoLake ${tag}`, `Paseo ${tag}`]);
+  return drafts.filter((r) => r.tag_name?.startsWith("untagged-") && names.has(r.name));
+}
+
 export function getGitHubRelease(repo, tag, execFileSync = nodeExecFileSync) {
   try {
     return parseJson(
@@ -21,20 +28,19 @@ export function getGitHubRelease(repo, tag, execFileSync = nodeExecFileSync) {
     if (!isNotFoundError(error)) {
       throw error;
     }
-    const expectedName = `Paseo ${tag}`;
     const output = execFileSync(
       "gh",
-      [
-        "api",
-        `repos/${repo}/releases?per_page=100`,
-        "--jq",
-        `[.[] | select(.draft == true and .name == ${JSON.stringify(expectedName)})] | sort_by(.id)`,
-      ],
+      ["api", `repos/${repo}/releases?per_page=100`, "--jq", `[.[] | select(.draft == true)]`],
       {
         encoding: "utf8",
       },
     );
-    return parseJson(output)[0] ?? null;
+    const matches = findTaggedDraft(parseJson(output), tag);
+    if (matches.length > 1)
+      throw new Error(`Ambiguous release drafts for ${tag}; check Releases before retrying`, {
+        cause: error,
+      });
+    return matches[0] ?? null;
   }
 }
 
@@ -48,7 +54,6 @@ export function getReleaseLookupTag(release) {
 function parseArgs(argv) {
   let repo = "";
   let tag = "";
-  let cleanupDuplicates = false;
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--repo") {
       repo = argv[index + 1] ?? "";
@@ -56,8 +61,6 @@ function parseArgs(argv) {
     } else if (argv[index] === "--tag") {
       tag = argv[index + 1] ?? "";
       index += 1;
-    } else if (argv[index] === "--cleanup-duplicates") {
-      cleanupDuplicates = true;
     } else {
       throw new Error(`Unknown argument: ${argv[index]}`);
     }
@@ -65,11 +68,11 @@ function parseArgs(argv) {
   if (!repo || !tag) {
     throw new Error("Usage: node scripts/github-release.mjs --repo <owner/repo> --tag <tag>");
   }
-  return { cleanupDuplicates, repo, tag };
+  return { repo, tag };
 }
 
 if (isMainModule(import.meta.url)) {
-  const { cleanupDuplicates, repo, tag } = parseArgs(process.argv.slice(2));
+  const { repo, tag } = parseArgs(process.argv.slice(2));
   let release = null;
   for (let attempt = 0; attempt < 5 && !release; attempt += 1) {
     release = getGitHubRelease(repo, tag);
@@ -80,30 +83,6 @@ if (isMainModule(import.meta.url)) {
   if (!release) {
     process.exitCode = 1;
   } else {
-    if (cleanupDuplicates && release.draft === true) {
-      const expectedName = `Paseo ${tag}`;
-      const duplicateIds = nodeExecFileSync(
-        "gh",
-        [
-          "api",
-          `repos/${repo}/releases?per_page=100`,
-          "--jq",
-          `.[] | select(.draft == true and .name == ${JSON.stringify(expectedName)} and .id != ${release.id}) | .id`,
-        ],
-        { encoding: "utf8" },
-      )
-        .trim()
-        .split("\n")
-        .filter(Boolean);
-      for (const duplicateId of duplicateIds) {
-        nodeExecFileSync("gh", [
-          "api",
-          "--method",
-          "DELETE",
-          `repos/${repo}/releases/${duplicateId}`,
-        ]);
-      }
-    }
     process.stdout.write(`${getReleaseLookupTag(release)}\n`);
   }
 }

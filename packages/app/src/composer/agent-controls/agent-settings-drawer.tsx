@@ -52,6 +52,7 @@ export interface AgentSettingsDrawerProps {
   canSwitchProvider: boolean;
   serverId: string | null;
   disabled: boolean;
+  modelDisabled: boolean;
   controls: AgentSheetControls;
   /** Drawn below the controls on Home. */
   pluginItems: ReactNode;
@@ -82,6 +83,7 @@ export function AgentSettingsDrawer({
   canSwitchProvider,
   serverId,
   disabled,
+  modelDisabled,
   controls,
   pluginItems,
   profiles,
@@ -94,7 +96,8 @@ export function AgentSettingsDrawer({
   isRetryingProvider,
 }: AgentSettingsDrawerProps) {
   const { t } = useTranslation();
-  const [page, setPage] = useState<AgentSheetPage>(AGENT_SHEET_HOME);
+  const [requestedPage, setPage] = useState<AgentSheetPage>(AGENT_SHEET_HOME);
+  const page = modelDisabled && requestedPage.kind === "model" ? AGENT_SHEET_HOME : requestedPage;
   // Profiles open on Home for a new agent, where a profile is the quickest way to configure it.
   // `null` until the user toggles the card in this opening.
   const [profilesToggled, setProfilesToggled] = useState<boolean | null>(null);
@@ -302,13 +305,13 @@ export function AgentSettingsDrawer({
           selectedProvider={selectedProvider}
           serverId={serverId}
           selectedModelLabel={selectedModelLabel}
-          disabled={disabled}
+          disabled={modelDisabled}
           onOpenModel={openModel}
         />
       </View>
     ),
     [
-      disabled,
+      modelDisabled,
       handleApplyProfile,
       handleEditProfiles,
       onEditProfiles,

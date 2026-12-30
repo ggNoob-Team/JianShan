@@ -96,7 +96,9 @@ export function devMenu(profile: DevProfile | null): MenuItemConstructorOptions 
 
 export function createDevSession(profile: DevProfile): Electron.Session {
   const origin = devOrigin(profile);
-  const isolated = session.fromPartition("persist:qiandaolake-dev-renderer");
+  const isolated = session.fromPartition(`persist:dev-${profile.certificateSha256}`, {
+    cache: false,
+  });
   isolated.setCertificateVerifyProc((request, done) => {
     if (request.hostname !== profile.ip) {
       done(-3);
@@ -118,8 +120,7 @@ export function createDevSession(profile: DevProfile): Electron.Session {
     // Never attach the desktop preload to a redirect or an external document.
     const executable = details.resourceType === "mainFrame" || details.resourceType === "script";
     const trusted = details.url.startsWith(`${origin}/`) || details.url.startsWith("paseo://app/");
-    // Expo also tries a debugger/control socket and can POST error traces.
-    // Default shared Dev is read-only: allow only GET static assets and the exact /hot socket.
+    // Shared Dev is read-only: allow only GET static assets and the exact /hot socket.
     const shared =
       !profile.accessToken &&
       (details.url.startsWith(`${origin}/`) ||
@@ -132,12 +133,17 @@ export function createDevSession(profile: DevProfile): Electron.Session {
   });
   isolated.webRequest.onBeforeSendHeaders((details, done) => {
     const { requestHeaders } = details;
+    for (const name of Object.keys(requestHeaders)) {
+      if (name.toLowerCase() === "x-qdl-dev") {
+        delete requestHeaders[name];
+      }
+    }
     if (isDevResource(profile, details.url)) {
       if (profile.accessToken) {
         requestHeaders["X-Qdl-Dev"] = profile.accessToken;
       } else {
         for (const key of Object.keys(requestHeaders)) {
-          if (/^(authorization|cookie|x-qdl-dev|referer)$/i.test(key)) {
+          if (/^(authorization|cookie|referer)$/i.test(key)) {
             delete requestHeaders[key];
           }
         }
@@ -165,8 +171,6 @@ export function createDevSession(profile: DevProfile): Electron.Session {
   return isolated;
 }
 
-// loadURL resolves even if Metro returned an error for the script tag. Wait for
-// the same top-level renderer handshake used by desktop deep links.
 const pendingRenderers = new Map<number, () => void>();
 export function markDevRendererReady(id: number): void {
   pendingRenderers.get(id)?.();
@@ -179,6 +183,12 @@ export async function loadDevRenderer(
   bundledUrl: string,
 ): Promise<void> {
   const origin = devOrigin(profile);
+  function guard(event: Electron.Event & { url: string }) {
+    if (!event.url.startsWith(`${origin}/`) && !event.url.startsWith("paseo://app/")) {
+      event.preventDefault();
+    }
+  }
+  win.webContents.on("will-redirect", guard);
   const id = win.webContents.id;
   let confirmReady!: () => void;
   let rejectReady!: (error: Error) => void;
@@ -208,3 +218,22 @@ export async function loadDevRenderer(
     win.off("closed", confirmReady);
   }
 }
+
+export async function setupDevEdition() {
+  const profile = await readDevProfile();
+  const preview = profile
+    ? {
+        session: createDevSession(profile),
+        origin: devOrigin(profile),
+        ready(id: number) {
+          markDevRendererReady(id);
+        },
+        load(win: BrowserWindow, route: string | null | undefined, fallback: string) {
+          return loadDevRenderer(win, profile, route, fallback);
+        },
+      }
+    : null;
+  return { menu: devMenu(profile), preview };
+}
+
+export type DevEdition = Awaited<ReturnType<typeof setupDevEdition>>;

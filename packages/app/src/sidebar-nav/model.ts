@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react-native";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import CircleGauge from "lucide-react-native/icons/circle-gauge";
 import Clock3 from "lucide-react-native/icons/clock-3";
+import History from "lucide-react-native/icons/rotate-ccw-clock";
 import NotebookPen from "lucide-react-native/icons/notebook-pen";
 import Zap from "lucide-react-native/icons/zap";
 import Plus from "lucide-react-native/icons/plus";
@@ -16,7 +17,7 @@ export type SidebarSection = PluginSidebarSection;
  * (Add project and the Hosts, Help and support, Settings icons) is fixed.
  */
 export const BUILTIN_SIDEBAR_ITEM_IDS = {
-  header: ["new-workspace", "search", "schedules", "recent", "notes", "quick-input"],
+  header: ["new-workspace", "history", "search", "schedules", "recent", "notes", "quick-input"],
   footer: ["usage"],
 } as const satisfies Record<SidebarSection, readonly string[]>;
 
@@ -57,6 +58,7 @@ export type SidebarNavItem<Section extends SidebarSection = SidebarSection> =
 
 const BUILTIN_LABEL_KEYS: Record<BuiltinSidebarItemId, string> = {
   "new-workspace": "sidebar.actions.newWorkspace",
+  history: "sidebar.sections.sessions",
   search: "sidebar.sections.search",
   schedules: "sidebar.sections.schedules",
   recent: "sidebar.sections.recent",
@@ -72,6 +74,7 @@ export function builtinSidebarNavLabelKey(id: BuiltinSidebarItemId): string {
 /** Each built-in's icon, wherever the item is drawn or named: the sidebar, More, and Settings. */
 const BUILTIN_ICONS: Record<BuiltinSidebarItemId, LucideIcon> = {
   "new-workspace": Plus,
+  history: History,
   search: Search,
   schedules: CalendarClock,
   recent: Clock3,
@@ -91,6 +94,7 @@ export function builtinSidebarNavIcon(id: BuiltinSidebarItemId): LucideIcon {
  */
 const BUILTIN_SHORTCUT_ACTIONS: Record<BuiltinSidebarItemId, string | null> = {
   "new-workspace": "paseo/workspace.new",
+  history: null,
   search: "paseo/command-center.toggle",
   schedules: null,
   recent: null,

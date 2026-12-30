@@ -1,1 +1,1 @@
-{ "id": "cloudflared-tunnel", "requirements": { "paseo": ">=0.17.6" } }
+{ "id": "cloudflared-tunnel", "requirements": { "paseo": "^0.14.10 || >=0.17.6" } }

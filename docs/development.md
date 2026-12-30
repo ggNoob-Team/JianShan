@@ -142,6 +142,23 @@ Stamp every macOS Dev DMG with an incrementing `DEV<NNN>` tag (published under `
 QDL_DEV_BUILD_TAG=DEV003 npm run build:desktop:dev
 ```
 
+### Remote desktop preview (macOS Dev)
+
+Build the Apple Silicon shell on macOS with `npm run build:desktop:dev`. Install `QianDaoLake Dev.app` alongside the release app. It has its own profile, `~/.qiandaolake-dev` daemon home and local socket, and does not subscribe to release updates or register the `paseo:` link handler. Rebuild the shell for main-process, preload or native changes.
+
+On the **trusted checkout** you want to preview, install nginx and OpenSSL, then run:
+
+```bash
+npm run build:app-deps
+QDL_DEV_IP=192.0.2.10 QDL_DEV_BIND=10.0.0.5 npm run dev:desktop:remote
+```
+
+Replace the example addresses. `QDL_DEV_IP` is the IPv4 address the Mac connects to; `QDL_DEV_BIND` is the interface on the build host. Both default to loopback. Forward TCP `QDL_DEV_PORT` (default `18443`) without terminating TLS if using a separate IP gateway. Restrict ingress to the tester or private network. Never forward Metro (`EXPO_PORT`, default `18082`). The same TLS connection endpoint serves the initial renderer and the `/hot` WebSocket. Daemon connections are separate.
+
+On Linux, if the user has exhausted the inotify instance limit, the remote Expo process polls `packages/app/src`, `assets`, `public`, and `index.ts`. Restart it after changing dependencies or Metro configuration. For the phone gateway, use [HarmonyOS remote development](harmonyos.md#remote-development).
+
+Transfer only the printed `dev-pairing.json` privately. In **Dev → 导入配对文件…**, check the IP and certificate fingerprint before approving the restart. This grants the checkout's JavaScript access to the desktop bridge; never pair an untrusted worktree. Keep the token and server key out of version control and build artifacts. To revoke access or renew the one-year certificate, stop the service, move its IP-port directory out of `~/.config/qiandaolake-dev/`, restart and pair again. With no pairing the app uses the bundled renderer. If the service drops mid-session, restart it and reload the window.
+
 ### Desktop renderer profiling
 
 `npm run dev:desktop` starts Electron with Chromium remote debugging enabled so

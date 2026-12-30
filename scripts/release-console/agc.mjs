@@ -27,7 +27,48 @@ function jwt(account) {
   });
   return message + "." + signature.toString("base64url");
 }
-export function agc({ account, appId, groupId, revision }, request = fetch) {
+// AppGallery takes epoch milliseconds; the calendar date is the Chinese storefront date.
+export function invitationWindow(now = Date.now()) {
+  const offset = 8 * 3600000;
+  const local = new Date(now + offset);
+  const year = local.getUTCFullYear(),
+    month = local.getUTCMonth() + 2;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const day = Math.min(local.getUTCDate(), lastDay);
+  return {
+    startTime: Math.floor(now / 1000) * 1000,
+    endTime: Date.UTC(year, month, day, 23, 59, 59) - offset,
+  };
+}
+function apiError(method, path, code, message) {
+  const safeCode = /^-?\d{1,16}$/.test(String(code)) ? String(code) : "异常状态";
+  const prefix = `AGC ${method} ${path} 返回 ${safeCode}`;
+  if (["203489281", "1"].includes(safeCode)) {
+    // Never echo the vendor's free-form message: it can contain user-provided data.
+    const fields = [
+      "startTime",
+      "endTime",
+      "displayArea",
+      "groupInfos",
+      "groupId",
+      "testDesc",
+      "pkgId",
+      "versionId",
+      "needShareLink",
+      "needNotify",
+    ].filter((field) => String(message).includes(field));
+    const hint = fields.length ? "：" + fields.join("、") : "，请检查必填项、长度及枚举值";
+    return new InputError(`${prefix} · 字段校验失败${hint}`);
+  }
+  if (["204144806", "2"].includes(safeCode))
+    return new InputError(`${prefix} · 未获授权，请检查服务账号的应用范围和角色`);
+  return new InputError(`${prefix}，请核对该步骤的华为接口错误码和版本状态`);
+}
+export function agc(
+  { account, appId, groupId, revision, drafts },
+  request = fetch,
+  uploadRequest = fetch,
+) {
   let token;
   try {
     token = jwt(account);
@@ -63,9 +104,7 @@ export function agc({ account, appId, groupId, revision }, request = fetch) {
     });
     const code = result?.ret?.code ?? result?.rtnCode;
     if (String(code) !== "0")
-      throw new InputError(
-        `AGC ${path} 返回 ${/^-?\d{1,16}$/.test(String(code)) ? code : "异常状态"}，请核对服务账号权限和应用配置`,
-      );
+      throw apiError(method, path, code, result?.ret?.msg ?? result?.rtnDesc);
     return result;
   }
   async function versions() {
@@ -126,6 +165,47 @@ export function agc({ account, appId, groupId, revision }, request = fetch) {
     await versions();
     return { appId, groups: await groupsForApp() };
   }
+  // AGC only accepts this flag when creating the invitation. App-info can omit it,
+  // so only trust a matching receipt from our own opt-out request when it is absent.
+  const optOutKey = () => `harmony:no-self-check:${appId}`;
+  function requireOptOut(versionId, info) {
+    const flags = [info, info.appInfo, info.openTestInfo]
+      .map((v) => v?.onshelfSelfDetect)
+      .filter((v) => v !== undefined);
+    const disabled = flags.length
+      ? flags.every((v) => v === 0 || v === "0")
+      : drafts?.get(optOutKey()) === versionId;
+    if (!disabled)
+      throw new InputError("无法确认此 AGC 草稿已关闭上架自检，请在华为后台核对。未自动提交。");
+  }
+  async function findDraft(list, tag) {
+    const candidates = list.filter((v) => v.releaseType === 6 && v.testType === 3 && v.state === 7);
+    if (!candidates.length) return null;
+    if (candidates.length !== 1)
+      throw new InputError("AGC 有多个待提交的邀请测试草稿，请先在华为后台核对。");
+    const { versionId } = candidates[0];
+    if (typeof versionId !== "string" || !/^\d{1,32}$/.test(versionId))
+      throw new InputError("AGC 草稿编号异常");
+    const info = await api("publish/v3/app-info", {
+      query: { releaseType: 6, versionId },
+    });
+    const { appInfo, openTestInfo } = info;
+    if (
+      appInfo?.versionId !== versionId ||
+      appInfo.releaseState !== 7 ||
+      openTestInfo?.testDesc !== `QianDaoLake ${tag}` ||
+      appInfo.versionNumber ||
+      candidates[0].packageList?.length
+    )
+      throw new InputError(
+        "AGC 已有其他版本或已关联软件包的草稿，请先在华为后台核对，不会覆盖或重复创建。",
+      );
+    requireOptOut(versionId, info);
+    const groups = openTestInfo.testTaskInfo?.groupInfos ?? [];
+    if (groups.some((g) => Number(g.bind) === 1 && g.groupId !== groupId))
+      throw new InputError("该草稿已绑定其他测试群组，不会替换。");
+    return versionId;
+  }
   async function check(tag) {
     const list = await versions();
     const code = versionCode(tag);
@@ -133,17 +213,22 @@ export function agc({ account, appId, groupId, revision }, request = fetch) {
       throw new InputError("鸿蒙已存在相同或更高的版本，请提高版本号");
     const group = (await groupsForApp()).find((g) => g.groupId === groupId);
     if (!group)
-      throw new InputError("AGC 原邀请测试群组不可用，请在「鸿蒙账号配置」重新选择群组。");
-    return { appId, ...group, revision };
+      throw new InputError("AGC 原邀请测试群组不可用，请在「鸿蒙发布配置」重新选择群组。");
+    const draftVersionId = await findDraft(list, tag);
+    return { appId, ...group, revision, ...(draftVersionId ? { draftVersionId } : {}) };
   }
-  async function submit(task, path, progress) {
+  async function checkApproval(task) {
     const group = await check(task.tag);
     if (
       group.groupId !== task.group?.groupId ||
       group.appId !== task.group.appId ||
-      group.revision !== task.group.revision
+      group.revision !== task.group.revision ||
+      group.draftVersionId !== task.group.draftVersionId
     )
-      throw new InputError("AGC 服务账号、应用或测试群组已变化，请重新预检");
+      throw new InputError("AGC 服务账号、应用、草稿或测试群组已变化，请重新预检");
+    return group;
+  }
+  async function uploadPackage(task, path) {
     const fileName = `QianDaoLake-${task.tag.slice(1)}.app`,
       file = await openAsBlob(path);
     const { urlInfo } = await api("publish/v2/upload-url/for-obs", {
@@ -157,7 +242,7 @@ export function agc({ account, appId, groupId, revision }, request = fetch) {
     const url = new URL(urlInfo.url);
     if (url.protocol !== "https:" || urlInfo.method !== "PUT" || !urlInfo.objectId)
       throw new InputError("AGC 未返回有效上传地址");
-    const upload = await fetch(url, {
+    const upload = await uploadRequest(url, {
       method: "PUT",
       headers: urlInfo.headers,
       body: file,
@@ -165,17 +250,15 @@ export function agc({ account, appId, groupId, revision }, request = fetch) {
       redirect: "error",
     });
     if (upload.status !== 200) throw new InputError("AGC APP 上传失败");
-    const testDesc = `QianDaoLake ${task.tag}`;
-    const { versionId } = await api("publish/v2/test/app/version", {
-      body: { releaseType: 6, testType: 3, testDesc },
-    });
-    if (!versionId) throw new InputError("AGC 未返回测试版本号，请勿重复提交");
-    progress(`已创建 AGC 测试版本 ${versionId}，正在核对软件包`);
+    return { fileName, objectId: urlInfo.objectId };
+  }
+  async function compilePackage(versionId, file, progress) {
     const { pkgVersion } = await api("publish/v2/test/version/pkg", {
-      body: { distributeMode: 2, file: { fileName, objectId: urlInfo.objectId } },
+      body: { distributeMode: 2, file },
     });
     const pkgId = pkgVersion?.[0];
     if (!pkgId) throw new InputError("AGC 软件包登记失败");
+    progress(`AGC 解析软件包 ${pkgId} · 测试版本 ${versionId}`, "checking");
     for (let i = 0; ; i++) {
       const { pkgStateList } = await api("publish/v3/package/compile/status", {
         query: { pkgIds: pkgId },
@@ -186,17 +269,46 @@ export function agc({ account, appId, groupId, revision }, request = fetch) {
         throw new InputError(`AGC 包解析失败或超时，核对测试版本 ${versionId}`);
       await wait(10000);
     }
+    return pkgId;
+  }
+  async function submit(task, path, progress) {
+    await checkApproval(task);
+    const file = await uploadPackage(task, path);
+    const group = await checkApproval(task);
+    const testDesc = `QianDaoLake ${task.tag}`;
+    const versionId =
+      group.draftVersionId ??
+      (
+        await api("publish/v2/test/app/version", {
+          body: { releaseType: 6, testType: 3, testDesc, onshelfSelfDetect: 0 },
+        })
+      ).versionId;
+    if (!versionId) throw new InputError("AGC 未返回测试版本号，请勿重复提交");
+    if (!group.draftVersionId) drafts?.put(optOutKey(), versionId);
+    progress(
+      `${group.draftVersionId ? "复用" : "已创建"} AGC 测试版本 ${versionId}，正在核对软件包`,
+    );
+    const pkgId = await compilePackage(versionId, file, progress);
+    if (group.draftVersionId) await checkApproval(task);
+    progress(`AGC 更新邀请测试时间、展示区域和测试群组 · ${versionId}`, "checking");
     await api("publish/v2/test/app/version", {
       method: "PUT",
       body: {
         versionId,
         pkgId,
         openTestInfo: {
+          ...invitationWindow(),
           testDesc,
-          testTaskInfo: { groupInfos: [{ groupId, groupName: group.groupName, bind: 1 }] },
+          testTaskInfo: {
+            groupInfos: [{ groupId, groupName: group.groupName, bind: 1 }],
+            displayArea: "1",
+            needShareLink: 1,
+            needNotify: 1,
+          },
         },
       },
     });
+    progress(`AGC 仅提交邀请测试审核，不开启上架自检 · ${versionId}`, "checking");
     await api("publish/v2/test/app/version/submit", { body: { versionId } });
     return { versionId, appId };
   }
@@ -215,6 +327,7 @@ export function agc({ account, appId, groupId, revision }, request = fetch) {
   return { discover, check, submit, status };
 }
 export function reviewResult(state) {
+  if (state === 7) return ["review", "AGC 仍显示准备提交，尚未确认进入审核，请核对草稿"];
   if (state === 0) return ["success", "AGC 已核实邀请测试生效"];
   if ([1, 8, 13].includes(state)) return ["failure", "AGC 审核未通过，请在开发者中心查看原因"];
   if ([2, 10, 11].includes(state)) return ["cancelled", "AGC 已停止或撤销测试"];

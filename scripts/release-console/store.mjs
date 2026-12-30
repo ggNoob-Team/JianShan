@@ -1,3 +1,5 @@
+import { harmonySigning } from "./harmony-signing.mjs";
+import { hapStorage } from "./hap-storage.mjs";
 import { harmonyAccount } from "./harmony-account.mjs";
 import { randomUUID } from "node:crypto";
 import { coordinator, approve } from "./coordinator.mjs";
@@ -6,6 +8,7 @@ import { InputError, checkRun, manual, plan, targets } from "./plan.mjs";
 
 export function store(path, github, dependencies, harmonyOptions) {
   const db = new DatabaseSync(path);
+  const uploadWaiters = new Map();
   db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, batch TEXT NOT NULL, tag TEXT NOT NULL, sha TEXT NOT NULL, target TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, runId INTEGER, created INTEGER NOT NULL, updated INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, task INTEGER NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, time INTEGER NOT NULL);
@@ -61,6 +64,14 @@ export function store(path, github, dependencies, harmonyOptions) {
       );
     });
     Object.assign(row, { state, detail, runId });
+    if (
+      ["desktop", "windows", "macos"].includes(row.target) &&
+      uploadWaiters.has(row.batch) &&
+      !active().some((other) => other.id === row.id)
+    ) {
+      uploadWaiters.get(row.batch)();
+      uploadWaiters.delete(row.batch);
+    }
   }
   const active = () =>
     db
@@ -68,15 +79,16 @@ export function store(path, github, dependencies, harmonyOptions) {
         "SELECT * FROM ledger WHERE state IN ('queued','dispatching','running','waiting','checking','approved','approval') ORDER BY id",
       )
       .all();
-  const { client, ...harmony } = harmonyAccount(
-    {
-      get,
-      put,
-      busy: () => active().some((row) => row.target === "prepare" || row.target === "harmony"),
-    },
-    harmonyOptions,
-  );
-  const ops = dependencies ?? coordinator(github, client);
+  const storage = {
+    get,
+    put,
+    busy: () => active().some((row) => row.target === "prepare" || row.target === "harmony"),
+  };
+  const { client, ...harmony } = harmonyAccount(storage, harmonyOptions);
+  const signing = harmonySigning(storage, harmonyOptions);
+  const haps = hapStorage(harmonyOptions?.hapDir);
+  const ops =
+    dependencies ?? coordinator(github, client, signing, haps, harmonyOptions?.worker, history);
   for (const row of active()) {
     if (
       !row.target.startsWith("install:") &&
@@ -86,7 +98,10 @@ export function store(path, github, dependencies, harmonyOptions) {
       if (row.state === "queued") update(row, "cancelled", "该发布项已下线，未派发");
       else update(row, "unknown", "该发布项已下线，请在 Actions 核对之前的任务");
     } else if (row.state === "approved") update(row, "approval", "后台重启，请重新确认主服务操作");
-    else if (["dispatching", "checking"].includes(row.state))
+    else if (
+      ["dispatching", "checking"].includes(row.state) ||
+      (row.state === "running" && !row.runId)
+    )
       update(row, "unknown", "进程中断，需核对远程结果，未自动重发");
   }
   function history() {
@@ -159,9 +174,11 @@ export function store(path, github, dependencies, harmonyOptions) {
     plan({ tag, selected, sha: "0".repeat(40) });
     if (options(batch)) return batch;
     if (active().length) throw new InputError("已有任务执行中，请等待结束");
-    const spec = approve(input, await ops.inspect({ tag, selected }));
+    const spec = approve(input, await ops.inspect({ tag, selected, hapOnly: input.hapOnly }));
     return atomic(() => {
       if (options(batch)) return batch;
+      if (spec.signingRevision !== undefined && signing.status().revision !== spec.signingRevision)
+        throw new InputError("签名配置已变更，请重新预检。");
       if (active().length) throw new InputError("已有任务执行中，请等待结束");
       put("plan:" + batch, JSON.stringify(spec));
       if (input.draft) dismiss(input.draft);
@@ -207,9 +224,26 @@ export function store(path, github, dependencies, harmonyOptions) {
           detail: `${user} · 等待 npm 核验`,
         });
     });
-    update(row, "success", `main 与 ${tag} 已锁定到 ${sha}`);
+    let detail = spec.preview
+      ? `已锁定远端 main ${sha}，未创建标签`
+      : `main 与 ${tag} 已锁定到 ${sha}`;
+    if (spec.retryTagSha)
+      detail = `已确认所选发布内容未变，重试 main ${sha} · 保留 ${tag} → ${spec.retryTagSha}`;
+    update(row, "success", detail);
   }
   const inFlight = new Set();
+  // Compile in parallel, but let the desktop workflow finish writing the same Release first.
+  function waitForDesktop(row) {
+    if (
+      !active().some(
+        (other) =>
+          other.batch === row.batch && ["desktop", "windows", "macos"].includes(other.target),
+      )
+    )
+      return;
+    update(row, "running", "APK 已验签，等待桌面流程结束后再上传至同一 Release");
+    return new Promise((resolve) => uploadWaiters.set(row.batch, resolve));
+  }
   let busy = false;
   async function tick() {
     if (busy) return;
@@ -267,15 +301,32 @@ export function store(path, github, dependencies, harmonyOptions) {
       return;
     }
     update(row, "checking", `${instance.user} 正在安装、重启并核对版本及端口`);
-    const detail = await ops.apply(npm, instance, approved);
+    const detail = await ops.apply({ ...npm, retryTagSha: spec.retryTagSha }, instance, approved);
     update(row, "success", detail);
     return;
   }
   async function runBuild(row, task) {
     const { target: key, tag } = row;
-    update(row, "checking", "正在本机隔离目录安装依赖、构建并核验签名");
-    const receipt = await ops.build(task, (message) => update(row, "checking", message));
+    update(row, "running", "正在创建隔离工作区");
+    const receipt = await ops.build(
+      task,
+      (message, state = "running") => update(row, state, message),
+      () => waitForDesktop(row),
+    );
+    if (receipt?.draft) {
+      update(
+        row,
+        "pending",
+        `已核对附件，仍在 GitHub 草稿 #${receipt.draft}，未公开或替换门户下载。`,
+      );
+      return;
+    }
     if (key === "harmony") {
+      if (task.hapOnly) {
+        if (!receipt?.hap) throw new InputError("未取得 HAP 产物");
+        update(row, "built", `未签名 HAP 已生成 · 未送审、未公开 · SHA-256 ${receipt.hap}`);
+        return;
+      }
       if (!receipt?.versionId) throw new InputError("未取得 AGC 提交回执");
       put("agc:" + row.id, JSON.stringify(receipt));
       update(row, "review", `AGC 邀请测试已提交，等待审核 · ${receipt.versionId}`);
@@ -285,29 +336,41 @@ export function store(path, github, dependencies, harmonyOptions) {
     }
     return;
   }
+  function taskFor(row, spec) {
+    const { sha, target: key } = row;
+    const task = plan({ ...spec, sha }).find((t) => t.key === key);
+    return Object.assign(task, {
+      id: row.id,
+      hapOnly: key === "harmony" && spec.hapOnly,
+      preview: key === "harmony" && spec.preview,
+      signingRevision: spec.signingRevision,
+      retryTagSha: spec.retryTagSha,
+      runId: row.runId,
+      assets: spec.assets,
+      overwrite: spec.overwrite,
+      existing: spec.existing,
+      group: spec.group,
+      releaseId: spec.releaseId,
+      publishDraft: spec.publishDraft,
+      desktopSelected: spec.selected.some((target) => target === "windows" || target === "macos"),
+    });
+  }
   async function advance(row) {
-    const { tag, sha, target: key, batch } = row;
+    const { tag, target: key, batch } = row;
     try {
       const spec = options(batch);
       if (!spec) throw new InputError("旧任务缺少确认记录，请人工核对");
       if (key === "prepare") return await prepare(row, spec);
       const prior = active().filter((other) => other.batch === batch && other.id < row.id);
       if (key.startsWith("install:")) return await install(row, prior, spec);
-      const task = plan({ ...spec, sha }).find((t) => t.key === key);
-      Object.assign(task, {
-        runId: row.runId,
-        assets: spec.assets,
-        overwrite: spec.overwrite,
-        existing: spec.existing,
-        group: spec.group,
-      });
+      const task = taskFor(row, spec);
       if (row.state === "queued") {
         if (
-          ["apk", "notes"].includes(key) &&
+          key === "notes" &&
           prior.some((other) => ["desktop", "windows", "macos", "apk"].includes(other.target))
         )
           return;
-        if (key === "harmony" && prior.some((other) => other.target === "apk")) return;
+
         if (task.local) return await runBuild(row, task);
         update(row, "dispatching", "正在向 GitHub 提交");
         const runId = await github.dispatch(task);
@@ -334,6 +397,10 @@ export function store(path, github, dependencies, harmonyOptions) {
       }
       update(row, "checking", "Actions 成功，正在核对发布结果");
       const detail = await github.verify(task);
+      if (detail?.draft) {
+        update(row, "pending", `说明已写入 GitHub 草稿 #${detail.draft}，尚未公开。`);
+        return;
+      }
       if (spec.portal) publishLink(key, tag);
       update(row, "success", detail);
     } catch (e) {
@@ -346,6 +413,13 @@ export function store(path, github, dependencies, harmonyOptions) {
     get,
     put,
     harmony,
+    signing: { status: signing.status, save: signing.save, remove: signing.remove },
+    hap(id) {
+      const row = db
+        .prepare("SELECT tag FROM ledger WHERE id=? AND target='harmony' AND state='built'")
+        .get(id);
+      return row && haps.lookup(id, row.tag);
+    },
     record,
     enqueue,
     tick,

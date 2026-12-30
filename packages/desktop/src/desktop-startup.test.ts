@@ -7,10 +7,9 @@ import { describe, expect, it, vi } from "vitest";
 import { collectStaticImportGraph } from "../../../scripts/test-support/static-import-graph.mts";
 import { DEV_ASSETS_ENDPOINT } from "../scripts/dev-assets.mjs";
 import { runDesktopStartup } from "./desktop-startup";
-import { configureDevHome } from "./features/dev-home.js";
+import { configureDevHome, devBuildBadge } from "./features/dev-home.js";
 import {
   DEV_ASSETS,
-  devBuildBadge,
   devOrigin,
   devRendererUrl,
   isDevResource,
