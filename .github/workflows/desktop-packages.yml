@@ -2,6 +2,11 @@ name: Desktop Packages
 
 on:
   workflow_dispatch:
+    inputs:
+      mac_dev_tag:
+        description: "Build only the isolated ARM64 Mac Dev DMG (e.g. DEV004). Leave empty for Linux."
+        required: false
+        type: string
 
 # A main run finishes. A run cancelled mid-flight leaves CANCELLED checks that
 # paint the commit red.
@@ -16,7 +21,49 @@ env:
   ONNXRUNTIME_NODE_INSTALL: skip
 
 jobs:
+  mac-dev:
+    if: inputs.mac_dev_tag != ''
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      QDL_DEV_BUILD_TAG: ${{ inputs.mac_dev_tag }}
+      EXPO_PUBLIC_PASEO_DEV_COMMIT: ${{ github.sha }}
+      NODE_OPTIONS: --max-old-space-size=8192
+      PASEO_PRECOMPRESS_BROTLI_QUALITY: "3"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.20.0"
+          cache: npm
+      - name: Verify build identity
+        run: |
+          [[ "$QDL_DEV_BUILD_TAG" =~ ^DEV[0-9]{3,}$ ]]
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: node scripts/npm-retry.mjs ci
+      - run: npm run build:desktop:dev
+      - name: Verify the signed app and disk image
+        working-directory: packages/desktop/release-dev
+        run: |
+          app="mac-arm64/QianDaoLake Dev.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = sh.paseo.desktop.dev
+          version=$(node -p 'require("../package.json").version')
+          name="QianDaoLake-Dev-$version-$QDL_DEV_BUILD_TAG-arm64.dmg"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version-$QDL_DEV_BUILD_TAG"
+          codesign --verify --deep --strict "$app"
+          hdiutil verify "$name"
+          shasum -a 256 "$name" > "$name.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mac-arm64-${{ inputs.mac_dev_tag }}
+          path: packages/desktop/release-dev/*.dmg*
+          if-no-files-found: error
+          retention-days: 7
   linux:
+    if: inputs.mac_dev_tag == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

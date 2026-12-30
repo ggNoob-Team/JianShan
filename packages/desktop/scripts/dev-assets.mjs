@@ -15,16 +15,14 @@ import { WebSocket, WebSocketServer } from "ws";
 import { registerDevRunnerShutdownSignals } from "./dev-runner-config.mjs";
 import { waitForMetro } from "./dev-runner-readiness.mjs";
 
-export const DEV_ASSETS_ENDPOINT = Object.freeze({
-  ip: "1.14.71.109",
-  port: 18454,
-  certificateSha256: "97a55d83dc0f90390dcc0eff6e8d040011770874ec78878b73e64c822820d08f",
-});
+export const DEV_ASSETS_ENDPOINT = Object.freeze(
+  JSON.parse(readFileSync(new URL("../src/features/dev-assets.json", import.meta.url), "utf8")),
+);
 
 const authority = `${DEV_ASSETS_ENDPOINT.ip}:${DEV_ASSETS_ENDPOINT.port}`;
 const origin = `https://${authority}`;
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const metroPort = 18084;
+const metroPort = Number(process.env.QDL_METRO_PORT ?? "18084");
 const metro = `http://127.0.0.1:${metroPort}`;
 const compress = promisify(gzip);
 const staticFiles = [
@@ -54,6 +52,8 @@ export function liveExpoEnv(env, label = "Dev-Live") {
     PASEO_WEB_PLATFORM: "electron",
     PASEO_SHARED_DEV_ASSETS: "1",
     EXPO_PUBLIC_PASEO_DEV_BUILD_LABEL: label,
+    EXPO_PUBLIC_PASEO_DEV_COMMIT: env.QDL_DEV_COMMIT ?? "",
+    EXPO_UNSTABLE_HEADLESS: "1",
     NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --dns-result-order=ipv4first`.trim(),
   };
 }
@@ -281,7 +281,10 @@ async function main() {
   const child = spawn(process.execPath, liveMetroArgs(metroPort), {
     cwd: path.join(root, "packages/app"),
     stdio: ["ignore", "inherit", "inherit"],
-    env: liveExpoEnv({ HOME: homedir(), PATH: process.env.PATH }),
+    env: liveExpoEnv(
+      { HOME: homedir(), PATH: process.env.PATH, QDL_DEV_COMMIT: process.env.QDL_DEV_COMMIT },
+      process.env.QDL_DEV_LABEL,
+    ),
   });
   registerDevRunnerShutdownSignals({ signalSource: process, stop: () => controller.abort() });
   child.once("exit", () => {

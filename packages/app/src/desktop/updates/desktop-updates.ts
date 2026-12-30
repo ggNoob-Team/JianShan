@@ -31,6 +31,18 @@ export interface DesktopAppUpdateInstallResult {
   errorMessage?: string | null;
 }
 
+export type DevHotStatus = "connected" | "disconnected" | "connecting";
+
+export function describeDevRenderer(
+  shellVersion: string | null | undefined,
+  protocol: string,
+  status?: DevHotStatus,
+) {
+  if (!shellVersion || !/-DEV[0-9]+$/i.test(shellVersion)) return null;
+  if (protocol !== "https:") return { source: "bundled", hot: "off" } as const;
+  return { source: "remote", hot: status ?? "unknown" } as const;
+}
+
 export interface DesktopRuntimeInfo {
   appVersion: string | null;
   runningUnderARM64Translation: boolean;

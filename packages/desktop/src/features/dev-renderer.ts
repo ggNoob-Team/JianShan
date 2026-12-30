@@ -96,9 +96,14 @@ export function devMenu(profile: DevProfile | null): MenuItemConstructorOptions 
 
 export function createDevSession(profile: DevProfile): Electron.Session {
   const origin = devOrigin(profile);
-  const isolated = session.fromPartition(`persist:dev-${profile.certificateSha256}`, {
-    cache: false,
-  });
+  const isolated = session.fromPartition(
+    profile.accessToken
+      ? `persist:dev-${profile.certificateSha256}`
+      : "persist:qiandaolake-dev-renderer",
+    {
+      cache: false,
+    },
+  );
   isolated.setCertificateVerifyProc((request, done) => {
     if (request.hostname !== profile.ip) {
       done(-3);
