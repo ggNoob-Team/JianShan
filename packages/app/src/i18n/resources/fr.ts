@@ -2569,6 +2569,8 @@ export const fr: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch:
+      "Mettez à jour cet hôte pour changer de fournisseur dans une conversation existante.",
     title: "Sélectionner le fournisseur",
     selectModel: "Sélectionner le modèle",
     selectedModel: "Sélectionner le modèle ({{model}})",

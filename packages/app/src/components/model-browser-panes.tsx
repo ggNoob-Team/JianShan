@@ -105,6 +105,7 @@ export interface ModelPickerActions {
 }
 
 export interface DesktopModelPickerProps extends ModelPickerActions {
+  startOnCurrentProvider?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchorRef: RefObject<View | null>;
@@ -124,6 +125,7 @@ export interface DesktopModelPickerProps extends ModelPickerActions {
  * for as long as it is open.
  */
 export function DesktopModelPicker({
+  startOnCurrentProvider,
   open,
   onOpenChange,
   anchorRef,
@@ -175,6 +177,7 @@ export function DesktopModelPicker({
     >
       <KeyboardToggleClose actionId={toggleActionId} onClose={close} />
       <ModelPickerBody
+        startOnCurrentProvider={startOnCurrentProvider}
         input={input}
         pickerHeight={height}
         serverId={serverId}
@@ -187,12 +190,14 @@ export function DesktopModelPicker({
 
 /** Mounted only while the popover is open, so every open starts from the current selection. */
 function ModelPickerBody({
+  startOnCurrentProvider,
   input,
   pickerHeight,
   serverId,
   keyboardHandlerRef,
   ...actions
 }: ModelPickerActions & {
+  startOnCurrentProvider?: boolean;
   input: ModelPickerInput<AgentProfilePickerRow>;
   pickerHeight: number;
   serverId: string | null;
@@ -222,6 +227,8 @@ function ModelPickerBody({
     ],
   );
   const [state, setState] = useState(() => createModelPickerState(input));
+  // Live chats open on their current model list. Back reveals the same provider rail as a draft.
+  const [showProviders, setShowProviders] = useState(!startOnCurrentProvider);
   const [searchResetKey, bumpSearchResetKey] = useReducer((key: number) => key + 1, 0);
   const searchInputRef = useRef<EditingTextInputHandle | null>(null);
   const projection = useMemo(() => projectModelPicker(input, state), [input, state]);
@@ -243,6 +250,7 @@ function ModelPickerBody({
       switch (result.kind) {
         case "state":
           if (result.state.query !== state.query) bumpSearchResetKey();
+          if (result.state.focus === "rail") setShowProviders(true);
           setState(result.state);
           focusSearch();
           return true;
@@ -270,9 +278,32 @@ function ModelPickerBody({
     };
   }, [keyboardHandlerRef]);
 
+  const goBack = useCallback(() => {
+    setShowProviders(true);
+    setState((current) => ({ ...current, focus: "rail", activeKey: null }));
+    focusSearch();
+  }, [focusSearch]);
+  const detail =
+    !showProviders && projection.layout === "twoPane" && "providerId" in projection.pane
+      ? projection.pane
+      : null;
   const header = useMemo<SheetHeader>(
     () => ({
-      title: t("modelSelector.models"),
+      title: detail?.label ?? t("modelSelector.models"),
+      back: detail
+        ? { onPress: goBack, accessibilityLabel: t("settings.providers.detail.backToProviders") }
+        : undefined,
+      leading: detail ? (
+        <ModelProviderGlyph provider={detail.providerId} serverId={serverId} size={ICON_SIZE.sm} />
+      ) : undefined,
+      actions:
+        detail && serverId ? (
+          <CustomizeProviderButton
+            serverId={serverId}
+            providerId={detail.providerId}
+            providerLabel={detail.label}
+          />
+        ) : undefined,
       search: {
         onChange: (query) => dispatch({ kind: "query", query }),
         placeholder:
@@ -285,7 +316,7 @@ function ModelPickerBody({
         testID: "model-search-input",
       },
     }),
-    [dispatch, input.profiles, searchResetKey, t],
+    [detail, dispatch, goBack, input.profiles, searchResetKey, serverId, t],
   );
 
   const handleSelectRail = useCallback(
@@ -317,42 +348,31 @@ function ModelPickerBody({
   );
 
   const isSearching = projection.pane.kind === "search" || projection.pane.kind === "noMatches";
-  let body: ReactNode;
-  if (isSearching || projection.layout === "singlePane") {
-    body = (
-      <ListPane
-        projection={projection}
-        pickerHeight={pickerHeight}
-        query={state.query}
-        serverId={serverId}
-        input={input}
-        onToggleFold={handleToggleFold}
-        onActivate={handleActivate}
-        actions={stableActions}
-      />
-    );
-  } else {
-    body = (
-      <View style={styles.panes}>
-        <Rail projection={projection} serverId={serverId} onSelectRail={handleSelectRail} />
-        <ListPane
-          projection={projection}
-          pickerHeight={pickerHeight}
-          query={state.query}
-          serverId={serverId}
-          input={input}
-          onToggleFold={handleToggleFold}
-          onActivate={handleActivate}
-          actions={stableActions}
-        />
-      </View>
-    );
-  }
-
+  const list = (
+    <ListPane
+      headerInSheet={Boolean(detail)}
+      projection={projection}
+      pickerHeight={pickerHeight}
+      query={state.query}
+      serverId={serverId}
+      input={input}
+      onToggleFold={handleToggleFold}
+      onActivate={handleActivate}
+      actions={stableActions}
+    />
+  );
+  const showRail = !detail && !isSearching && projection.layout === "twoPane";
   return (
     <View style={styles.root} testID="model-picker">
       <InlineHeaderView header={header} />
-      {body}
+      {showRail ? (
+        <View style={styles.panes}>
+          <Rail projection={projection} serverId={serverId} onSelectRail={handleSelectRail} />
+          {list}
+        </View>
+      ) : (
+        list
+      )}
     </View>
   );
 }
@@ -588,6 +608,7 @@ function paneShowsHeader(pane: ModelPickerPane<AgentProfilePickerRow>): boolean 
 }
 
 function ListPane({
+  headerInSheet,
   projection,
   pickerHeight,
   query,
@@ -597,6 +618,7 @@ function ListPane({
   onActivate,
   actions,
 }: {
+  headerInSheet: boolean;
   projection: ModelPickerProjection<AgentProfilePickerRow>;
   pickerHeight: number;
   /** Each query is a new result list, which opens at its top. */
@@ -683,7 +705,9 @@ function ListPane({
 
   return (
     <View style={styles.listPane} testID="model-picker-list">
-      <ListPaneHeader pane={pane} serverId={serverId} onEditProfiles={actions.onEditProfiles} />
+      {!headerInSheet ? (
+        <ListPaneHeader pane={pane} serverId={serverId} onEditProfiles={actions.onEditProfiles} />
+      ) : null}
       {entries.length > 0 ? (
         <PaneFlatList
           key={paneListKey}

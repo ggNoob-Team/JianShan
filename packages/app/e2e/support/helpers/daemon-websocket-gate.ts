@@ -109,8 +109,9 @@ function stripAssistantMessageId(
   return JSON.stringify(envelope);
 }
 
-function stripCanonicalSubmittedPrompts(
+function stripHostFeature(
   text: string | null,
+  feature: "canonicalSubmittedPrompts" | "providerSwitching",
   enabled: boolean,
   messageType: unknown,
 ): string | null {
@@ -121,7 +122,7 @@ function stripCanonicalSubmittedPrompts(
   };
   const payload = envelope.message?.payload ?? envelope.payload;
   if (payload?.status !== "server_info" || !payload.features) return null;
-  delete payload.features.canonicalSubmittedPrompts;
+  delete payload.features[feature];
   return JSON.stringify(envelope);
 }
 
@@ -296,7 +297,10 @@ function recordClientRequest(
 }
 
 /** Gates the shared E2E daemon, or the daemon on `port` for a spec that runs its own. */
-export async function installDaemonWebSocketGate(page: Page, options: { port?: number } = {}) {
+export async function installDaemonWebSocketGate(
+  page: Page,
+  options: { port?: number; omitProviderSwitching?: boolean } = {},
+) {
   let acceptingConnections = true;
   let reconnectWithFreshClient = false;
   let suppressAgentStream = false;
@@ -465,9 +469,18 @@ export async function installDaemonWebSocketGate(page: Page, options: { port?: n
     apply(stripAssistantMessageId(current, stripAssistantMessageIds, serverMessage?.type));
     apply(rewriteShellToolCommand(current, shellToolCommandOverride));
     apply(
-      stripCanonicalSubmittedPrompts(
+      stripHostFeature(
         current,
+        "canonicalSubmittedPrompts",
         stripCanonicalSubmittedPromptsFeature,
+        serverMessage?.type,
+      ),
+    );
+    apply(
+      stripHostFeature(
+        current,
+        "providerSwitching",
+        options.omitProviderSwitching === true,
         serverMessage?.type,
       ),
     );

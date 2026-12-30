@@ -2544,6 +2544,7 @@ export const ru: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch: "Обновите этот хост, чтобы переключать провайдеров в текущем чате.",
     title: "Выберите провайдера",
     selectModel: "Выберите модель",
     selectedModel: "Выберите модель ({{model}})",

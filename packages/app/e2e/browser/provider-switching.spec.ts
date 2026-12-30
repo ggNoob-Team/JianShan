@@ -16,6 +16,7 @@ import {
   submitMessage,
   submitMessageWithButton,
 } from "../support/helpers/composer";
+import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-gate";
 import { connectDaemonClient } from "../support/helpers/daemon-client-loader";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import { approveClientPluginsInUi } from "../support/helpers/plugin-execution-approval";
@@ -186,9 +187,10 @@ async function stageProviderDesktop(
   await openModelPicker(page);
   const picker = page.getByTestId("combobox-desktop-container");
   const backButton = picker.getByTestId("sheet-header-back");
-  if (await backButton.isVisible()) {
-    await backButton.click();
-  }
+  await expect(backButton).toBeVisible();
+  await expect(picker.getByTestId("model-picker-rail")).toHaveCount(0);
+  await backButton.click();
+  await expect(picker.getByTestId("model-picker-rail")).toBeVisible();
   await drillIntoProvider(page, providerId);
   await selectModelRow(page, { provider: providerId, modelId });
   await expect(page.getByTestId("staged-provider-switch-banner")).toHaveCount(0);
@@ -319,9 +321,7 @@ test.describe.serial("Provider switching in chat", () => {
         await openModelPicker(page);
         const picker = page.getByTestId("combobox-desktop-container");
         const backButton = picker.getByTestId("sheet-header-back");
-        if (await backButton.isVisible()) {
-          await backButton.click();
-        }
+        await backButton.click();
         await drillIntoProvider(page, "mock");
         await selectModelRow(page, { provider: "mock", modelId: "one-minute-stream" });
         await expect(page.getByTestId("staged-provider-switch-banner")).toHaveCount(0);
@@ -442,6 +442,41 @@ test.describe.serial("Provider switching in chat", () => {
         await expect(
           reloadedDirect.getByRole("button", { name: "Rewind to this message", exact: true }),
         ).toHaveCount(0);
+      });
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  test("an older host still shows all providers and explains why an existing chat cannot switch", async ({
+    page,
+  }) => {
+    const gate = await installDaemonWebSocketGate(page, { omitProviderSwitching: true });
+    const workspace = await seedMockAgentWorkspace({
+      clientName: "Provider switch test",
+      repoPrefix: "provider-switch-legacy-",
+      title: "Legacy host picker",
+      model: "ten-second-stream",
+      modeId: "load-test",
+    });
+    try {
+      await openAgentRoute(page, workspace);
+      await approveClientPluginsInUi(page, [DIRECT_PROVIDER.pluginId]);
+      await expectComposerVisible(page);
+      await stageDirectProviderDesktop(page);
+      await expect(
+        page.getByText("Update this host to switch providers in an existing chat.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expectComposerModel(page, "Ten second stream");
+      expect(gate.getClientRequestCount("agent.provider.switch.request")).toBe(0);
+      expect(gate.getClientRequestCount("set_agent_model_request")).toBe(0);
+      await expectWorkspaceAgentConfiguration(workspace, {
+        id: workspace.agentId,
+        provider: "mock",
+        model: "ten-second-stream",
+        modeId: "load-test",
       });
     } finally {
       await workspace.cleanup();

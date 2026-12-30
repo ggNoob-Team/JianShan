@@ -145,6 +145,7 @@ interface ControlledAgentControlsProps {
   onSelectThinkingOption?: (thinkingOptionId: string) => void;
   disabled?: boolean;
   modelLocked?: boolean;
+  startOnCurrentProvider?: boolean;
   isModelLoading?: boolean;
   modelSelectorProviders?: ProviderSelectorProvider[];
   agentProfiles?: AgentProfilePicker | null;
@@ -481,6 +482,7 @@ function ControlledAgentControls({
   onSelectThinkingOption,
   disabled = false,
   modelLocked,
+  startOnCurrentProvider,
   isModelLoading = false,
   modelSelectorProviders,
   agentProfiles = null,
@@ -714,6 +716,7 @@ function ControlledAgentControls({
       >
         {!presentation.foldControls ? (
           <DesktopAgentControlsContent
+            startOnCurrentProvider={startOnCurrentProvider}
             provider={provider}
             selectedModelId={selectedModelId}
             thinkingItems={items.thinking}
@@ -815,6 +818,7 @@ interface AgentControlsContentProps {
 }
 
 interface DesktopAgentControlsContentProps extends AgentControlsContentProps {
+  startOnCurrentProvider?: boolean;
   openSelector: string | null;
   handleSheetOpenChange: (id: string | null) => void;
   handleDesktopModelSelect: (providerId: string, modelId: string) => void;
@@ -884,6 +888,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
       {canSelectModel ? (
         <View style={styles.modelControl}>
           <CombinedModelSelector
+            startOnCurrentProvider={props.startOnCurrentProvider}
             providers={modelSelectorProviders}
             selectedProvider={provider}
             selectedModel={selectedModelId ?? ""}
@@ -1138,7 +1143,6 @@ function resolveControlledAgentControlsProps(input: {
   selectedModelId: string | null;
   selectedThinkingId: string | null;
   thinkingOptions: AgentControlOption[];
-  supportsProviderSwitching: boolean;
   handleSelectProviderAndModel: (provider: string, modelId: string) => void;
   snapshotIsLoading: boolean;
   selectedProviderIsLoading: boolean;
@@ -1148,9 +1152,7 @@ function resolveControlledAgentControlsProps(input: {
     selectedModelId: input.selectedModelId ?? undefined,
     selectedThinkingOptionId: input.selectedThinkingId ?? undefined,
     thinkingOptions: input.thinkingOptions.length > 0 ? input.thinkingOptions : undefined,
-    onSelectProviderAndModel: input.supportsProviderSwitching
-      ? input.handleSelectProviderAndModel
-      : undefined,
+    onSelectProviderAndModel: input.handleSelectProviderAndModel,
     isModelLoading: input.snapshotIsLoading || input.selectedProviderIsLoading,
   };
 }
@@ -1217,6 +1219,7 @@ export const AgentControls = memo(function AgentControls({
     activeStagedSwitch,
   } = useModelSwitchState(serverId, agentId, agent, supportsProviderSwitching);
   const toast = useToast();
+  const { t } = useTranslation();
   const liveModeControl = useLiveAgentModeControl(serverId, agentId);
 
   const {
@@ -1248,7 +1251,8 @@ export const AgentControls = memo(function AgentControls({
     [effectiveProvider, models],
   );
   const agentModelSelectorProviders = useMemo(() => {
-    if (supportsProviderSwitching && snapshotEntries && snapshotEntries.length > 0) {
+    // Browsing uses the same catalog as a new chat. Only committing a different provider needs host support.
+    if (snapshotEntries?.length) {
       const selectable = buildSelectableProviderSelectorProviders(snapshotEntries, {
         selectedProvider: effectiveProvider ?? null,
       });
@@ -1267,7 +1271,6 @@ export const AgentControls = memo(function AgentControls({
     effectiveProvider,
     snapshotEntries,
     snapshotSelectedEntry,
-    supportsProviderSwitching,
   ]);
 
   const modelSelection = resolveAgentModelSelectionWithStagedSwitch({
@@ -1376,6 +1379,7 @@ export const AgentControls = memo(function AgentControls({
       if (!agentProvider || isModelLocked()) return;
       if (!supportsProviderSwitching) {
         if (nextProvider === agentProvider) applyLiveModel(modelId);
+        else toast.error(t("modelSelector.updateHostToSwitch"));
         return;
       }
       const draft = buildStagedProviderSwitchDraft({
@@ -1398,6 +1402,8 @@ export const AgentControls = memo(function AgentControls({
       serverId,
       isModelLocked,
       supportsProviderSwitching,
+      toast,
+      t,
       applyLiveModel,
       liveModeId,
       liveThinkingId,
@@ -1634,10 +1640,8 @@ export const AgentControls = memo(function AgentControls({
   );
 
   const handleModelSelectorOpen = useCallback(() => {
-    refetchSnapshotIfStale(supportsProviderSwitching ? undefined : effectiveProvider, {
-      fixedProvider: !supportsProviderSwitching,
-    });
-  }, [effectiveProvider, refetchSnapshotIfStale, supportsProviderSwitching]);
+    refetchSnapshotIfStale();
+  }, [refetchSnapshotIfStale]);
 
   const handleRetryModelProvider = useCallback(
     (provider: AgentProvider) => {
@@ -1656,7 +1660,6 @@ export const AgentControls = memo(function AgentControls({
     selectedModelId: modelSelection.activeModelId,
     selectedThinkingId: modelSelection.selectedThinkingId,
     thinkingOptions,
-    supportsProviderSwitching,
     handleSelectProviderAndModel,
     snapshotIsLoading,
     selectedProviderIsLoading,
@@ -1670,6 +1673,7 @@ export const AgentControls = memo(function AgentControls({
           {profileEditor.element}
           <ControlledAgentControls
             {...resolvedControlProps}
+            startOnCurrentProvider
             modelSelectorProviders={agentModelSelectorProviders}
             modelOptions={modelOptions}
             onSelectModel={handleSelectModel}
