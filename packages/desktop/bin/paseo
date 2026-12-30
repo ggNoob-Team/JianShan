@@ -21,7 +21,11 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)
 RESOURCES_DIR=$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)
 
 MACOS_DIR="${RESOURCES_DIR}/../MacOS"
-MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/QianDaoLake Helper (Plugin).app/Contents/MacOS/QianDaoLake Helper (Plugin)"
+PRODUCT="QianDaoLake"
+if [ -x "${MACOS_DIR}/QianDaoLake Dev" ]; then
+  PRODUCT="QianDaoLake Dev"
+fi
+MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/${PRODUCT} Helper (Plugin).app/Contents/MacOS/${PRODUCT} Helper (Plugin)"
 
 # macOS CLI invocations must enter Electron through the Plugin Helper: it runs
 # as an LSUIElement agent (avoiding main APPL Dock/UI lifecycle inheritance)
@@ -29,7 +33,7 @@ MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/QianDaoLake Helper (Plug
 # forked plugin workers can load third-party native .node addons.
 if [ -d "${MACOS_DIR}" ]; then
   if [ ! -x "${MACOS_HELPER_EXECUTABLE}" ]; then
-    echo "Bundled QianDaoLake Helper (Plugin) executable not found at ${MACOS_HELPER_EXECUTABLE}" >&2
+    echo "Bundled ${PRODUCT} Helper (Plugin) executable not found at ${MACOS_HELPER_EXECUTABLE}" >&2
     exit 1
   fi
   APP_EXECUTABLE="${MACOS_HELPER_EXECUTABLE}"
@@ -44,5 +48,9 @@ fi
 
 RUNNER_PATH="${RESOURCES_DIR}/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js"
 CLI_ENTRYPOINT="${RESOURCES_DIR}/app.asar/node_modules/@getpaseo/cli/dist/index.js"
+
+if [ "$PRODUCT" = "QianDaoLake Dev" ]; then
+  CLI_ENTRYPOINT="${RESOURCES_DIR}/app.asar/dist/features/dev-cli.js"
+fi
 
 exec env ELECTRON_RUN_AS_NODE=1 PASEO_NODE_ENV=production PASEO_CLI="${SCRIPT_PATH}" "${APP_EXECUTABLE}" --disable-warning=DEP0040 "${RUNNER_PATH}" node-script "${CLI_ENTRYPOINT}" "$@"

@@ -69,7 +69,7 @@ function assertExecutable(filePath, label) {
 
 function getExecutablePath(appPath) {
   if (process.platform === "darwin") {
-    return path.join(appPath, "Contents", "MacOS", EXECUTABLE_NAME);
+    return getMacMainExecutablePath(appPath);
   }
 
   if (process.platform === "win32") {
@@ -92,11 +92,16 @@ function getCliShimPath(appPath) {
 }
 
 function getMacMainExecutablePath(appPath) {
-  return path.join(appPath, "Contents", "MacOS", EXECUTABLE_NAME);
+  return path.join(appPath, "Contents", "MacOS", path.basename(appPath, ".app"));
 }
 
 function getMacHelperBundlePath(appPath, suffix = "") {
-  return path.join(appPath, "Contents", "Frameworks", `${EXECUTABLE_NAME} Helper${suffix}.app`);
+  return path.join(
+    appPath,
+    "Contents",
+    "Frameworks",
+    `${path.basename(appPath, ".app")} Helper${suffix}.app`,
+  );
 }
 
 function getMacHelperExecutablePath(appPath, suffix = "") {
@@ -104,7 +109,7 @@ function getMacHelperExecutablePath(appPath, suffix = "") {
     getMacHelperBundlePath(appPath, suffix),
     "Contents",
     "MacOS",
-    `${EXECUTABLE_NAME} Helper${suffix}`,
+    `${path.basename(appPath, ".app")} Helper${suffix}`,
   );
 }
 
@@ -380,29 +385,30 @@ function readDarwinSipStatus(runSync) {
 }
 
 function assertDarwinBundleEntitlements(appPath, { runSync, log }) {
+  const product = path.basename(appPath, ".app");
   const expectedBundles = [
     {
-      label: `${EXECUTABLE_NAME}.app`,
+      label: `${product}.app`,
       bundlePath: appPath,
       expectedKeys: ["com.apple.security.cs.allow-jit", "com.apple.security.device.audio-input"],
     },
     {
-      label: `${EXECUTABLE_NAME} Helper.app`,
+      label: `${product} Helper.app`,
       bundlePath: getMacHelperBundlePath(appPath, ""),
       expectedKeys: ["com.apple.security.cs.allow-jit"],
     },
     {
-      label: `${EXECUTABLE_NAME} Helper (GPU).app`,
+      label: `${product} Helper (GPU).app`,
       bundlePath: getMacHelperBundlePath(appPath, " (GPU)"),
       expectedKeys: ["com.apple.security.cs.allow-jit"],
     },
     {
-      label: `${EXECUTABLE_NAME} Helper (Renderer).app`,
+      label: `${product} Helper (Renderer).app`,
       bundlePath: getMacHelperBundlePath(appPath, " (Renderer)"),
       expectedKeys: ["com.apple.security.cs.allow-jit"],
     },
     {
-      label: `${EXECUTABLE_NAME} Helper (Plugin).app`,
+      label: `${product} Helper (Plugin).app`,
       bundlePath: getMacHelperBundlePath(appPath, " (Plugin)"),
       expectedKeys: [
         "com.apple.security.cs.allow-jit",
@@ -421,7 +427,7 @@ function assertDarwinBundleEntitlements(appPath, { runSync, log }) {
       expectedKeys,
       `Unexpected macOS entitlements on ${label} (${bundlePath})`,
     );
-    if (label === `${EXECUTABLE_NAME} Helper (Plugin).app`) {
+    if (label === `${product} Helper (Plugin).app`) {
       const forbiddenTccKey = actualKeys.find((key) => DARWIN_TCC_ENTITLEMENT_PATTERN.test(key));
       if (forbiddenTccKey) {
         throw new Error(`${label} must not carry macOS TCC entitlement ${forbiddenTccKey}`);
@@ -1331,8 +1337,13 @@ async function smokePackagedDesktopApp({
   assertDarwinSigningAndLibraryValidation(appPath);
   await smokeColdCliDaemonStart({ appPath });
 
-  const userData = createTempDir("paseo-smoke-user-data-");
-  const daemonHome = createTempDir("paseo-smoke-daemon-home-");
+  const isDevEdition = path.basename(appPath) === "QianDaoLake Dev.app";
+  const smokeHome = createTempDir("paseo-smoke-daemon-home-");
+  const userData = isDevEdition
+    ? path.join(smokeHome, "Library", "Application Support", "QianDaoLake Dev")
+    : createTempDir("paseo-smoke-user-data-");
+  const daemonHome = isDevEdition ? path.join(smokeHome, ".qiandaolake-dev") : smokeHome;
+  fs.mkdirSync(daemonHome, { recursive: true });
   const daemonPort = await reserveLocalTcpPort();
   let cdpPort = await reserveLocalTcpPort();
   for (let attempt = 0; cdpPort === daemonPort && attempt < 10; attempt += 1) {
@@ -1344,7 +1355,7 @@ async function smokePackagedDesktopApp({
   const listen = `127.0.0.1:${daemonPort}`;
   configureIsolatedDaemonHome(daemonHome, listen);
   const env = createIsolatedDesktopEnv({
-    home: daemonHome,
+    home: smokeHome,
     listen,
     userData,
     cdpPort,
@@ -1438,7 +1449,7 @@ async function smokePackagedDesktopApp({
     }
     releaseChildHandles(child);
     await removeTempDir(userData);
-    await removeTempDir(daemonHome);
+    await removeTempDir(smokeHome);
   }
 }
 

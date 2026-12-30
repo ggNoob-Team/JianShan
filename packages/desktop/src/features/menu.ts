@@ -7,6 +7,7 @@ interface ShowContextMenuInput {
 }
 
 interface ApplicationMenuOptions {
+  devMenu?: Electron.MenuItemConstructorOptions;
   onNewWindow: () => void;
 }
 
@@ -174,6 +175,7 @@ export function buildApplicationMenuTemplate(
         { role: "togglefullscreen" },
       ],
     },
+    ...(options.devMenu ? [options.devMenu] : []),
     {
       label: "Window",
       submenu: [

@@ -1,8 +1,8 @@
 # HarmonyOS
 
-`packages/harmony` packages the web app for HarmonyOS. It is an ArkTS Stage-model
-project whose only job is to serve the Expo web build of `packages/app` from
-`rawfile/` over a custom scheme and load it in a single `Web` component.
+`packages/harmony` packages the web app for HarmonyOS. Its ArkTS Stage-model
+shell serves the Expo web build of `packages/app` from `rawfile/` over a custom
+scheme. Only the [Dev edition](#remote-development) can load a paired Metro build.
 
 Apart from the small native bridges (clipboard, screen keep-awake, photo picker),
 there is no app logic in the HarmonyOS code. Connections, pairing links, the
@@ -139,9 +139,8 @@ after changing the shell. The feature needs no media-library permission.
 
 `versionCode` and `versionName` come from `packages/app/native-release-version.js`
 (the single source of truth for native version math, per [android.md](android.md)).
-`npm run harmony:build` writes them into `AppScope/app.json5`, the same way
-`expo prebuild` writes them into the Android manifest. Do not edit those fields
-by hand.
+The release build stamps `AppScope/app.json5` in place. Dev stamps only its
+staging copy. Do not edit the tracked manifest to switch editions or bump a build.
 
 **Every install needs a new version.** HarmonyOS treats a hap whose `versionCode`
 matches the installed one as a no-op: the previous rawfile and the previous
@@ -238,6 +237,40 @@ PASEO_HARMONY_DAEMON=localhost:6767 npm run harmony:build
 The app icon comes from `packages/harmony/assets/app_icon.png`; point
 `PASEO_HARMONY_ICON` at another PNG for a one-off package.
 
+## Remote development
+
+Use `npm run harmony:dev` for the separate `sh.qiandao.app.dev` HAP and
+`npm run harmony:export:dev` for its DevEco project. Both outputs live under
+`packages/harmony/build/dev/`. Export after building so the fallback assets
+in `packages/app/dist` are current. The ordinary build excludes the scanner,
+Dev routing and network bridge. Build from the scripts rather than editing the
+release manifest or reusing the AppGallery invitation build.
+
+Use [DevEco automatic signing](#building-in-deveco-studio) on the Mac for a
+phone. For command-line signing, put Dev materials together under
+`~/.paseo-harmony/signing-dev/` or `PASEO_HARMONY_DEV_SIGNING_DIR`. Use the
+[signing format](#signing) below with a profile for `sh.qiandao.app.dev`.
+Missing Dev credentials produce an unsigned emulator HAP, never a release-signed one.
+
+Start `npm run dev:harmony:remote` in the trusted checkout with nginx and OpenSSL
+installed. Use the [desktop preview network settings](development.md#remote-desktop-preview-macos-dev)
+with **18444** for the HTTPS/WSS gateway and **18083** for loopback Metro. The
+Mac and Harmony clients need separate bundles, ports, and credentials. Forward
+only the TLS port, not Metro. The gateway IP in `QDL_DEV_IP` must be reachable
+from the phone; loopback on the phone does not refer to the build server.
+
+Transfer the printed `harmony-pairing.png` or `harmony-pairing.json` privately.
+In Dev, tap **配对**, scan or import the code, and check the IP and public key
+fingerprint before trusting it. The code grants access to the development
+server. Its JavaScript can use this app's sessions and native bridges. Never pair
+an untrusted checkout. Revoke a code by stopping the gateway and moving its
+IP-port directory out of `~/.config/qiandaolake-harmony-dev/` before restarting.
+
+ArkWeb keeps `paseo://app` so pairing with the development server doesn't
+change the daemon origin or credentials. If Metro disconnects, tap **刷新**
+after restarting it. **配对 → 切回内置前端** removes the development pairing.
+Changing ArkTS or native permissions still requires a new signed build.
+
 ## Building in DevEco Studio
 
 DevEco Studio has no Linux build, and its SDK and emulator both live behind a
@@ -261,7 +294,7 @@ Then, on the DevEco machine:
 1. Unzip it and open the folder with **File > Open**.
 2. **File > Project Structure > Signing Configs**, tick **Automatically generate
    signature** and log in with a Huawei account. That creates the AGC app
-   (`sh.paseo.app`), the certificate, and a debug profile covering the emulator's
+   (matching the exported bundle name), the certificate, and a debug profile covering the emulator's
    UDID — no manual AGC work.
 3. Run `entry` — the signed hap lands in
    `entry/build/default/outputs/default/`.

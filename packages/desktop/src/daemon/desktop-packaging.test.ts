@@ -36,6 +36,7 @@ function writeExecutable(filePath: string, contents: string): void {
 }
 
 function createFakeMacBundle(options: {
+  product?: string;
   includePluginHelper: boolean;
   includeGenericHelper?: boolean;
 }): {
@@ -43,26 +44,27 @@ function createFakeMacBundle(options: {
   shimPath: string;
 } {
   const root = mkdtempSync(join(tmpdir(), "paseo-cli-shim-test-"));
-  const appPath = join(root, "QianDaoLake.app");
+  const product = options.product ?? "QianDaoLake";
+  const appPath = join(root, `${product}.app`);
   const contentsPath = join(appPath, "Contents");
   const resourcesPath = join(contentsPath, "Resources");
   const shimPath = join(resourcesPath, "bin", "paseo");
-  const mainPath = join(contentsPath, "MacOS", "QianDaoLake");
+  const mainPath = join(contentsPath, "MacOS", product);
   const genericHelperPath = join(
     contentsPath,
     "Frameworks",
-    "QianDaoLake Helper.app",
+    `${product} Helper.app`,
     "Contents",
     "MacOS",
-    "QianDaoLake Helper",
+    `${product} Helper`,
   );
   const pluginHelperPath = join(
     contentsPath,
     "Frameworks",
-    "QianDaoLake Helper (Plugin).app",
+    `${product} Helper (Plugin).app`,
     "Contents",
     "MacOS",
-    "QianDaoLake Helper (Plugin)",
+    `${product} Helper (Plugin)`,
   );
 
   mkdirSync(dirname(shimPath), { recursive: true });
@@ -159,9 +161,7 @@ describe("desktop packaging", () => {
       "fs.cpSync('src/server/admin/ui','dist/server/server/admin/ui'",
     );
     expect(runtimeTrace).toContain("packages/server/dist/scripts/admin-entrypoint.js");
-    expect(runtimeTrace).toContain("packages/server/dist/server/server/admin/ui/index.html");
-    expect(runtimeTrace).toContain("packages/server/dist/server/server/admin/ui/app.js");
-    expect(runtimeTrace).toContain("packages/server/dist/server/server/admin/ui/style.css");
+    expect(runtimeTrace).toContain("packages/server/dist/server/server/admin/ui/*.{html,css,js}");
   });
 
   it("uses the server skill catalog without a duplicate desktop resource", () => {
@@ -220,6 +220,25 @@ describe("desktop packaging", () => {
       expect(result.stdout).toContain("--version");
       expect(result.stdout).not.toContain("main-executable");
       expect(result.stdout).not.toContain("generic-helper-executable");
+    } finally {
+      rmSync(bundle.root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the Dev package separate and runs its CLI through the signed Plugin Helper", () => {
+    const dev = requireFromTest("../../electron-builder.dev.cjs");
+    expect(dev.appId).toBe("sh.paseo.desktop.dev");
+    expect(dev.extraMetadata.productName).toBe("QianDaoLake Dev");
+    expect(dev.protocols).toEqual([]);
+    expect(dev.publish).toBeNull();
+    expect(dev.mac.sign).toBe("./scripts/mac-sign.js");
+    if (process.platform === "win32") return;
+    const bundle = createFakeMacBundle({ product: dev.productName, includePluginHelper: true });
+    try {
+      const result = spawnSync(bundle.shimPath, ["--version"], { encoding: "utf8" });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("plugin-helper env=1/production");
+      expect(result.stdout).toContain("app.asar/dist/features/dev-cli.js");
     } finally {
       rmSync(bundle.root, { recursive: true, force: true });
     }
@@ -628,6 +647,7 @@ it("prunes bundled Claude Agent SDK binaries whether hoisted or nested under @ge
     appOutDir: string;
     electronPlatformName: string;
     arch: number;
+    packager: { appInfo: { productFilename: string } };
   }) => Promise<void>;
 
   const root = mkdtempSync(join(tmpdir(), "paseo-after-pack-claude-sdk-"));
@@ -676,7 +696,12 @@ it("prunes bundled Claude Agent SDK binaries whether hoisted or nested under @ge
       return { bundledDir, foreignRipgrepDir, keptRipgrep };
     });
 
-    await afterPack({ appOutDir, electronPlatformName: "darwin", arch: 3 });
+    await afterPack({
+      appOutDir,
+      electronPlatformName: "darwin",
+      arch: 3,
+      packager: { appInfo: { productFilename: "QianDaoLake" } },
+    });
 
     for (const { bundledDir, foreignRipgrepDir, keptRipgrep } of fixtures) {
       expect(existsSync(bundledDir)).toBe(false);

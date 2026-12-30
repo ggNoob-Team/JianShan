@@ -11,42 +11,20 @@
  * See docs/harmonyos.md.
  */
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, readFile, readdir, rm, stat, writeFile, chmod } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, stat, writeFile, chmod } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const require = createRequire(import.meta.url);
-const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const HARMONY_DIR = path.resolve(SCRIPT_DIR, "..");
-const REPO_ROOT = path.resolve(HARMONY_DIR, "..", "..");
-const APP_DIR = path.join(REPO_ROOT, "packages", "app");
-const RAW_FILE_DIR = path.join(HARMONY_DIR, "entry", "src", "main", "resources", "rawfile");
-const ICON_TARGETS = [
-  path.join(HARMONY_DIR, "AppScope", "resources", "base", "media", "app_icon.png"),
-  path.join(HARMONY_DIR, "entry", "src", "main", "resources", "base", "media", "app_icon.png"),
-];
-
-const TOOLS_HOME = process.env.PASEO_HARMONY_HOME ?? path.join(os.homedir(), ".paseo-harmony");
-const COMMAND_LINE_TOOLS =
-  process.env.PASEO_HARMONY_CLT ?? path.join(TOOLS_HOME, "command-line-tools");
+import {
+  COMMAND_LINE_TOOLS,
+  REPO_ROOT,
+  buildPaths,
+  readNativeVersion,
+  setField,
+  stageProject,
+} from "./harmony-project.mjs";
 
 const DEFAULT_API = "26.0.0";
 const COMPATIBLE_API = 12;
-
-// hvigor scratch, IDE caches, and anything the export regenerates or must not
-// carry (signing material). "build" also covers entry/build.
-const EXCLUDED_ENTRIES = new Set([
-  ".hvigor",
-  "build",
-  "oh_modules",
-  "node_modules",
-  "signing",
-  ".cxx",
-  "local.properties",
-]);
 
 function fail(message) {
   process.stderr.write(`\n[harmony:export] ${message}\n`);
@@ -72,19 +50,21 @@ function run(command, args, options = {}) {
 }
 
 function parseArgs(argv) {
-  const options = { api: DEFAULT_API, out: null };
+  const options = { dev: false, api: DEFAULT_API, out: null };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === "--api") {
+    if (arg === "--dev") {
+      options.dev = true;
+    } else if (arg === "--api") {
       const value = argv[index + 1];
-      if (!value) {
+      if (!value || value.startsWith("--")) {
         fail("--api needs a value, for example --api 20 or --api 26.0.0");
       }
       options.api = value;
       index += 1;
     } else if (arg === "--out") {
       const value = argv[index + 1];
-      if (!value) {
+      if (!value || value.startsWith("--")) {
         fail("--out needs a path");
       }
       options.out = value;
@@ -99,24 +79,6 @@ function parseArgs(argv) {
 /** hvigor wants a bare number below API 26 and a dotted string from API 26 on. */
 function formatApiVersion(value) {
   return /^\d+$/.test(value) ? value : `"${value}"`;
-}
-
-async function copyTree(source, target, skip) {
-  await mkdir(target, { recursive: true });
-  for (const entry of await readdir(source, { withFileTypes: true })) {
-    if (skip.has(entry.name)) {
-      continue;
-    }
-    const from = path.join(source, entry.name);
-    const to = path.join(target, entry.name);
-    if (entry.isDirectory()) {
-      await copyTree(from, to, skip);
-    } else if (entry.isSymbolicLink()) {
-      await cp(from, to, { dereference: true });
-    } else if (entry.isFile()) {
-      await cp(from, to);
-    }
-  }
 }
 
 /**
@@ -152,15 +114,6 @@ async function addHvigorWrapper(projectDir) {
   log("added hvigor wrapper (hvigorw, hvigorw.bat, hvigor/hvigor-wrapper.js)");
 }
 
-function setField(text, key, value) {
-  // Keys are bare in the JSON5 we write, but tolerate quotes.
-  const pattern = new RegExp(`(^[ \\t]*"?${key}"?\\s*:\\s*)[^,\\n]+`, "m");
-  if (!pattern.test(text)) {
-    fail(`build-profile.json5 has no ${key} field`);
-  }
-  return text.replace(pattern, `$1${value}`);
-}
-
 async function writeDevecoBuildProfile(projectDir, api) {
   const target = path.join(projectDir, "build-profile.json5");
   let text = await readFile(target, "utf8");
@@ -172,36 +125,24 @@ async function writeDevecoBuildProfile(projectDir, api) {
   log(`export profile: runtimeOS HarmonyOS, compile/target ${api}, compatible ${COMPATIBLE_API}`);
 }
 
-async function readAppVersion() {
-  const packageJson = JSON.parse(await readFile(path.join(APP_DIR, "package.json"), "utf8"));
-  const { getNativeReleaseVersion } = require(path.join(APP_DIR, "native-release-version.js"));
-  return getNativeReleaseVersion(packageJson.version).appVersion;
-}
-
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-
-  const entryHtml = path.join(RAW_FILE_DIR, "index.html");
-  if (!existsSync(entryHtml)) {
-    fail(`missing ${relative(entryHtml)}; run npm run harmony:web first`);
+  const { buildDir } = buildPaths(options.dev);
+  const nativeVersion = await readNativeVersion();
+  const prefix = options.dev ? "paseo-harmony-dev" : "paseo-harmony";
+  const name = `${prefix}-${nativeVersion.appVersion}`;
+  const stagingRoot = path.join(buildDir, "export");
+  const projectDir = path.join(stagingRoot, name);
+  const zipPath = options.out ? path.resolve(options.out) : path.join(buildDir, `${name}.zip`);
+  const output = path.relative(buildDir, zipPath);
+  const outside = path.isAbsolute(output) || output.startsWith("..");
+  if (options.dev && (outside || !output.endsWith(".zip"))) {
+    fail(`--out must be a .zip inside ${relative(buildDir)}`);
   }
-  for (const icon of ICON_TARGETS) {
-    if (!existsSync(icon)) {
-      fail(`missing ${relative(icon)}; run npm run harmony:web first`);
-    }
-  }
-
-  const version = await readAppVersion();
-  const stagingRoot = path.join(HARMONY_DIR, "build", "export");
-  const projectDir = path.join(stagingRoot, `paseo-harmony-${version}`);
-  await rm(projectDir, { recursive: true, force: true });
-  await copyTree(HARMONY_DIR, projectDir, EXCLUDED_ENTRIES);
+  await stageProject({ projectDir, dev: options.dev, nativeVersion });
   await addHvigorWrapper(projectDir);
   await writeDevecoBuildProfile(projectDir, options.api);
 
-  const zipPath = options.out
-    ? path.resolve(options.out)
-    : path.join(HARMONY_DIR, "build", `paseo-harmony-${version}.zip`);
   await mkdir(path.dirname(zipPath), { recursive: true });
   await rm(zipPath, { force: true });
   run("zip", ["-r", "-q", zipPath, path.basename(projectDir), "-x", "*.DS_Store"], {

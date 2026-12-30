@@ -1,0 +1,55 @@
+// Expo constructs ws://app/hot from the custom document origin. Only that
+// exact socket goes through ArkTS. Real daemon sockets retain their Web API.
+(() => {
+  const NativeSocket = window.WebSocket;
+  const bridge = window.qdlHot;
+  if (!bridge) return;
+  const url = `ws://${location.host}/hot`;
+  let current;
+  class HotSocket extends EventTarget {
+    constructor() {
+      super();
+      this.id = crypto.randomUUID();
+      this.readyState = NativeSocket.CONNECTING;
+      this.url = url;
+      current?.close();
+      current = this;
+      bridge.open(this.id);
+    }
+    send(data) {
+      if (this.readyState === NativeSocket.OPEN) bridge.send(this.id, data);
+    }
+    close() {
+      if (this.readyState >= NativeSocket.CLOSING) return;
+      this.readyState = NativeSocket.CLOSING;
+      bridge.close(this.id);
+    }
+  }
+  let fragments = [];
+  window.__qdlHotEvent = (id, type, data) => {
+    if (!current || current.id !== id) return;
+    if (type === "part") {
+      fragments.push(data);
+      return;
+    }
+    if (type === "open") current.readyState = NativeSocket.OPEN;
+    if (type === "close") current.readyState = NativeSocket.CLOSED;
+    let event;
+    if (type === "message") {
+      event = new MessageEvent(type, { data: fragments.join("") + data });
+    } else if (type === "close") {
+      event = new CloseEvent(type, { code: 1006 });
+    } else {
+      event = new Event(type);
+    }
+    fragments = [];
+    current.dispatchEvent(event);
+    current[`on${type}`]?.(event);
+  };
+  window.WebSocket = new Proxy(NativeSocket, {
+    construct(target, args) {
+      return String(args[0]) === url ? new HotSocket() : Reflect.construct(target, args);
+    },
+  });
+  window.addEventListener("pagehide", () => current?.close());
+})();
