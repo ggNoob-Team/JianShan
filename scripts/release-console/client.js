@@ -692,6 +692,13 @@ function signatureSummary({ hapOnly: unsigned, signature }) {
   if (!signature?.configured) return "";
   return `<p>鸿蒙发布签名 · ${escapeText(signature.fingerprint.slice(0, 17))}… · 有效期至 ${time(signature.expiresAt)}</p>`;
 }
+function invitationSummary(invitation) {
+  if (!invitation) return "";
+  const action = invitation.draftVersionId
+    ? `复用草稿 ${escapeText(invitation.draftVersionId)}`
+    : "新建邀请测试";
+  return `<div>AGC · ${escapeText(invitation.appId)} · 邀请测试组 ${escapeText(invitation.groupName)} · ${action}<p>签名后送审，测试期两个月。展示在 AppGallery 测试专区，生成分享链接并通知测试用户。</p></div>`;
+}
 function reviewScreen(check, install, userList, head, gitCheck, changed) {
   const { tag, remote, local, selected: keys, group: agcGroup } = check;
   const existing = Boolean(remote.existing);
@@ -717,7 +724,7 @@ function reviewScreen(check, install, userList, head, gitCheck, changed) {
  ${!existing ? `<label>更新日志${keys.includes("notes") ? "（必填）" : "（可选）"}<textarea rows="3" maxlength="2200" name="notes" ${keys.includes("notes") ? "required" : ""} placeholder="本次更新内容"></textarea></label><button type="button" id="generateNotes">根据提交生成草稿</button>` : ""}
  ${keys.some((k) => ["windows", "macos"].includes(k)) ? '<label class="option"><input type="checkbox" name="portal" checked>核验通过后同步桌面官网下载项</label>' : ""}
  ${keys.includes("npm") ? `<div class="${install.length ? "warn" : ""}">Daemon / CLI · ${userList ? "全局安装、重启并验证：" + userList : "只发布，不重启"}<p>先核对 7 个包的 SHA-512。同版本内容相同则复用，仅补发缺失包；内容不同请换新版本号。不会删除原包。</p></div>` : ""}
- ${agcGroup ? `<div>AGC · ${escapeText(agcGroup.appId)} · 邀请测试组 ${escapeText(agcGroup.groupName)} · 签名后送审</div>` : ""}
+ ${invitationSummary(agcGroup)}
  <p>${escapeText($("scope").textContent)} 各项单独核验，不自动回滚其他项。</p>
  <label>输入 ${tag} 确认<input name="confirm" required autocomplete="off"></label><button type="button" id="editVersion">返回修改</button>`;
 }

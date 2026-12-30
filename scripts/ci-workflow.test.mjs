@@ -15,7 +15,7 @@ import { approve, coordinator, retryReview } from "./release-console/coordinator
 import { harmonySigning, SigningFieldError } from "./release-console/harmony-signing.mjs";
 import { hapStorage } from "./release-console/hap-storage.mjs";
 import { harmonyAccount } from "./release-console/harmony-account.mjs";
-import { reviewResult } from "./release-console/agc.mjs";
+import { agc, invitationWindow, reviewResult } from "./release-console/agc.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -2841,4 +2841,148 @@ test("a same-version retry needs explicit approval of both pins and never prepar
   assert.deepEqual(calls, ["inspect", [tag, main, existing]]);
   history[0].state = "success";
   await assert.rejects(ops.inspect({ tag, selected: ["harmony"] }), ReleaseVersionError);
+});
+
+test("invitation window uses two Beijing calendar months and clamps the last day of February", () => {
+  const start = Date.parse("2026-12-30T15:30:15.671+08:00");
+  assert.deepEqual(invitationWindow(start), {
+    startTime: Math.floor(start / 1000) * 1000,
+    endTime: Date.parse("2027-02-28T23:59:59+08:00"),
+  });
+  const next = Date.parse("2027-12-29T16:30:00Z");
+  assert.equal(invitationWindow(next).endTime, Date.parse("2028-02-29T23:59:59+08:00"));
+});
+
+function invitationFixture(t) {
+  const { account, path } = harmonyFixture(t);
+  const signed = path + ".app";
+  writeFileSync(signed, "fixture");
+  const versionId = "2116797709934449920",
+    groupId = "group-1",
+    pkgId = "pkg123",
+    tag = "v0.14.11";
+  const draft = { versionId, releaseType: 6, testType: 3, state: 7 };
+  const info = {
+    appInfo: { releaseState: 7, versionId },
+    openTestInfo: {
+      testDesc: "QianDaoLake " + tag,
+      testTaskInfo: { groupInfos: [{ groupId, bind: 0 }] },
+    },
+  };
+  const state = {
+    signed,
+    draft,
+    info,
+    tag,
+    versions: [draft],
+    writes: [],
+    versionId,
+    groupId,
+    pkgId,
+  };
+  const ok = (payload) => Response.json({ ret: { code: 0 }, ...payload });
+  const request = async (url, options) => {
+    const body = options.body && JSON.parse(options.body);
+    const endpoint = url.pathname.split("/").at(-1);
+    if (url.pathname.endsWith("brief-info/list")) return ok({ versionList: state.versions });
+    if (endpoint === "app-info") return ok(state.info);
+    if (url.pathname.endsWith("test-group/list"))
+      return ok({ groups: [{ groupId, groupName: "原群组", groupType: 0 }] });
+    if (endpoint === "for-obs")
+      return ok({
+        urlInfo: {
+          url: "https://example.invalid/upload",
+          objectId: "object",
+          headers: {},
+          method: "PUT",
+        },
+      });
+    if (endpoint === "status") return ok({ pkgStateList: [{ pkgId, successStatus: 0 }] });
+    state.writes.push([options.method, endpoint, body]);
+    if (endpoint === "pkg") return ok({ pkgVersion: [pkgId] });
+    if (endpoint === "version" && options.method === "POST") return ok({ versionId });
+    if (endpoint === "version" && options.method === "PUT") {
+      if (state.rejectUpdate)
+        return ok({ ret: { code: 203489281, msg: "startTime invalid: private details" } });
+      state.info.openTestInfo = body.openTestInfo;
+      draft.packageList = [{ versionName: "0.14.11", versionCode: 14011, packageId: pkgId }];
+      state.versions = [draft];
+      return ok({});
+    }
+    if (endpoint === "submit") return ok({});
+    throw new Error("Unexpected request");
+  };
+  state.client = agc(
+    { account, appId: "1234", groupId, revision: "one" },
+    request,
+    async () => new Response(null, { status: 200 }),
+  );
+  return state;
+}
+
+test("Harmony retry keeps the approved invitation draft, sends the required fields, and submits once", async (t) => {
+  const x = invitationFixture(t);
+  const group = await x.client.check(x.tag);
+  assert.equal(group.draftVersionId, x.versionId);
+  const result = await x.client.submit({ group, tag: x.tag }, x.signed, () => {});
+  assert.equal(result.versionId, x.versionId);
+  assert.deepEqual(
+    x.writes.map((r) => r.slice(0, 2)),
+    [
+      ["POST", "pkg"],
+      ["PUT", "version"],
+      ["POST", "submit"],
+    ],
+  );
+  const { versionId, pkgId, openTestInfo } = x.writes[1][2];
+  assert.equal(versionId, x.versionId);
+  assert.equal(pkgId, x.pkgId);
+  assert(openTestInfo.startTime > 0 && openTestInfo.endTime > openTestInfo.startTime);
+  assert.deepEqual(openTestInfo.testTaskInfo, {
+    groupInfos: [{ groupId: x.groupId, groupName: "原群组", bind: 1 }],
+    needShareLink: 1,
+    needNotify: 1,
+    displayArea: "1",
+  });
+  assert.equal(x.writes[2][2].versionId, x.versionId);
+  x.draft.state = 4;
+  await assert.rejects(x.client.check(x.tag), /相同或更高/);
+});
+
+test("Harmony refuses unrelated, ambiguous or changed drafts and does not submit after validation failure", async (t) => {
+  const x = invitationFixture(t);
+  const group = await x.client.check(x.tag);
+  x.versions = [];
+  await assert.rejects(
+    x.client.submit({ group, tag: x.tag }, x.signed, () => {}),
+    /已变化/,
+  );
+  x.versions = [x.draft, x.draft];
+  await assert.rejects(x.client.check(x.tag), /多个/);
+  x.versions = [x.draft];
+  x.info.openTestInfo.testDesc = "Other version";
+  await assert.rejects(x.client.check(x.tag), /草稿/);
+  x.info.openTestInfo.testDesc = "QianDaoLake " + x.tag;
+  x.info.openTestInfo.testTaskInfo.groupInfos = [{ groupId: "unapproved", bind: 1 }];
+  await assert.rejects(x.client.check(x.tag), /群组/);
+  assert.equal(x.writes.length, 0);
+  x.versions = [];
+  x.rejectUpdate = true;
+  const fresh = await x.client.check(x.tag);
+  await assert.rejects(
+    x.client.submit({ group: fresh, tag: x.tag }, x.signed, () => {}),
+    (e) =>
+      e.message.includes("203489281") &&
+      e.message.includes("字段校验") &&
+      !e.message.includes("private details") &&
+      !e.message.includes("权限"),
+  );
+  assert.deepEqual(
+    x.writes.map((r) => r.slice(0, 2)),
+    [
+      ["POST", "version"],
+      ["POST", "pkg"],
+      ["PUT", "version"],
+    ],
+  );
 });
