@@ -217,11 +217,12 @@ function logs() {
       )
       .join("") || '<tr><td class="empty" colspan="5">没有符合条件的记录</td></tr>';
 }
-async function detail(r) {
+async function detail(r, view) {
   const events = r.kind === "github" ? [] : await api(`events/${r.id}`);
+  if (view && (!view.isConnected || !$("dialog").open)) return;
   modal(
     `${r.name} · ${r.tag}`,
-    `${badge(r.state)} <small>${{ github: "GitHub Actions · 任务结果不代表全部端均已上线", manual: "人工登记 · 未经自动核验", console: "发布日志 · " + escapeText(r.batch) }[r.kind]}</small><p>${time(r.time)} → ${time(r.updated)}</p>${r.sha ? link(`${gitUrl}/commit/${r.sha}`, r.sha) : ""}<p>${escapeText(r.detail)}</p>${events.map((e) => `<div class="row"><small>${time(e.time).slice(5)}</small>${badge(e.state)}<div>${escapeText(e.detail)}</div></div>`).join("")}<p>${r.runId ? link(runUrl(r.runId), "查看 Actions 日志 ↗") : ""} ${data.remote?.releases.some((x) => x.tag === r.tag) ? link(releaseUrl(r.tag), "查看 Release ↗") : ""}</p>`,
+    `${r.kind === "console" && group(r.state) === "active" ? `<div id="liveJob" data-id="${r.id}">${localProgress(r)}</div>` : ""}${badge(r.state)} <small>${{ github: "GitHub Actions · 任务结果不代表全部端均已上线", manual: "人工登记 · 未经自动核验", console: "发布日志 · " + escapeText(r.batch) }[r.kind]}</small><p>${time(r.time)} → ${time(r.updated)}</p>${r.sha ? link(`${gitUrl}/commit/${r.sha}`, r.sha) : ""}<p>${escapeText(r.detail)}</p>${events.map((e) => `<div class="row"><small>${time(e.time).slice(5)}</small>${badge(e.state)}<div>${escapeText(e.detail)}</div></div>`).join("")}<p>${r.runId ? link(runUrl(r.runId), "查看 Actions 日志 ↗") : ""} ${data.remote?.releases.some((x) => x.tag === r.tag) ? link(releaseUrl(r.tag), "查看 Release ↗") : ""}</p>`,
   );
 }
 function matrix(remote) {
@@ -346,6 +347,11 @@ function metrics(r, runs) {
       `${latest?.assets.length ?? 0} 个 GitHub 附件 · 含清单`,
     );
 }
+function localProgress(row) {
+  const seconds = Math.max(0, Math.floor((Date.now() - row.updated) / 1000));
+  const elapsed = `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
+  return `<p class="mono">${escapeText(titleOf(row.target))} · ${escapeText(row.detail)} · 本阶段 ${elapsed}</p>`;
+}
 function batchStatus() {
   const latest = data.history.find((row) => row.batch !== "manual");
   if (!latest) return;
@@ -354,6 +360,7 @@ function batchStatus() {
   const active = batch.some((row) => group(row.state) === "active");
   let text = done === batch.length ? "已全部核验成功" : "有异常，请打开详情";
   if (active) text = "执行中";
+  else if (batch.some((row) => row.state === "pending")) text = "待处理 · 请核对草稿";
   if (batch.some((row) => row.state === "approval")) text = "请确认重启";
   else if (
     !active &&
@@ -361,6 +368,10 @@ function batchStatus() {
     batch.every((row) => ["review", "success"].includes(row.state))
   )
     text = "已提交 · 等待审核";
+  const progress = batch
+    .filter((row) => ["harmony", "apk"].includes(row.target) && group(row.state) === "active")
+    .map(localProgress)
+    .join("");
   const issues = batch
     .filter((row) =>
       ["failure", "unknown", "approval", "waiting", "action_required", "pending"].includes(
@@ -378,7 +389,7 @@ function batchStatus() {
       (row) =>
         `<button class="status ${group(row.state)}" data-job="${row.id}">${escapeText(titleOf(row.target))} · ${escapeText(label[row.state])}</button>`,
     )
-    .join("")}</div>${issues ? `<aside role="alert">${issues}</aside>` : ""}`;
+    .join("")}</div>${progress}${issues ? `<aside role="alert">${issues}</aside>` : ""}`;
   if ($("batch").innerHTML !== content) $("batch").innerHTML = content;
 }
 function showVersion(tag) {
@@ -500,6 +511,13 @@ function existingVersionWarning(tag, keys) {
     : "仅核对 npm 包并补发缺少的包。";
   return `<div class="warn"><strong>版本已存在 · 不移动 Git 标签</strong><p>${scope}未选渠道不执行。</p><label class="option"><input name="overwrite" type="checkbox" required>确认按上述范围处理 ${escapeText(tag)}</label></div>`;
 }
+function draftOption(remote, keys, tag) {
+  if (!remote.draft || !keys.includes("apk") || keys.some((k) => ["windows", "macos"].includes(k)))
+    return "";
+  if (remote.assets.some(([name]) => name !== `paseo-${tag.slice(1)}-arm64.apk`))
+    return '<p class="warn">草稿含其他附件，仅上传 APK，暂不公开或更新门户。</p>';
+  return `<label class="option warn"><input name="publishDraft" type="checkbox">核验后公开草稿 #${remote.release} 并更新 APK 下载（仅限附件只有本次 APK）。不勾选则保留草稿。</label>`;
+}
 function reviewScreen(check, install, userList, head, gitCheck, changed) {
   const { tag, remote, local, selected: keys, group: agcGroup } = check;
   const existing = Boolean(remote.existing);
@@ -518,6 +536,7 @@ function reviewScreen(check, install, userList, head, gitCheck, changed) {
      : '<input type="hidden" name="mode" value="remote">'
  }
  ${summaryText}
+ ${draftOption(remote, keys, tag)}
  ${!existing ? `<label>更新日志${keys.includes("notes") ? "（必填）" : "（可选）"}<textarea rows="3" maxlength="2200" name="notes" ${keys.includes("notes") ? "required" : ""} placeholder="本次更新内容"></textarea></label><button type="button" id="generateNotes">根据提交生成草稿</button>` : ""}
  ${keys.some((k) => ["windows", "macos"].includes(k)) ? '<label class="option"><input type="checkbox" name="portal" checked>核验通过后同步桌面官网下载项</label>' : ""}
  ${keys.includes("npm") ? `<div class="${install.length ? "warn" : ""}">Daemon / CLI · ${userList ? "全局安装、重启并验证：" + userList : "只发布，不重启"}<p>先核对 7 个包的 SHA-512。同版本内容相同则复用，仅补发缺失包；内容不同请换新版本号。不会删除原包。</p></div>` : ""}
@@ -566,6 +585,7 @@ function review(check) {
         mode: fields.mode,
         confirm: fields.confirm,
         confirmOverwrite: fields.overwrite ? tag : undefined,
+        publishDraft: fields.publishDraft ? remote.release : undefined,
         notes: fields.notes ?? "",
         portal: !!fields.portal,
         install,
@@ -759,7 +779,14 @@ function start() {
   $("preview").addEventListener("click", versionDialog);
   void load();
   setInterval(() => {
-    if (!document.hidden && !$("dialog").open) void load();
+    if (document.hidden) return;
+    const view = $("liveJob");
+    if (!$("dialog").open) void load();
+    else if (view)
+      void load().then(() => {
+        const row = rows.find((r) => r.id === Number(view.dataset.id));
+        return row ? detail(row, view) : undefined;
+      });
   }, 6000);
 }
 window.addEventListener("unhandledrejection", (e) =>

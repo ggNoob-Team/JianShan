@@ -1,0 +1,29 @@
+// Installed only in the release worker's private GRADLE_USER_HOME/init.d.
+if (System.getenv('QDL_GRADLE_OFFLINE') == '1') {
+    gradle.startParameter.offline = true
+}
+allprojects {
+    repositories {
+        // Do not ask Google for Central-only dependencies when the network is degraded.
+        withType(MavenArtifactRepository).configureEach { repository ->
+            if (repository.url.host in ['dl.google.com', 'maven.google.com']) {
+                repository.content {
+                    excludeGroup('io.github.erweixin')
+                    excludeGroup('org.jetbrains.kotlin')
+                    excludeGroup('org.jetbrains.kotlinx')
+                }
+            }
+        }
+        def localRepo = new File(gradle.gradleUserHomeDir, 'qdl-maven')
+        if (new File(localRepo, 'io/github/erweixin/ratex-android/0.1.14/ratex-android-0.1.14.aar').isFile() &&
+            new File(localRepo, 'org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.7.3/kotlinx-serialization-json-jvm-1.7.3.jar').isFile()) {
+            exclusiveContent {
+                forRepository { maven { url = localRepo.toURI() } }
+                filter {
+                    includeVersion('io.github.erweixin', 'ratex-android', '0.1.14')
+                    includeVersion('org.jetbrains.kotlinx', 'kotlinx-serialization-json-jvm', '1.7.3')
+                }
+            }
+        }
+    }
+}

@@ -6,6 +6,7 @@ import { InputError, checkRun, manual, plan, targets } from "./plan.mjs";
 
 export function store(path, github, dependencies, harmonyOptions) {
   const db = new DatabaseSync(path);
+  const uploadWaiters = new Map();
   db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, batch TEXT NOT NULL, tag TEXT NOT NULL, sha TEXT NOT NULL, target TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, runId INTEGER, created INTEGER NOT NULL, updated INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, task INTEGER NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, time INTEGER NOT NULL);
@@ -61,6 +62,14 @@ export function store(path, github, dependencies, harmonyOptions) {
       );
     });
     Object.assign(row, { state, detail, runId });
+    if (
+      ["desktop", "windows", "macos"].includes(row.target) &&
+      uploadWaiters.has(row.batch) &&
+      !active().some((other) => other.id === row.id)
+    ) {
+      uploadWaiters.get(row.batch)();
+      uploadWaiters.delete(row.batch);
+    }
   }
   const active = () =>
     db
@@ -86,7 +95,10 @@ export function store(path, github, dependencies, harmonyOptions) {
       if (row.state === "queued") update(row, "cancelled", "该发布项已下线，未派发");
       else update(row, "unknown", "该发布项已下线，请在 Actions 核对之前的任务");
     } else if (row.state === "approved") update(row, "approval", "后台重启，请重新确认主服务操作");
-    else if (["dispatching", "checking"].includes(row.state))
+    else if (
+      ["dispatching", "checking"].includes(row.state) ||
+      (row.state === "running" && !row.runId)
+    )
       update(row, "unknown", "进程中断，需核对远程结果，未自动重发");
   }
   function history() {
@@ -210,6 +222,18 @@ export function store(path, github, dependencies, harmonyOptions) {
     update(row, "success", `main 与 ${tag} 已锁定到 ${sha}`);
   }
   const inFlight = new Set();
+  // Compile in parallel, but let the desktop workflow finish writing the same Release first.
+  function waitForDesktop(row) {
+    if (
+      !active().some(
+        (other) =>
+          other.batch === row.batch && ["desktop", "windows", "macos"].includes(other.target),
+      )
+    )
+      return;
+    update(row, "running", "APK 已验签，等待桌面流程结束后再上传至同一 Release");
+    return new Promise((resolve) => uploadWaiters.set(row.batch, resolve));
+  }
   let busy = false;
   async function tick() {
     if (busy) return;
@@ -273,8 +297,20 @@ export function store(path, github, dependencies, harmonyOptions) {
   }
   async function runBuild(row, task) {
     const { target: key, tag } = row;
-    update(row, "checking", "正在本机隔离目录安装依赖、构建并核验签名");
-    const receipt = await ops.build(task, (message) => update(row, "checking", message));
+    update(row, "running", "正在创建隔离工作区");
+    const receipt = await ops.build(
+      task,
+      (message, state = "running") => update(row, state, message),
+      () => waitForDesktop(row),
+    );
+    if (receipt?.draft) {
+      update(
+        row,
+        "pending",
+        `已核对附件，仍在 GitHub 草稿 #${receipt.draft}，未公开或替换门户下载。`,
+      );
+      return;
+    }
     if (key === "harmony") {
       if (!receipt?.versionId) throw new InputError("未取得 AGC 提交回执");
       put("agc:" + row.id, JSON.stringify(receipt));
@@ -300,14 +336,17 @@ export function store(path, github, dependencies, harmonyOptions) {
         overwrite: spec.overwrite,
         existing: spec.existing,
         group: spec.group,
+        releaseId: spec.releaseId,
+        publishDraft: spec.publishDraft,
+        desktopSelected: spec.selected.some((target) => target === "windows" || target === "macos"),
       });
       if (row.state === "queued") {
         if (
-          ["apk", "notes"].includes(key) &&
+          key === "notes" &&
           prior.some((other) => ["desktop", "windows", "macos", "apk"].includes(other.target))
         )
           return;
-        if (key === "harmony" && prior.some((other) => other.target === "apk")) return;
+
         if (task.local) return await runBuild(row, task);
         update(row, "dispatching", "正在向 GitHub 提交");
         const runId = await github.dispatch(task);
@@ -334,6 +373,10 @@ export function store(path, github, dependencies, harmonyOptions) {
       }
       update(row, "checking", "Actions 成功，正在核对发布结果");
       const detail = await github.verify(task);
+      if (detail?.draft) {
+        update(row, "pending", `说明已写入 GitHub 草稿 #${detail.draft}，尚未公开。`);
+        return;
+      }
       if (spec.portal) publishLink(key, tag);
       update(row, "success", detail);
     } catch (e) {

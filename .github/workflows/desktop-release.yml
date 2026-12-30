@@ -502,7 +502,7 @@ jobs:
             "${RELEASE_CHANNEL}-mac.yml"
             "${RELEASE_CHANNEL}.yml"
           )
-          release_lookup="$(node ../scripts/github-release.mjs --repo "${{ github.repository }}" --tag "$RELEASE_TAG" --cleanup-duplicates)"
+          release_lookup="$(node ../scripts/github-release.mjs --repo "${{ github.repository }}" --tag "$RELEASE_TAG")"
           existing_assets="$(gh release view "$release_lookup" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')"
           for manifest_name in "${expected_manifests[@]}"; do
             if grep -Fxq "$manifest_name" <<< "$existing_assets"; then

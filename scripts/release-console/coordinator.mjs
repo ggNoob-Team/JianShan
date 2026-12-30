@@ -31,6 +31,15 @@ export function coordinator(gh, agc) {
     plan({ tag, sha: "0".repeat(40), selected });
     const remote = await gh.inspect(tag);
     const local = await call(worker, "inspect", { main: remote.main, tag, selected });
+    if (
+      remote.draft &&
+      (selected.includes("notes") ||
+        (selected.includes("windows") && selected.includes("macos"))) &&
+      !local.taggedDrafts
+    )
+      throw new InputError(
+        "远端 main 的工作流无法识别现有草稿。请先单独处理 Android，或更新工作流后用新版本发布。",
+      );
     let group = null,
       blocked = "";
     if (selected.includes("harmony")) {
@@ -50,17 +59,22 @@ export function coordinator(gh, agc) {
     await gh.source(options.tag, result.sha);
     return result.sha;
   }
-  async function build(task, progress) {
+  async function build(task, progress, beforeUpload) {
     const dir = await mkdtemp(join(tmpdir(), "qdl-local-"));
     try {
       const path = join(dir, "bundle");
       await gh.source(task.tag, task.sha);
-      await call(worker, "build", task, { save: path, timeout: 8000000 });
+      await call(worker, "build", task, {
+        save: path,
+        timeout: 8000000,
+        progress: (message) =>
+          progress(message, /校验|元数据|核对签名/.test(message) ? "checking" : "running"),
+      });
       await gh.source(task.tag, task.sha);
-      progress("本机构建、签名检查完成，正在发布");
+      if (task.key === "apk" && task.desktopSelected) await beforeUpload();
+      progress("本机构建与签名检查完成，正在上传", "checking");
       if (task.key === "apk") {
-        await gh.upload(task, [[`paseo-${task.tag.slice(1)}-arm64.apk`, path]]);
-        return null;
+        return await gh.upload(task, [[`paseo-${task.tag.slice(1)}-arm64.apk`, path]], progress);
       }
       return await agc().submit(task, path, progress);
     } finally {
@@ -152,6 +166,12 @@ export function approve(input, check) {
     stamp: local.stamp,
     existing: !!remote.existing,
     overwrite: !!remote.existing,
+    releaseId: remote.release,
+    publishDraft:
+      remote.draft === true &&
+      selected.includes("apk") &&
+      !selected.some((key) => ["windows", "macos"].includes(key)) &&
+      input.publishDraft === remote.release,
     assets: remote.assets,
     group,
     notes: notes.trim(),

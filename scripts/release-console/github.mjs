@@ -90,6 +90,40 @@ async function publishApk({ path, tag, sha256, size, name }) {
   if (!live.ok || (await live.json()).sha256 !== sha256) throw new Error("门户 APK 摘要未同步");
 }
 
+export function selectRelease(releases, tag, sha, owner) {
+  const matching = releases.filter((r) => r.tag_name === tag);
+  if (matching.length > 1) throw new InputError("多个同标签 Release，请在 GitHub 核对");
+  const current = matching[0] ?? null;
+  if (current?.prerelease) throw new InputError("已有预发布版本，请核对 GitHub Release");
+  if (
+    current?.draft &&
+    (!["main", sha].includes(current.target_commitish) ||
+      (current.author?.login !== "github-actions[bot]" &&
+        !(
+          owner &&
+          current.author?.login === owner &&
+          current.target_commitish === sha &&
+          current.name === `QianDaoLake ${tag}`
+        )) ||
+      ![`QianDaoLake ${tag}`, `Paseo ${tag}`].includes(current.name))
+  )
+    throw new InputError("GitHub 草稿来源或目标不匹配，未修改草稿");
+  return current;
+}
+export function canPublishApkDraft(task, draft) {
+  return (
+    task.key === "apk" &&
+    !task.desktopSelected &&
+    task.publishDraft === true &&
+    task.releaseId === draft.id &&
+    draft.draft &&
+    draft.tag_name === task.tag &&
+    draft.assets.length === 1 &&
+    draft.assets[0].name === `paseo-${task.tag.slice(1)}-arm64.apk` &&
+    draft.assets[0].state === "uploaded" &&
+    draft.assets[0].size > 0
+  );
+}
 export function github(token) {
   async function request(
     path,
@@ -120,6 +154,19 @@ export function github(token) {
     const result = await request(path, opts);
     return result && result.status !== 204 ? result.json() : null;
   }
+  async function findRelease(releases, tag, sha) {
+    const draft = releases.find((r) => r.tag_name === tag && r.draft);
+    // The manager creates its own drafts pinned to a SHA. Never adopt another user's draft.
+    let owner;
+    if (draft && draft.author?.login !== "github-actions[bot]") {
+      const response = await fetchRead("https://api.github.com/user", {
+        headers: { Authorization: `Bearer ${token}` },
+        redirect: "error",
+      });
+      if (response.ok) owner = (await response.json()).login;
+    }
+    return selectRelease(releases, tag, sha, owner);
+  }
   async function inspect(tag) {
     const [main, tags, releases, pulls] = await Promise.all([
       api("/commits/main"),
@@ -129,14 +176,16 @@ export function github(token) {
     ]);
     const manifest = await api(`/contents/package.json?ref=${main.sha}`);
     const version = JSON.parse(Buffer.from(manifest.content, "base64")).version;
-    const current = releases.find((r) => r.tag_name === tag);
-    if (current?.prerelease || current?.draft)
-      throw new InputError("已有草稿或预发布版本，请先核对 GitHub Release");
+    const current = await findRelease(releases, tag, main.sha);
+    if (current?.draft && !tags.some((t) => t.name === tag && t.commit.sha === main.sha))
+      throw new InputError("草稿标签与 main 不匹配，请先核对");
     return {
       main: main.sha,
       version,
       existing: tags.find((t) => t.name === tag)?.commit.sha ?? null,
       release: current?.id ?? null,
+      draft: current?.draft ?? false,
+      releaseUpdated: current?.updated_at ?? null,
       assets: current?.assets.map((a) => [a.name, a.id]) ?? [],
       pulls: pulls.map((p) => `#${p.number} ${p.title}`),
     };
@@ -209,7 +258,58 @@ export function github(token) {
     await pipeline(response.body, createWriteStream(path, { flags: "wx" }));
     if (`sha256:${await digest(path)}` !== item.digest) throw new Error("构建归档 SHA-256 不一致");
   }
-  async function upload(task, paths) {
+  async function existingRelease(task) {
+    // /releases/tags returns 404 for drafts even with authenticated Contents access.
+    const current = await findRelease(await allPages("/releases"), task.tag, task.sha);
+    if (task.releaseId && current?.id !== task.releaseId)
+      throw new InputError("Release 已更换，请重新核对");
+    return current;
+  }
+  function matchesUpload(uploaded, tag, prepared) {
+    return (
+      uploaded?.tag_name === tag &&
+      !uploaded.prerelease &&
+      prepared.every((f) =>
+        uploaded.assets.some(
+          (a) => a.name === f.name && a.state === "uploaded" && a.digest === `sha256:${f.sha256}`,
+        ),
+      )
+    );
+  }
+  async function uploadFile(task, target, file) {
+    const old = target.assets.find((a) => a.name === file.name);
+    if (old?.digest === `sha256:${file.sha256}`) return;
+    if (
+      old &&
+      (!task.overwrite || !task.assets?.some(([name, id]) => name === old.name && id === old.id))
+    )
+      throw new InputError("附件变化或未经覆盖确认，停止替换");
+    const staged = old ? `${file.name}.upload-${file.sha256.slice(0, 12)}` : file.name;
+    const result = await api(`/releases/${target.id}/assets?name=${encodeURIComponent(staged)}`, {
+      body: await openAsBlob(file.path),
+      upload: true,
+      timeout: 600000,
+    });
+    if (result.digest !== `sha256:${file.sha256}`) throw new Error("上传后的 SHA-256 不一致");
+    if (old) {
+      await api(`/releases/assets/${old.id}`, { method: "DELETE" });
+      await api(`/releases/assets/${result.id}`, { method: "PATCH", data: { name: file.name } });
+    }
+  }
+  async function uploadTarget(task) {
+    const { tag, sha, key } = task;
+    let target = await existingRelease(task);
+    if (target?.draft && key !== "apk") throw new InputError("单端桌面包不能公开未完成的草稿");
+    if (!target && key === "apk" && task.desktopSelected)
+      throw new InputError("桌面发布未建立 Release，未上传 APK。请核对后单独重试 Android");
+    const created = !target;
+    if (created)
+      target = await api("/releases", {
+        data: { tag_name: tag, name: `QianDaoLake ${tag}`, draft: true, target_commitish: sha },
+      });
+    return { target, created };
+  }
+  async function upload(task, paths, progress = () => {}) {
     const { tag, key, sha } = task;
     const prepared = [];
     for (const [name, path] of paths) {
@@ -218,37 +318,30 @@ export function github(token) {
       prepared.push({ name, path, size, tag, sha256: await digest(path) });
     }
     await source(tag, sha);
-    let target = await release(tag);
-    if (target?.draft || target?.prerelease)
-      throw new InputError("已有草稿或预发布版，请先核对 Release");
-    const created = !target;
-    if (created)
-      target = await api("/releases", {
-        data: { tag_name: tag, name: `QianDaoLake ${tag}`, draft: true },
-      });
-    for (const file of prepared) {
-      const old = target.assets.find((a) => a.name === file.name);
-      if (old?.digest === `sha256:${file.sha256}`) continue;
-      if (
-        old &&
-        (!task.overwrite || !task.assets?.some(([name, id]) => name === old.name && id === old.id))
-      )
-        throw new InputError("附件变化或未经覆盖确认，停止替换");
-      const staged = old ? `${file.name}.upload-${file.sha256.slice(0, 12)}` : file.name;
-      const result = await api(`/releases/${target.id}/assets?name=${encodeURIComponent(staged)}`, {
-        body: await openAsBlob(file.path),
-        upload: true,
-        timeout: 600000,
-      });
-      if (result.digest !== `sha256:${file.sha256}`) throw new Error("上传后的 SHA-256 不一致");
-      if (old) {
-        await api(`/releases/assets/${old.id}`, { method: "DELETE" });
-        await api(`/releases/assets/${result.id}`, { method: "PATCH", data: { name: file.name } });
-      }
+    const { target, created } = await uploadTarget(task);
+    progress(`正在上传 GitHub ${target.draft ? "草稿" : "Release"} #${target.id}`, "running");
+    for (const file of prepared) await uploadFile(task, target, file);
+    progress("核对 GitHub 附件与 SHA-256", "checking");
+    const uploaded = await api(`/releases/${target.id}`);
+    if (!matchesUpload(uploaded, tag, prepared))
+      throw new InputError("上传后校验失败，请核对 Release 标签和附件");
+    if (uploaded.draft) {
+      await findRelease([uploaded], tag, sha);
+      if (!created && !canPublishApkDraft(task, uploaded)) return { draft: uploaded.id };
+      if (created && uploaded.assets.length !== prepared.length)
+        throw new InputError("草稿中出现未确认的其他附件，未公开");
+      await source(tag, sha);
+      await api(`/releases/${target.id}`, { data: { draft: false }, method: "PATCH" });
     }
-    if (created) await api(`/releases/${target.id}`, { data: { draft: false }, method: "PATCH" });
-    verifyAssets(key, await release(tag), tag);
-    if (key === "apk") await publishApk(prepared[0]);
+    const live = await release(tag);
+    if (live?.id !== target.id || !matchesUpload(live, tag, prepared))
+      throw new InputError("公开附件尚未核对通过，未更新门户");
+    verifyAssets(key, live, tag);
+    if (key === "apk") {
+      progress("同步门户下载并核对线上摘要", "checking");
+      await publishApk(prepared[0]);
+    }
+    return null;
   }
   async function uploadInstallers(task) {
     const { key, tag, runId } = task;
@@ -282,14 +375,14 @@ export function github(token) {
       return "已核对单端安装包 · 未变更升级清单";
     }
     if (key === "desktop" || key === "notes") {
-      let current = await release(tag);
-      if (key === "notes" && !task.existing) {
-        const draft =
-          current ?? (await api("/releases?per_page=50")).find((r) => r.tag_name === tag);
-        if (draft?.draft && !draft.assets.length && draft.body?.includes(`## ${tag.slice(1)} -`)) {
-          await source(tag, task.sha);
-          current = await api(`/releases/${draft.id}`, { data: { draft: false }, method: "PATCH" });
-        }
+      let current = await existingRelease(task);
+      if (key === "notes" && current?.draft) {
+        if (!current.body?.includes(`## ${tag.slice(1)} -`))
+          throw new InputError("更新说明没有写入对应标签的草稿，请检查工作流版本与重复草稿");
+        if (task.existing || current.assets.length || task.desktopSelected)
+          return { draft: current.id };
+        await source(tag, task.sha);
+        current = await api(`/releases/${current.id}`, { data: { draft: false }, method: "PATCH" });
       }
       if (!current) throw new Error("没有公开的 Release");
       verifyAssets(key, current, tag);
@@ -341,7 +434,7 @@ export function github(token) {
     dispatch: async (task) => {
       await source(task.tag, task.sha);
       if (task.key === "desktop") {
-        const current = await release(task.tag);
+        const current = await existingRelease(task);
         if (
           current &&
           (!task.overwrite ||

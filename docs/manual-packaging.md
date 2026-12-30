@@ -8,7 +8,9 @@ Open **发布日志与管理** on the portal (`/releases/`). Select destinations
 
 New versions update the workspace manifests, lockfile and native version, then push `main` and the new tag together. Review generated notes before submitting. A rebuild requires separate confirmation and the tag must still point at the current `main`. Only selected release assets can be replaced. A failed destination does not roll back other destinations. Check Actions before retrying a lost dispatch receipt.
 
-Select both desktop platforms for automatic updates. A single-platform upload only changes installers; the standard desktop finalizer requires both manifests. Desktop portal links update per verified platform when requested. Android always publishes the locally built ARM64 APK to both GitHub and the portal. Docker is not a portal target.
+Select both desktop platforms for automatic updates. A single-platform upload only changes installers; the standard desktop finalizer requires both manifests. Desktop portal links update per verified platform when requested. Android builds the ARM64 APK locally, in parallel with desktop and HarmonyOS. Open the job to follow dependency installation, Gradle, signing and upload. APK upload waits for any selected desktop job to finish writing to the same Release. The portal download changes only after the public GitHub asset passes its digest check.
+
+If a release failed with a draft, select Android alone to retry. Check the draft ID before choosing to make it public. A pre-existing draft stays private unless you opt in and the APK is its only attachment. Resolve mixed or ambiguous drafts on GitHub. Do not retry successful destinations. Docker is not a portal target.
 
 **Daemon / CLI** checks all seven tarballs against GitHub Packages before publishing. A retry reuses matching SHA-512 digests and publishes only missing versions. A different digest requires a new version; do not delete or overwrite existing packages. An E409 during publication is not an install failure.
 
@@ -20,9 +22,13 @@ In **鸿蒙账号配置** (`/releases/harmony`), import the original `*private.j
 
 To rotate the key, select the new file and verify it before saving. Leaving the file empty reuses the saved key. A failed check leaves the prior configuration in place. Removing it stops automated uploads and review tracking; revoke the key separately in Huawei's console. Never put the private file in the repository, a release note, or an agent prompt.
 
+The worker checks for the signing files before starting the batch. A service account cannot replace the release signing key. Restore the matching keystore, application certificate and release profile if a signing file is missing.
+
 ### Portal host
 
 Keep `scripts/release-console/` outside the web root. Install console files and Node 22.20, `gh` and `unzip` under `/opt/qdl-release` or on the service PATH. Install the supplied units under `/etc/systemd/system`. Enable `qdl-worker.socket`, `qdl-release-mcp.socket`, `qdl-release.service` and a `qdl-install@USER.socket` for each managed CLI owner. Review `RELEASE_CHECKOUT`, the Android SDK and JDK paths when changing hosts. The build worker runs as the checkout owner. Never run the web service or a package installer as root.
+
+Give the worker its own writable `TMPDIR`, `npm_config_cache` and `GRADLE_USER_HOME` on the build volume. Include that volume in the unit’s `ReadWritePaths`. Install `scripts/release-console/qdl-android.gradle` as `$GRADLE_USER_HOME/init.d/qdl-ratex.gradle` for this worker only. It tries the Gradle cache first. A cache miss needs network access; keep the last successful build’s cache. Never configure offline mode globally.
 
 Define the allowed accounts in root-owned `/etc/qdl-release/users.json`, keyed by login name. Each record contains `prefix` (global npm prefix), `node` (Node prefix), `home` (active daemon data directory), all relative to the user’s home, and `primary: true` for protected instances. Example: `{"alice":{"prefix":".npm-global","node":".local/node","home":".paseo","primary":true}}`. Do not switch data homes during upgrades.
 

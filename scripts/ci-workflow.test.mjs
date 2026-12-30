@@ -1,3 +1,8 @@
+import { selectRelease, canPublishApkDraft } from "./release-console/github.mjs";
+import { call, localServer, sendProgress } from "./release-console/transport.mjs";
+import { installDependencies, buildStage } from "./release-console/build.mjs";
+import { InputError } from "./release-console/plan.mjs";
+import satisfies from "semver/functions/satisfies.js";
 import { readPackages, publishMissing, verifyPackages } from "./publish-github-daemon-packages.mjs";
 import { agentRequest } from "./release-console/requests.mjs";
 import { approve } from "./release-console/coordinator.mjs";
@@ -2235,4 +2240,163 @@ test("npm installation verifies the run, applies other users first and separatel
     [23, "primary", true],
   ]);
   assert.equal(db.history()[0].state, "success");
+});
+
+test("all shipped plugin requirements admit this fork release", () => {
+  const version = JSON.parse(readFileSync(new URL("package.json", repoRoot))).version;
+  for (const name of readdirSync(new URL("plugins/", repoRoot))) {
+    const path = new URL(`plugins/${name}/paseo-plugin.json`, repoRoot);
+    if (!existsSync(path)) continue;
+    const manifest = JSON.parse(readFileSync(path));
+    assert.equal(satisfies(version, manifest.requirements.paseo), true, manifest.id);
+  }
+});
+
+test("local builds report their own stages and run while desktop is pending", async (t) => {
+  const jobs = [];
+  const started = [];
+  let done = false;
+  const db = store(
+    ":memory:",
+    {
+      dispatch: async (task) => {
+        jobs.push(task.key);
+        return 21;
+      },
+      run: async () => ({
+        id: 21,
+        event: "workflow_dispatch",
+        head_sha: "a".repeat(40),
+        status: done ? "completed" : "in_progress",
+        conclusion: "success",
+        path: ".github/workflows/desktop-release.yml",
+      }),
+      verify: async () => "双端发布完成",
+    },
+    {
+      ...simulated(),
+      build: async (task, report, wait) => {
+        started.push(task.key);
+        report("下载依赖");
+        report("检查签名");
+        if (task.key === "apk") {
+          await wait();
+          return null;
+        }
+        return { versionId: "test" };
+      },
+    },
+  );
+  t.after(() => db.close());
+  await db.enqueue({
+    ...reviewed,
+    tag: "v1.0.0",
+    confirm: "v1.0.0",
+    batch: randomUUID(),
+    selected: ["windows", "macos", "apk", "harmony"],
+  });
+  await db.tick();
+  await db.tick();
+  await db.tick();
+  assert.deepEqual(started, ["apk", "harmony"]);
+  assert.deepEqual(jobs, ["desktop"]);
+  const waiting = db.history().find((r) => r.target === "apk");
+  assert.equal(waiting.state, "running");
+  assert.match(waiting.detail, /等待桌面/);
+  assert.equal(db.history().find((r) => r.target === "harmony").state, "review");
+  done = true;
+  await db.tick();
+  await db.tick();
+  const apk = db.history().find((r) => r.target === "apk");
+  assert.equal(apk.state, "success");
+  assert.deepEqual(
+    db
+      .events(apk.id)
+      .slice(-4)
+      .map((e) => e.detail),
+    ["下载依赖", "检查签名", waiting.detail, "本机构建完成 · GitHub 与门户 APK 摘要核对通过"],
+  );
+});
+
+test("local build stages travel separately from the binary and a failure after progress stays an error", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-stage-"));
+  const socket = join(dir, "test.sock");
+  const seen = [];
+  const server = localServer(async (op, input, res) => {
+    sendProgress(res, "编译 · Gradle");
+    if (input.fail) throw new InputError("签名失败");
+    res.end(Buffer.from([0, 255, 13, 10]));
+  });
+  await new Promise((resolve) => server.listen(socket, resolve));
+  t.after(() => {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const opts = { save: join(dir, "apk"), progress: (msg) => seen.push(msg) };
+  await call(socket, "build", {}, opts);
+  assert.deepEqual(readFileSync(opts.save), Buffer.from([0, 255, 13, 10]));
+  await assert.rejects(call(socket, "build", { fail: true }, opts), /签名失败/);
+  assert.deepEqual(seen, ["编译 · Gradle", "编译 · Gradle"]);
+});
+
+test("targeted installs skip Apple assets, preserve Android math, and restore the pinned manifest on failure", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-install-scope-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "package.json");
+  const original = '{"name":"test"}\n';
+  writeFileSync(file, original);
+  await assert.rejects(
+    installDependencies(dir, async (bin, args) => {
+      assert.equal(bin, "npm");
+      assert.equal(args[0], "ci");
+      assert.deepEqual(JSON.parse(readFileSync(file))["enriched-markdown"], {
+        enableMath: false,
+        enableCodeHighlight: false,
+      });
+      throw new Error("ci failed");
+    }),
+    /ci failed/,
+  );
+  assert.equal(readFileSync(file, "utf8"), original);
+  assert.equal(buildStage("> Task :app:minifyReleaseWithR8"), "Gradle · 压缩与优化");
+  assert.equal(buildStage("password=secret"), undefined);
+});
+
+test("APK retries reuse only the exact automated draft and never auto-publish unrelated assets", () => {
+  const tag = "v0.14.10",
+    sha = "a".repeat(40);
+  const draft = {
+    id: 42,
+    tag_name: tag,
+    name: `QianDaoLake ${tag}`,
+    target_commitish: "main",
+    draft: true,
+    prerelease: false,
+    assets: [],
+    author: { login: "github-actions[bot]" },
+  };
+  assert.equal(selectRelease([{ ...draft, tag_name: "untagged-dupe" }, draft], tag, sha), draft);
+  assert.throws(() => selectRelease([draft, draft], tag, sha), /多个/);
+  assert.throws(
+    () => selectRelease([{ ...draft, target_commitish: "unrelated" }], tag, sha),
+    /草稿/,
+  );
+  assert.throws(() => selectRelease([{ ...draft, author: { login: "other" } }], tag, sha), /草稿/);
+  const task = { key: "apk", tag, releaseId: 42, publishDraft: true };
+  const apk = { name: "paseo-0.14.10-arm64.apk", state: "uploaded", size: 100 };
+  const staged = { ...draft, assets: [apk] };
+  assert.equal(canPublishApkDraft(task, staged), true);
+  assert.equal(canPublishApkDraft({ ...task, desktopSelected: true }, staged), false);
+  const own = { ...draft, target_commitish: sha, author: { login: "console" } };
+  assert.equal(selectRelease([own], tag, sha, "console"), own);
+  assert.throws(
+    () => selectRelease([{ ...own, target_commitish: "main" }], tag, sha, "console"),
+    /草稿/,
+  );
+  assert.equal(canPublishApkDraft({ ...task, releaseId: 44 }, staged), false);
+  assert.equal(canPublishApkDraft({ ...task, publishDraft: false }, staged), false);
+  assert.equal(
+    canPublishApkDraft(task, { ...staged, assets: [apk, { name: "partial.exe" }] }),
+    false,
+  );
 });

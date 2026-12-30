@@ -1,1 +1,1 @@
-{ "id": "mistral-vibe-provider", "requirements": { "paseo": ">=0.22.0-beta.1" } }
+{ "id": "mistral-vibe-provider", "requirements": { "paseo": "^0.14.10 || >=0.22.0-beta.1" } }
