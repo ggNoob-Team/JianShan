@@ -60,9 +60,22 @@ export function getFeatureHighlightColor(featureId: string): FeatureHighlightCol
 export function resolveProviderSnapshotEntry(
   entries: readonly ProviderSnapshotEntry[] | null | undefined,
   provider: string | null | undefined,
+  currentModelId?: string | null,
 ): ProviderSnapshotEntry | null {
   if (!entries || !provider) return null;
-  return entries.find((entry) => entry.provider === provider) ?? null;
+  const exact = entries.find((entry) => entry.provider === provider);
+  if (exact) return exact;
+  const normalizedModel = normalizeModelId(currentModelId);
+  if (!normalizedModel) return null;
+  return (
+    entries.find(
+      (entry) =>
+        entry.status === "ready" &&
+        entry.models?.some(
+          (model) => model.id === normalizedModel || model.aliases?.includes(normalizedModel),
+        ),
+    ) ?? null
+  );
 }
 
 function findModelById(

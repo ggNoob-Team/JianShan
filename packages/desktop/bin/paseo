@@ -21,7 +21,13 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)
 RESOURCES_DIR=$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)
 
 MACOS_DIR="${RESOURCES_DIR}/../MacOS"
-MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/QianDaoLake Helper (Plugin).app/Contents/MacOS/QianDaoLake Helper (Plugin)"
+IS_DEV_BUNDLE=0
+HELPER="QianDaoLake Helper (Plugin)"
+if [ -d "${RESOURCES_DIR}/../Frameworks/QianDaoLake Dev Helper (Plugin).app" ]; then
+  HELPER="QianDaoLake Dev Helper (Plugin)"
+  IS_DEV_BUNDLE=1
+fi
+MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/${HELPER}.app/Contents/MacOS/${HELPER}"
 
 # macOS CLI invocations must enter Electron through the Plugin Helper: it runs
 # as an LSUIElement agent (avoiding main APPL Dock/UI lifecycle inheritance)
@@ -29,10 +35,16 @@ MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/QianDaoLake Helper (Plug
 # forked plugin workers can load third-party native .node addons.
 if [ -d "${MACOS_DIR}" ]; then
   if [ ! -x "${MACOS_HELPER_EXECUTABLE}" ]; then
-    echo "Bundled QianDaoLake Helper (Plugin) executable not found at ${MACOS_HELPER_EXECUTABLE}" >&2
+    echo "Bundled ${HELPER} executable not found at ${MACOS_HELPER_EXECUTABLE}" >&2
     exit 1
   fi
   APP_EXECUTABLE="${MACOS_HELPER_EXECUTABLE}"
+elif [ -x "${RESOURCES_DIR}/../QianDaoLake Dev.bin" ]; then
+  APP_EXECUTABLE="${RESOURCES_DIR}/../QianDaoLake Dev.bin"
+  IS_DEV_BUNDLE=1
+elif [ -x "${RESOURCES_DIR}/../QianDaoLake Dev" ]; then
+  APP_EXECUTABLE="${RESOURCES_DIR}/../QianDaoLake Dev"
+  IS_DEV_BUNDLE=1
 elif [ -x "${RESOURCES_DIR}/../QianDaoLake.bin" ]; then
   APP_EXECUTABLE="${RESOURCES_DIR}/../QianDaoLake.bin"
 elif [ -x "${RESOURCES_DIR}/../QianDaoLake" ]; then
@@ -44,5 +56,9 @@ fi
 
 RUNNER_PATH="${RESOURCES_DIR}/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js"
 CLI_ENTRYPOINT="${RESOURCES_DIR}/app.asar/node_modules/@getpaseo/cli/dist/index.js"
+
+if [ "${IS_DEV_BUNDLE}" = "1" ]; then
+  CLI_ENTRYPOINT="${RESOURCES_DIR}/app.asar/dist/features/dev-cli.js"
+fi
 
 exec env ELECTRON_RUN_AS_NODE=1 PASEO_NODE_ENV=production PASEO_CLI="${SCRIPT_PATH}" "${APP_EXECUTABLE}" --disable-warning=DEP0040 "${RUNNER_PATH}" node-script "${CLI_ENTRYPOINT}" "$@"

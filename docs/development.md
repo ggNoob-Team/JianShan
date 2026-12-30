@@ -124,6 +124,24 @@ The iOS simulator shares the Mac's loopback, so `localhost:<port>` reaches the h
 
 **Gotcha — `EXPO_PUBLIC_*` is inlined into the JS bundle at Metro bundle time, not read at runtime.** Set it in the same shell that starts Metro. If the app still connects to the old daemon, Metro served a cached bundle; re-bundle clean with `cd packages/app && EXPO_PUBLIC_LOCAL_DAEMON=… npx expo start -c` and reload the app.
 
+### Packaged Dev desktop edition
+
+`QianDaoLake Dev` (`sh.paseo.desktop.dev`) runs alongside the stable desktop app with isolated user data (`~/Library/Application Support/QianDaoLake Dev`), daemon home (`~/.qiandaolake-dev`), CLI target (`~/.local/bin/paseo-dev`), and auto-updates disabled.
+
+All packaged Dev builds connect to the hardcoded static-asset and Fast Refresh endpoint `https://1.14.71.109:18454` (`packages/desktop/src/features/dev-profile.ts`) by default without importing a pairing file. The isolated renderer session pins the server X.509 SHA-256 digest and IP SAN, allows only read-only `GET` static assets and `wss://1.14.71.109:18454/hot` from the asset server, permits outbound `ws://` relay/LAN daemon sockets with `Origin: paseo://app`, and falls back to the bundled `paseo://app/` UI when the asset server is offline.
+
+Start the read-only asset and `/hot` projection on the code host (`127.0.0.1:18084` Metro -> `:18454` HTTPS/WSS using `~/.qiandaolake-previews/desktop-live/server.{crt,key}`; add `QDL_METRO_RESET_CACHE=1` after dependency patches):
+
+```bash
+QDL_ASSET_BIND=10.88.0.2 npm run dev:desktop:assets
+```
+
+Stamp every macOS Dev DMG with an incrementing `DEV<NNN>` tag (published under `https://paseo.zxyz.app/desktop/dev/QianDaoLake-Dev-<version>-DEV<NNN>-arm64.dmg` with deep ad-hoc signing and `build/entitlements.mac.dev*.plist`):
+
+```bash
+QDL_DEV_BUILD_TAG=DEV003 npm run build:desktop:dev
+```
+
 ### Desktop renderer profiling
 
 `npm run dev:desktop` starts Electron with Chromium remote debugging enabled so

@@ -128,6 +128,18 @@ Repo dev commands use checkout-local state by default. In this checkout, `PASEO_
 
 When Mo requests an APK, use `npm run build:apk:arm64` for an ARM64 build: writes `artifacts/paseo-dogfood-arm64.apk` with diagnostics without starting a device; `npm run build:apk` builds all four Android architectures.
 
+### macOS Dev 客户端热更新与发包规则
+
+`QianDaoLake Dev`（`sh.paseo.desktop.dev`）与正式版并存，使用独立数据目录（`~/Library/Application Support/QianDaoLake Dev`、`~/.qiandaolake-dev`）并禁用正式版自动更新。**以下机制及 `https://1.14.71.109:18454` / `wss://1.14.71.109:18454/hot` 仅限开发环境（开发版）专用，正式版绝不连接该地址：**
+
+- **写死端点与端口**：客户端（[`packages/desktop/src/features/dev-profile.ts`](packages/desktop/src/features/dev-profile.ts)）默认直连 `https://1.14.71.109:18454` 拉取只读静态资源，通过 `wss://1.14.71.109:18454/hot` 接收 Expo Metro Fast Refresh（锁定 `~/.qiandaolake-previews/desktop-live/server.{crt,key}` 证书 SHA-256；离线自动回退内置 `paseo://app/`）。
+- **服务端组件与启动**：[`packages/desktop/scripts/dev-assets.mjs`](packages/desktop/scripts/dev-assets.mjs) 在本机拉起回环 Metro（`127.0.0.1:18084`）并在隧道网卡监听 `18454`：`QDL_ASSET_BIND=10.88.0.2 npm run dev:desktop:assets`。
+- **门户与下载链接**：发布目录 `/www/wwwroot/paseo.zxyz.app/desktop/dev/`，门户入口 `https://paseo.zxyz.app/#download`，直链格式 `https://paseo.zxyz.app/desktop/dev/QianDaoLake-Dev-<version>-DEV<NNN>-arm64.dmg`（附同名 `.sha256`，每次打测试包必须递增 `DEV001`/`DEV002`/`DEV003` 版本号）。
+- **三类更新规则**：
+  1. **改前端源码（`packages/app/src`）**：保存后经 `wss://1.14.71.109:18454/hot` 约 1 秒自动热更新，客户端**免重启、免刷新、免重装**。
+  2. **改前端依赖或补丁（`node_modules` / Metro 配置）**：服务端带 `QDL_METRO_RESET_CACHE=1` 重启 `18454` 进程，客户端按 **`⌘ + R`** 刷新，**免重装 DMG**。
+  3. **改桌面壳（`packages/desktop` 主进程、`preload`、macOS 权限/签名）**：必须递增 `QDL_DEV_BUILD_TAG=DEV<NNN>` 重新打 DMG（须全量深度 Ad-hoc 重签所有 Mach-O 并写入 `entitlements.mac.dev*.plist` 的 `disable-library-validation`，保持 `devSession` 放行 `ws://` 且外部 WS `Origin` 设为 `paseo://app`），上传门户并同步更新 [`docs/webview/index.html`](docs/webview/index.html)。
+
 See [docs/development.md](docs/development.md) for full setup, build sync requirements, and debugging.
 
 ## Release branches

@@ -12,6 +12,7 @@ export interface ExternalUrlOwner {
   ): Promise<void>;
   policy: Pick<ExternalProtocolPolicy, "authorize">;
   trustedOrigin: string | null;
+  isTrustedOrigin?: (origin: string | null) => boolean;
 }
 
 function isAboutBlankPopup(url: string): boolean {
@@ -85,7 +86,11 @@ export function createExternalUrlOpener(owner: ExternalUrlOwner) {
       onError: (error: unknown) => void,
       options?: { parentWindow?: BrowserWindow | null },
     ): void {
-      if (isSameTrustedOrigin(url, owner.trustedOrigin)) {
+      if (
+        owner.isTrustedOrigin
+          ? owner.isTrustedOrigin(extractOrigin(url))
+          : isSameTrustedOrigin(url, owner.trustedOrigin)
+      ) {
         return;
       }
       event.preventDefault();

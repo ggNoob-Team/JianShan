@@ -1,5 +1,6 @@
 import http from "node:http";
 import { expect, test } from "vitest";
+import { DEV_ASSETS_ENDPOINT, liveExpoEnv, rendererAssets, resourceKind } from "./dev-assets.mjs";
 import { waitForMetro } from "./dev-runner-readiness.mjs";
 
 async function startMetroStatusServer(responses) {
@@ -38,4 +39,56 @@ test("Metro readiness rejects an unrelated listener before accepting the package
   } finally {
     await metro.close();
   }
+});
+
+test("Dev static-asset server exposes only read-only documents, bundles, and extracted assets", () => {
+  const host = `${DEV_ASSETS_ENDPOINT.ip}:${DEV_ASSETS_ENDPOINT.port}`;
+  const bundle = "/packages/app/index.ts.bundle?platform=web&dev=true&lazy=false";
+  const assets = rendererAssets('const icon = { uri: "/assets/fonts/GeistMono.ttf" };');
+
+  expect(assets.has("/assets/fonts/GeistMono.ttf")).toBe(true);
+  expect(resourceKind({ method: "GET", url: "/", headers: { host } }, bundle, assets)).toBe(
+    "document",
+  );
+  expect(
+    resourceKind(
+      {
+        method: "GET",
+        url: "/settings/hosts/srv_1/new-provider",
+        headers: { host, "sec-fetch-dest": "document" },
+      },
+      bundle,
+      assets,
+    ),
+  ).toBe("document");
+  expect(resourceKind({ method: "GET", url: bundle, headers: { host } }, bundle, assets)).toBe(
+    "bundle",
+  );
+  expect(
+    resourceKind(
+      { method: "GET", url: "/assets/fonts/GeistMono.ttf", headers: { host } },
+      bundle,
+      assets,
+    ),
+  ).toBe("asset");
+  expect(
+    resourceKind({ method: "POST", url: "/logs", headers: { host } }, bundle, assets),
+  ).toBeNull();
+  expect(
+    resourceKind(
+      { method: "GET", url: "/packages/app/index.map", headers: { host } },
+      bundle,
+      assets,
+    ),
+  ).toBeNull();
+
+  const env = liveExpoEnv({ CI: "1", PASEO_PASSWORD: "secret", PATH: "/usr/bin" }, "New-Provider");
+  expect(env).toMatchObject({
+    NODE_ENV: "development",
+    PASEO_WEB_PLATFORM: "electron",
+    PASEO_SHARED_DEV_ASSETS: "1",
+    EXPO_PUBLIC_PASEO_DEV_BUILD_LABEL: "New-Provider",
+  });
+  expect(env).not.toHaveProperty("CI");
+  expect(env).not.toHaveProperty("PASEO_PASSWORD");
 });

@@ -1,6 +1,6 @@
-import { createInstance, type BackendModule } from "i18next";
+import type { BackendModule } from "i18next";
 import { initReactI18next } from "react-i18next";
-import { observeI18nInit } from "./init";
+import { i18n, observeI18nInit, refreshLoadedTranslations } from "./init";
 import type { SupportedLocale } from "./locales";
 import { en } from "./resources/en";
 
@@ -18,41 +18,53 @@ const localeLoaders: Record<Exclude<SupportedLocale, "en">, () => Promise<object
   "zh-CN": async () => (await import("./resources/zh-CN")).zhCN,
 };
 
+async function readBundledLocale(language: string): Promise<object | undefined> {
+  if (language === "en") {
+    return en;
+  }
+  const load = localeLoaders[language as keyof typeof localeLoaders];
+  return load ? load() : undefined;
+}
+
 const bundledTranslations: BackendModule = {
   type: "backend",
   init() {},
   // Two parameters make i18next treat the returned promise as the resource result.
   async read(language, _namespace) {
-    if (language === "en") {
-      return en;
-    }
-    const load = localeLoaders[language as keyof typeof localeLoaders];
-    return load ? load() : undefined;
+    return readBundledLocale(language);
   },
 };
 
-const i18n = createInstance();
+// Stop translation edits here rather than letting Metro invalidate the app root.
+declare const module: { hot?: { accept(): void } };
+if (typeof __DEV__ !== "undefined" && __DEV__ && typeof module !== "undefined") {
+  module.hot?.accept();
+}
 
-observeI18nInit(
-  i18n
-    .use(bundledTranslations)
-    .use(initReactI18next)
-    .init({
-      compatibilityJSON: "v4",
-      fallbackLng: "en",
-      lng: "en",
-      partialBundledLanguages: true,
-      resources: {
-        en: { translation: en },
-      },
-      interpolation: {
-        escapeValue: false,
-      },
-      react: {
-        useSuspense: false,
-      },
-    }),
-);
+if (i18n.isInitialized) {
+  observeI18nInit(refreshLoadedTranslations(readBundledLocale));
+} else {
+  observeI18nInit(
+    i18n
+      .use(bundledTranslations)
+      .use(initReactI18next)
+      .init({
+        compatibilityJSON: "v4",
+        fallbackLng: "en",
+        lng: "en",
+        partialBundledLanguages: true,
+        resources: {
+          en: { translation: en },
+        },
+        interpolation: {
+          escapeValue: false,
+        },
+        react: {
+          useSuspense: false,
+        },
+      }),
+  );
+}
 
 // The app loads a locale itself before selecting it. i18next remembers a failed backend read for
 // the life of the page, so going through it would make one dropped download permanent. A bundle

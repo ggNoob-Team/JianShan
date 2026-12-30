@@ -356,12 +356,14 @@ function pickDesktopModel({
   nextProviderId,
   modelId,
   currentProvider,
+  allowCrossProviderFallback = false,
   onSelectModel,
   onSelectProviderAndModel,
 }: {
   nextProviderId: string;
   modelId: string;
   currentProvider: string;
+  allowCrossProviderFallback?: boolean;
   onSelectModel?: (modelId: string) => void;
   onSelectProviderAndModel?: (provider: string, modelId: string) => void;
 }) {
@@ -369,7 +371,7 @@ function pickDesktopModel({
     onSelectProviderAndModel(nextProviderId, modelId);
     return;
   }
-  if (nextProviderId === currentProvider) {
+  if (nextProviderId === currentProvider || allowCrossProviderFallback) {
     onSelectModel?.(modelId);
   }
 }
@@ -657,17 +659,29 @@ function ControlledAgentControls({
     [onDropdownClose],
   );
 
+  const allowCrossProviderFallback = useMemo(
+    () =>
+      !onSelectProviderAndModel &&
+      Boolean(
+        modelSelectorProviders &&
+        modelSelectorProviders.length > 0 &&
+        !modelSelectorProviders.some((entry) => entry.id === provider),
+      ),
+    [modelSelectorProviders, onSelectProviderAndModel, provider],
+  );
+
   const handleDesktopModelSelect = useCallback(
     (nextProviderId: string, modelId: string) => {
       pickDesktopModel({
         nextProviderId,
         modelId,
         currentProvider: provider,
+        allowCrossProviderFallback,
         onSelectModel,
         onSelectProviderAndModel,
       });
     },
-    [onSelectModel, onSelectProviderAndModel, provider],
+    [allowCrossProviderFallback, onSelectModel, onSelectProviderAndModel, provider],
   );
 
   const handleOpenSheet = useCallback((sheet: Exclude<ActiveSheet, null>) => {
@@ -1151,6 +1165,54 @@ function resolveAgentModelSelectionWithStagedSwitch(input: {
   });
 }
 
+function resolveEffectiveAgentSnapshot(
+  snapshotEntries: ReturnType<typeof useProvidersSnapshot>["entries"],
+  agent: AgentControlsSlice,
+  stagedProvider: string | null,
+) {
+  const rawProvider = stagedProvider ?? agent?.provider;
+  const modelHint = stagedProvider ? null : (agent?.runtimeModelId ?? agent?.model);
+  const entry = resolveProviderSnapshotEntry(snapshotEntries, rawProvider, modelHint);
+  return { entry, effectiveProvider: entry?.provider ?? rawProvider };
+}
+
+function resolveAgentModelSelectorProviders(input: {
+  supportsProviderSwitching: boolean;
+  snapshotEntries: ReturnType<typeof useProvidersSnapshot>["entries"];
+  effectiveProvider: string | undefined;
+  snapshotSelectedEntry: ReturnType<typeof resolveProviderSnapshotEntry>;
+  agentProviderDefinitions: AgentProviderDefinition[];
+  agentProviderModels: Map<string, AgentModelDefinition[]>;
+}): ProviderSelectorProvider[] {
+  const {
+    supportsProviderSwitching,
+    snapshotEntries,
+    effectiveProvider,
+    snapshotSelectedEntry,
+    agentProviderDefinitions,
+    agentProviderModels,
+  } = input;
+  if (supportsProviderSwitching && snapshotEntries && snapshotEntries.length > 0) {
+    const selectable = buildSelectableProviderSelectorProviders(snapshotEntries, {
+      selectedProvider: effectiveProvider ?? null,
+    });
+    if (selectable.length > 0) return selectable;
+  }
+  if (snapshotSelectedEntry) {
+    return [buildSelectorProvider(snapshotSelectedEntry)];
+  }
+  if (snapshotEntries && snapshotEntries.length > 0) {
+    const selectable = buildSelectableProviderSelectorProviders(snapshotEntries, {
+      selectedProvider: effectiveProvider ?? null,
+    });
+    if (selectable.length > 0) return selectable;
+  }
+  return buildProviderSelectorProviders({
+    providerDefinitions: agentProviderDefinitions,
+    modelsByProvider: agentProviderModels,
+  });
+}
+
 function resolveControlledAgentControlsProps(input: {
   effectiveProvider: string | undefined;
   liveProvider: string;
@@ -1207,11 +1269,9 @@ export const AgentControls = memo(function AgentControls({
   } = useProvidersSnapshot(serverId, { cwd: agent?.cwd });
 
   const stagedProvider = activeStagedSwitch ? activeStagedSwitch.provider : null;
-  const effectiveProvider = stagedProvider ?? agent?.provider;
-
-  const snapshotSelectedEntry = useMemo(
-    () => resolveProviderSnapshotEntry(snapshotEntries, effectiveProvider),
-    [snapshotEntries, effectiveProvider],
+  const { entry: snapshotSelectedEntry, effectiveProvider } = useMemo(
+    () => resolveEffectiveAgentSnapshot(snapshotEntries, agent, stagedProvider),
+    [agent, snapshotEntries, stagedProvider],
   );
 
   const models = filterSelectableModels(snapshotSelectedEntry?.models ?? null);
@@ -1226,28 +1286,25 @@ export const AgentControls = memo(function AgentControls({
     () => buildAgentProviderModels(effectiveProvider, models),
     [effectiveProvider, models],
   );
-  const agentModelSelectorProviders = useMemo(() => {
-    if (supportsProviderSwitching && snapshotEntries && snapshotEntries.length > 0) {
-      const selectable = buildSelectableProviderSelectorProviders(snapshotEntries, {
-        selectedProvider: effectiveProvider ?? null,
-      });
-      if (selectable.length > 0) return selectable;
-    }
-    if (snapshotSelectedEntry) {
-      return [buildSelectorProvider(snapshotSelectedEntry)];
-    }
-    return buildProviderSelectorProviders({
-      providerDefinitions: agentProviderDefinitions,
-      modelsByProvider: agentProviderModels,
-    });
-  }, [
-    agentProviderDefinitions,
-    agentProviderModels,
-    effectiveProvider,
-    snapshotEntries,
-    snapshotSelectedEntry,
-    supportsProviderSwitching,
-  ]);
+  const agentModelSelectorProviders = useMemo(
+    () =>
+      resolveAgentModelSelectorProviders({
+        supportsProviderSwitching,
+        snapshotEntries,
+        effectiveProvider,
+        snapshotSelectedEntry,
+        agentProviderDefinitions,
+        agentProviderModels,
+      }),
+    [
+      agentProviderDefinitions,
+      agentProviderModels,
+      effectiveProvider,
+      snapshotEntries,
+      snapshotSelectedEntry,
+      supportsProviderSwitching,
+    ],
+  );
 
   const modelSelection = resolveAgentModelSelectionWithStagedSwitch({
     models,

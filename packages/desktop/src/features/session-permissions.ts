@@ -61,14 +61,22 @@ function isTrustedAppMainFrame(input: {
   isMainFrame: boolean;
   originCandidate: string | undefined;
   trustedOrigin: string | null;
+  additionalTrustedOrigins?: readonly string[];
 }): boolean {
-  if (input.trustedOrigin === null || !input.webContents || !input.isMainFrame) {
+  if (!input.webContents || !input.isMainFrame) {
     return false;
   }
   if (input.webContents.getType() === "webview") {
     return false;
   }
-  return extractOrigin(input.originCandidate) === input.trustedOrigin;
+  const candidate = extractOrigin(input.originCandidate);
+  if (candidate === null) {
+    return false;
+  }
+  return (
+    (input.trustedOrigin !== null && candidate === input.trustedOrigin) ||
+    Boolean(input.additionalTrustedOrigins?.includes(candidate))
+  );
 }
 
 function isAudioOnlyMediaRequest(mediaTypes: unknown): boolean {
@@ -126,6 +134,7 @@ export function installAppSessionPermissions(
   targetSession: PermissionSessionLike,
   options: {
     trustedOrigin: string | null;
+    additionalTrustedOrigins?: readonly string[];
     externalProtocolPolicy?: Pick<ExternalProtocolPolicy, "authorize">;
     resolveParentWindow?: (webContents: WebContents) => BrowserWindow | null;
   },
@@ -142,6 +151,7 @@ export function installAppSessionPermissions(
         isMainFrame: details.isMainFrame,
         originCandidate: requestingOrigin || details.requestingUrl,
         trustedOrigin: options.trustedOrigin,
+        additionalTrustedOrigins: options.additionalTrustedOrigins,
       })
     ) {
       return false;
@@ -160,6 +170,7 @@ export function installAppSessionPermissions(
         isMainFrame: details.isMainFrame,
         originCandidate: mediaDetails.securityOrigin || details.requestingUrl,
         trustedOrigin: options.trustedOrigin,
+        additionalTrustedOrigins: options.additionalTrustedOrigins,
       })
     ) {
       callback(false);

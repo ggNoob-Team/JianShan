@@ -69,7 +69,7 @@ function assertExecutable(filePath, label) {
 
 function getExecutablePath(appPath) {
   if (process.platform === "darwin") {
-    return path.join(appPath, "Contents", "MacOS", EXECUTABLE_NAME);
+    return getMacMainExecutablePath(appPath);
   }
 
   if (process.platform === "win32") {
@@ -92,11 +92,16 @@ function getCliShimPath(appPath) {
 }
 
 function getMacMainExecutablePath(appPath) {
-  return path.join(appPath, "Contents", "MacOS", EXECUTABLE_NAME);
+  return path.join(appPath, "Contents", "MacOS", path.basename(appPath, ".app"));
 }
 
 function getMacHelperBundlePath(appPath, suffix = "") {
-  return path.join(appPath, "Contents", "Frameworks", `${EXECUTABLE_NAME} Helper${suffix}.app`);
+  return path.join(
+    appPath,
+    "Contents",
+    "Frameworks",
+    `${path.basename(appPath, ".app")} Helper${suffix}.app`,
+  );
 }
 
 function getMacHelperExecutablePath(appPath, suffix = "") {
@@ -104,7 +109,7 @@ function getMacHelperExecutablePath(appPath, suffix = "") {
     getMacHelperBundlePath(appPath, suffix),
     "Contents",
     "MacOS",
-    `${EXECUTABLE_NAME} Helper${suffix}`,
+    `${path.basename(appPath, ".app")} Helper${suffix}`,
   );
 }
 
@@ -1331,8 +1336,17 @@ async function smokePackagedDesktopApp({
   assertDarwinSigningAndLibraryValidation(appPath);
   await smokeColdCliDaemonStart({ appPath });
 
-  const userData = createTempDir("paseo-smoke-user-data-");
-  const daemonHome = createTempDir("paseo-smoke-daemon-home-");
+  const isDevEdition = path.basename(appPath) === "QianDaoLake Dev.app";
+  const smokeHome = createTempDir("paseo-smoke-daemon-home-");
+  const userData = isDevEdition
+    ? path.join(smokeHome, "Library", "Application Support", "QianDaoLake Dev")
+    : createTempDir("paseo-smoke-user-data-");
+  const daemonHome = isDevEdition ? path.join(smokeHome, ".qiandaolake-dev") : smokeHome;
+  fs.mkdirSync(daemonHome, { recursive: true });
+  if (isDevEdition) {
+    fs.mkdirSync(userData, { recursive: true });
+    fs.writeFileSync(path.join(userData, "dev-renderer-selection"), "bundled", { mode: 0o600 });
+  }
   const daemonPort = await reserveLocalTcpPort();
   let cdpPort = await reserveLocalTcpPort();
   for (let attempt = 0; cdpPort === daemonPort && attempt < 10; attempt += 1) {
@@ -1344,7 +1358,7 @@ async function smokePackagedDesktopApp({
   const listen = `127.0.0.1:${daemonPort}`;
   configureIsolatedDaemonHome(daemonHome, listen);
   const env = createIsolatedDesktopEnv({
-    home: daemonHome,
+    home: smokeHome,
     listen,
     userData,
     cdpPort,
@@ -1438,7 +1452,7 @@ async function smokePackagedDesktopApp({
     }
     releaseChildHandles(child);
     await removeTempDir(userData);
-    await removeTempDir(daemonHome);
+    await removeTempDir(smokeHome);
   }
 }
 
