@@ -64,13 +64,13 @@ interface PlaceDefinition {
 }
 
 const shortcuts = {
-  title: "settings.sections.shortcuts",
+  title: "settings.appearance.sidebar.header.title",
+  info: "settings.appearance.sidebar.header.description",
   holdings: [
     {
       section: "header",
       holds: (item): item is BuiltinSidebarNavItem<"header"> =>
-        item.kind === "builtin" &&
-        (item.id === "recent" || item.id === "notes" || item.id === "quick-input"),
+        item.kind === "builtin" && isBuiltinSidebarItemId("header", item.id),
       ordered: true,
     } satisfies Holding<BuiltinSidebarNavItem<"header">>,
   ],
@@ -84,6 +84,18 @@ const shortcuts = {
  */
 const ARRANGEMENTS = {
   compact: {
+    // The phone draws the usage strip above the shortcuts, but stores its switch with the footer.
+    summary: {
+      title: "providerUsage.showInSidebar",
+      holdings: [
+        {
+          section: "footer",
+          holds: (item): item is BuiltinSidebarNavItem<"footer"> =>
+            item.kind === "builtin" && item.id === "usage",
+          ordered: false,
+        },
+      ],
+    },
     shortcuts,
     plugins: {
       title: "settings.appearance.sidebar.plugins.title",
@@ -97,8 +109,7 @@ const ARRANGEMENTS = {
   wide: {
     shortcuts,
     header: {
-      title: "settings.appearance.sidebar.header.title",
-      info: "settings.appearance.sidebar.header.description",
+      title: "settings.appearance.sidebar.plugins.title",
       holdings: [pluginItems("header")],
     },
     footer: {

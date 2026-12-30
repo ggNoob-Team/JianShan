@@ -779,6 +779,18 @@ export const ar: TranslationResources = {
       unarchiving: "جارٍ إلغاء الأرشفة...",
     },
   },
+  sessions: {
+    title: "السجل",
+    empty: "لا توجد جلسات بعد",
+    noMatches: "لا توجد جلسات مطابقة",
+    tooManyMatches: "نتائج كثيرة جدًا — ضيّق نطاق البحث",
+    hostLoadFailed: "{{host}}: تعذر تحميل السجل",
+    searchPlaceholder: "البحث في السجل",
+    actions: {
+      loadMore: "تحميل المزيد",
+      clearSearch: "مسح البحث",
+    },
+  },
   archivedAgents: {
     title: "الوكلاء المؤرشفون",
     empty: "لا يوجد وكلاء مؤرشفون",
@@ -788,8 +800,24 @@ export const ar: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "جلسة جديدة",
+    dateSections: {
+      today: "اليوم",
+      yesterday: "أمس",
+      thisWeek: "هذا الاسبوع",
+      thisMonth: "هذا الشهر",
+      older: "أقدم",
+    },
+    status: {
+      idle: "عاطل",
+      error: "خطأ",
+    },
     badges: {
       archived: "مؤرشف",
+      pending: "{{count}}معلق",
+    },
+    archiveSheet: {
+      runningAgent: "هذا الوكيل لا يزال قيد التشغيل. ستؤدي أرشفته إلى إيقاف الوكيل.",
+      archive: "أرشيف",
     },
   },
   message: {
@@ -1972,6 +2000,7 @@ export const ar: TranslationResources = {
       appName: "QianDaoLake",
     },
     sections: {
+      sessions: "السجل",
       recent: "الأحدث",
       notes: "الملاحظات",
       search: "بحث",
