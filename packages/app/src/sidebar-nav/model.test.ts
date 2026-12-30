@@ -29,6 +29,7 @@ describe("resolveSidebarNavItems", () => {
 
     expect(summarize(items)).toEqual([
       { key: "new-workspace", visible: true },
+      { key: "history", visible: true },
       { key: "search", visible: true },
       { key: "schedules", visible: true },
       { key: "recent", visible: true },
@@ -37,7 +38,7 @@ describe("resolveSidebarNavItems", () => {
       { key: kanbanKey, visible: true },
       { key: notesKey, visible: true },
     ]);
-    expect(items[6]).toEqual({ kind: "plugin", key: kanbanKey, group: kanban, visible: true });
+    expect(items[7]).toEqual({ kind: "plugin", key: kanbanKey, group: kanban, visible: true });
     expect(items[0]).toEqual({
       kind: "builtin",
       key: "new-workspace",
@@ -61,6 +62,7 @@ describe("resolveSidebarNavItems", () => {
       { key: kanbanKey, visible: false },
       { key: "schedules", visible: true },
       { key: "new-workspace", visible: false },
+      { key: "history", visible: true },
       { key: "search", visible: true },
       { key: "recent", visible: true },
       { key: "notes", visible: true },
@@ -69,7 +71,7 @@ describe("resolveSidebarNavItems", () => {
     ]);
   });
 
-  it("skips keys that are unknown, retired, or not currently available", () => {
+  it("skips unavailable keys but honors saved History preferences", () => {
     const items = resolveSidebarNavItems({
       section: "header",
       pluginGroups: [],
@@ -81,7 +83,9 @@ describe("resolveSidebarNavItems", () => {
       ],
     });
 
+    expect(items[0]).toMatchObject({ key: "history", visible: false });
     expect(items.map((item) => item.key)).toEqual([
+      "history",
       "schedules",
       "new-workspace",
       "search",
@@ -104,6 +108,7 @@ describe("resolveSidebarNavItems", () => {
     expect(summarize(items)).toEqual([
       { key: "schedules", visible: false },
       { key: "new-workspace", visible: true },
+      { key: "history", visible: true },
       { key: "search", visible: true },
       { key: "recent", visible: true },
       { key: "notes", visible: true },
@@ -134,6 +139,7 @@ describe("setSidebarNavItemVisible", () => {
 
     expect(next).toEqual([
       { key: "new-workspace", visible: true },
+      { key: "history", visible: true },
       { key: "search", visible: false },
       { key: "schedules", visible: true },
       { key: "recent", visible: true },
@@ -160,6 +166,7 @@ describe("setSidebarNavItemVisible", () => {
       { key: notesKey, visible: false },
       { key: "schedules", visible: false },
       { key: "new-workspace", visible: true },
+      { key: "history", visible: true },
       { key: "search", visible: true },
       { key: "recent", visible: true },
       { key: "notes", visible: true },
@@ -187,6 +194,7 @@ describe("setSidebarNavItemVisible", () => {
       { key: notesKey, visible: false },
       { key: "search", visible: false },
       { key: "schedules", visible: true },
+      { key: "history", visible: true },
       { key: "recent", visible: true },
       { key: "notes", visible: true },
       { key: "quick-input", visible: true },
@@ -227,8 +235,9 @@ describe("moveSidebarNavItem", () => {
     const next = moveSidebarNavItem({ items, among, key: "search", direction: "up", previous: [] });
 
     expect(next.map((preference) => preference.key)).toEqual([
-      "search",
       "new-workspace",
+      "search",
+      "history",
       "schedules",
       "recent",
       "notes",
@@ -248,6 +257,7 @@ describe("moveSidebarNavItem", () => {
 
     expect(next.map((preference) => preference.key)).toEqual([
       "new-workspace",
+      "history",
       "search",
       "recent",
       "schedules",
@@ -316,6 +326,7 @@ describe("moveSidebarNavItem", () => {
       "search",
       kanbanKey,
       "schedules",
+      "history",
       "recent",
       "notes",
       "quick-input",
@@ -340,6 +351,7 @@ describe("builtinSidebarNavShortcutAction", () => {
   it("maps only the builtins that have a keyboard shortcut", () => {
     expect(builtinSidebarNavShortcutAction("new-workspace")).toBe("paseo/workspace.new");
     expect(builtinSidebarNavShortcutAction("search")).toBe("paseo/command-center.toggle");
+    expect(builtinSidebarNavShortcutAction("history")).toBeNull();
     expect(builtinSidebarNavShortcutAction("schedules")).toBeNull();
     expect(builtinSidebarNavShortcutAction("recent")).toBeNull();
     expect(builtinSidebarNavShortcutAction("notes")).toBeNull();

@@ -64,10 +64,16 @@ function apply(
   return { ...from, preferences: { ...from.preferences, ...change } };
 }
 
+const summary = { place: "summary", rows: [{ key: "usage", move: null }] };
+
 const shortcuts = {
   place: "shortcuts",
   rows: [
-    { key: "recent", move: [false, true] },
+    { key: "new-workspace", move: [false, true] },
+    { key: "history", move: [true, true] },
+    { key: "search", move: [true, true] },
+    { key: "schedules", move: [true, true] },
+    { key: "recent", move: [true, true] },
     { key: "notes", move: [true, true] },
     { key: "quick-input", move: [true, false] },
   ],
@@ -78,7 +84,7 @@ describe("arrangeSidebarItems on compact", () => {
     const stock = sources({});
     const arrangement = arrangeSidebarItems("compact", stock);
 
-    expect(listed("compact", stock)).toEqual([shortcuts]);
+    expect(listed("compact", stock)).toEqual([summary, shortcuts]);
     expect(shownKeys(arrangement.plugins)).toEqual([]);
     expect(shownKeys(arrangement.more)).toEqual([]);
   });
@@ -96,6 +102,7 @@ describe("arrangeSidebarItems on compact", () => {
     const arrangement = arrangeSidebarItems("compact", from);
 
     expect(listed("compact", from)).toEqual([
+      summary,
       shortcuts,
       {
         place: "plugins",
@@ -114,6 +121,7 @@ describe("arrangeSidebarItems on compact", () => {
     const from = sources({ headerPlugins: [inbox], footerPlugins: [linear] });
 
     expect(listed("compact", from)).toEqual([
+      summary,
       shortcuts,
       { place: "plugins", rows: [{ key: inboxKey, move: null }] },
       { place: "more", rows: [{ key: linearKey, move: null }] },
@@ -137,6 +145,54 @@ describe("arrangeSidebarItems on compact", () => {
 });
 
 describe("moveSidebarItem", () => {
+  it("preserves saved shortcuts and shares reordering and visibility across layouts", () => {
+    const from = sources({
+      header: [
+        { key: "search", visible: true },
+        { key: "history", visible: false },
+        { key: "new-workspace", visible: false },
+        { key: "schedules", visible: true },
+      ],
+    });
+    expect(shownKeys(arrangeSidebarItems("wide", from).shortcuts)).toEqual([
+      "search",
+      "schedules",
+      "recent",
+      "notes",
+      "quick-input",
+    ]);
+    const moved = apply(
+      from,
+      moveSidebarItem({
+        layout: "wide",
+        sources: from,
+        placeId: "shortcuts",
+        key: "history",
+        direction: "up",
+      }),
+    );
+    const enabled = apply(
+      moved,
+      setSidebarItemVisible({
+        layout: "compact",
+        sources: moved,
+        placeId: "shortcuts",
+        key: "history",
+        visible: true,
+      }),
+    );
+    for (const layout of ["compact", "wide"] as const) {
+      expect(shownKeys(arrangeSidebarItems(layout, enabled).shortcuts)).toEqual([
+        "history",
+        "search",
+        "schedules",
+        "recent",
+        "notes",
+        "quick-input",
+      ]);
+    }
+  });
+
   it("swaps two plugin pills even when a built-in item sits between them in storage", () => {
     const from = sources({
       headerPlugins: [inbox, deploys],
@@ -221,7 +277,20 @@ describe("setSidebarItemVisible", () => {
     });
 
     expect(change.header).toBeUndefined();
-    expect(shownKeys(arrangeSidebarItems("wide", apply(from, change)).footer)).toEqual([linearKey]);
+    const hidden = apply(from, change);
+    expect(shownKeys(arrangeSidebarItems("wide", hidden).footer)).toEqual([linearKey]);
+    expect(shownKeys(arrangeSidebarItems("compact", hidden).summary)).toEqual([]);
+    const restored = setSidebarItemVisible({
+      layout: "compact",
+      sources: hidden,
+      placeId: "summary",
+      key: "usage",
+      visible: true,
+    });
+    expect(shownKeys(arrangeSidebarItems("wide", apply(hidden, restored)).footer)).toEqual([
+      "usage",
+      linearKey,
+    ]);
   });
 });
 
@@ -331,6 +400,7 @@ describe("arrangeSidebarItems on wide", () => {
 
     // Compact More sheet lists both footer rows and footer icons in one ordered place.
     expect(listed("compact", from)).toEqual([
+      summary,
       shortcuts,
       {
         place: "more",

@@ -765,6 +765,18 @@ export const zhCN: TranslationResources = {
       unarchiving: "正在取消归档...",
     },
   },
+  sessions: {
+    title: "历史",
+    empty: "还没有会话",
+    noMatches: "没有匹配的会话",
+    tooManyMatches: "匹配过多 — 请缩小搜索范围",
+    hostLoadFailed: "{{host}}：无法加载历史",
+    searchPlaceholder: "搜索历史",
+    actions: {
+      loadMore: "加载更多",
+      clearSearch: "清除搜索",
+    },
+  },
   archivedAgents: {
     title: "已归档的智能体",
     empty: "没有已归档的智能体",
@@ -774,8 +786,24 @@ export const zhCN: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "新会话",
+    dateSections: {
+      today: "今天",
+      yesterday: "昨天",
+      thisWeek: "本周",
+      thisMonth: "本月",
+      older: "更早",
+    },
+    status: {
+      idle: "空闲",
+      error: "错误",
+    },
     badges: {
       archived: "已归档",
+      pending: "{{count}} 个待处理",
+    },
+    archiveSheet: {
+      runningAgent: "此智能体仍在运行。归档将停止它。",
+      archive: "归档",
     },
   },
   message: {
@@ -1935,6 +1963,7 @@ export const zhCN: TranslationResources = {
       appName: "见山",
     },
     sections: {
+      sessions: "历史",
       recent: "最近",
       notes: "笔记",
       search: "搜索",
