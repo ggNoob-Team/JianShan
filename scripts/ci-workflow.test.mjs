@@ -2863,7 +2863,7 @@ function invitationFixture(t) {
     tag = "v0.14.11";
   const draft = { versionId, releaseType: 6, testType: 3, state: 7 };
   const info = {
-    appInfo: { releaseState: 7, versionId },
+    appInfo: { releaseState: 7, versionId, onshelfSelfDetect: 0 },
     openTestInfo: {
       testDesc: "QianDaoLake " + tag,
       testTaskInfo: { groupInfos: [{ groupId, bind: 0 }] },
@@ -2912,8 +2912,15 @@ function invitationFixture(t) {
     if (endpoint === "submit") return ok({});
     throw new Error("Unexpected request");
   };
+  const records = new Map();
   state.client = agc(
-    { account, appId: "1234", groupId, revision: "one" },
+    {
+      account,
+      appId: "1234",
+      groupId,
+      revision: "one",
+      drafts: { get: (k) => records.get(k), put: (k, v) => records.set(k, v) },
+    },
     request,
     async () => new Response(null, { status: 200 }),
   );
@@ -2985,4 +2992,39 @@ test("Harmony refuses unrelated, ambiguous or changed drafts and does not submit
       ["PUT", "version"],
     ],
   );
+});
+
+test("Harmony explicitly disables store self-check at creation, keeps tester notifications and can retry the resulting draft", async (t) => {
+  const x = invitationFixture(t);
+  x.versions = [];
+  x.rejectUpdate = true;
+  const group = await x.client.check(x.tag);
+  await assert.rejects(
+    x.client.submit({ tag: x.tag, group, onshelfSelfDetect: 1 }, x.signed, () => {}),
+    /203489281/,
+  );
+  assert.deepEqual(x.writes[0], [
+    "POST",
+    "version",
+    { releaseType: 6, testType: 3, testDesc: "QianDaoLake " + x.tag, onshelfSelfDetect: 0 },
+  ]);
+  assert.equal(x.writes[2][2].openTestInfo.testTaskInfo.needNotify, 1);
+  delete x.info.appInfo.onshelfSelfDetect;
+  x.versions = [x.draft];
+  assert.equal((await x.client.check(x.tag)).draftVersionId, x.versionId);
+  x.info.appInfo.onshelfSelfDetect = 1;
+  await assert.rejects(x.client.check(x.tag), /自检/);
+});
+
+test("Harmony never submits an old draft with unknown or enabled store self-check", async (t) => {
+  const x = invitationFixture(t);
+  const group = await x.client.check(x.tag);
+  delete x.info.appInfo.onshelfSelfDetect;
+  await assert.rejects(x.client.check(x.tag), /自检/);
+  x.info.appInfo.onshelfSelfDetect = 1;
+  await assert.rejects(
+    x.client.submit({ tag: x.tag, group }, x.signed, () => {}),
+    /自检/,
+  );
+  assert.deepEqual(x.writes, []);
 });

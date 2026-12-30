@@ -147,7 +147,7 @@ export function harmonyAccount({ get, put, busy }, options = {}) {
       throw new InputError(
         "AGC 未授权：请先在「鸿蒙发布配置」导入华为 Service Account 并选择邀请测试群组。",
       );
-    return agc(saved, options.request);
+    return agc({ ...saved, drafts: { get, put } }, options.request);
   }
   return { status, check, save, remove, client };
 }

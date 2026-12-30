@@ -697,7 +697,7 @@ function invitationSummary(invitation) {
   const action = invitation.draftVersionId
     ? `复用草稿 ${escapeText(invitation.draftVersionId)}`
     : "新建邀请测试";
-  return `<div>AGC · ${escapeText(invitation.appId)} · 邀请测试组 ${escapeText(invitation.groupName)} · ${action}<p>签名后送审，测试期两个月。展示在 AppGallery 测试专区，生成分享链接并通知测试用户。</p></div>`;
+  return `<div>AGC · ${escapeText(invitation.appId)} · 邀请测试组 ${escapeText(invitation.groupName)} · ${action}<p>仅提交邀请测试审核，<strong>上架自检：关闭</strong>。测试期两个月，展示在 AppGallery 测试专区，生成分享链接并通知测试用户。</p></div>`;
 }
 function reviewScreen(check, install, userList, head, gitCheck, changed) {
   const { tag, remote, local, selected: keys, group: agcGroup } = check;

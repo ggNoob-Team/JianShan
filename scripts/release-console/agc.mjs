@@ -64,7 +64,11 @@ function apiError(method, path, code, message) {
     return new InputError(`${prefix} · 未获授权，请检查服务账号的应用范围和角色`);
   return new InputError(`${prefix}，请核对该步骤的华为接口错误码和版本状态`);
 }
-export function agc({ account, appId, groupId, revision }, request = fetch, uploadRequest = fetch) {
+export function agc(
+  { account, appId, groupId, revision, drafts },
+  request = fetch,
+  uploadRequest = fetch,
+) {
   let token;
   try {
     token = jwt(account);
@@ -161,27 +165,42 @@ export function agc({ account, appId, groupId, revision }, request = fetch, uplo
     await versions();
     return { appId, groups: await groupsForApp() };
   }
+  // AGC only accepts this flag when creating the invitation. App-info can omit it,
+  // so only trust a matching receipt from our own opt-out request when it is absent.
+  const optOutKey = () => `harmony:no-self-check:${appId}`;
+  function requireOptOut(versionId, info) {
+    const flags = [info, info.appInfo, info.openTestInfo]
+      .map((v) => v?.onshelfSelfDetect)
+      .filter((v) => v !== undefined);
+    const disabled = flags.length
+      ? flags.every((v) => v === 0 || v === "0")
+      : drafts?.get(optOutKey()) === versionId;
+    if (!disabled)
+      throw new InputError("无法确认此 AGC 草稿已关闭上架自检，请在华为后台核对。未自动提交。");
+  }
   async function findDraft(list, tag) {
-    const drafts = list.filter((v) => v.releaseType === 6 && v.testType === 3 && v.state === 7);
-    if (!drafts.length) return null;
-    if (drafts.length !== 1)
+    const candidates = list.filter((v) => v.releaseType === 6 && v.testType === 3 && v.state === 7);
+    if (!candidates.length) return null;
+    if (candidates.length !== 1)
       throw new InputError("AGC 有多个待提交的邀请测试草稿，请先在华为后台核对。");
-    const { versionId } = drafts[0];
+    const { versionId } = candidates[0];
     if (typeof versionId !== "string" || !/^\d{1,32}$/.test(versionId))
       throw new InputError("AGC 草稿编号异常");
-    const { appInfo, openTestInfo } = await api("publish/v3/app-info", {
+    const info = await api("publish/v3/app-info", {
       query: { releaseType: 6, versionId },
     });
+    const { appInfo, openTestInfo } = info;
     if (
       appInfo?.versionId !== versionId ||
       appInfo.releaseState !== 7 ||
       openTestInfo?.testDesc !== `QianDaoLake ${tag}` ||
       appInfo.versionNumber ||
-      drafts[0].packageList?.length
+      candidates[0].packageList?.length
     )
       throw new InputError(
         "AGC 已有其他版本或已关联软件包的草稿，请先在华为后台核对，不会覆盖或重复创建。",
       );
+    requireOptOut(versionId, info);
     const groups = openTestInfo.testTaskInfo?.groupInfos ?? [];
     if (groups.some((g) => Number(g.bind) === 1 && g.groupId !== groupId))
       throw new InputError("该草稿已绑定其他测试群组，不会替换。");
@@ -261,10 +280,11 @@ export function agc({ account, appId, groupId, revision }, request = fetch, uplo
       group.draftVersionId ??
       (
         await api("publish/v2/test/app/version", {
-          body: { releaseType: 6, testType: 3, testDesc },
+          body: { releaseType: 6, testType: 3, testDesc, onshelfSelfDetect: 0 },
         })
       ).versionId;
     if (!versionId) throw new InputError("AGC 未返回测试版本号，请勿重复提交");
+    if (!group.draftVersionId) drafts?.put(optOutKey(), versionId);
     progress(
       `${group.draftVersionId ? "复用" : "已创建"} AGC 测试版本 ${versionId}，正在核对软件包`,
     );
@@ -288,7 +308,7 @@ export function agc({ account, appId, groupId, revision }, request = fetch, uplo
         },
       },
     });
-    progress(`AGC 邀请测试信息更新成功，正在提交审核 · ${versionId}`, "checking");
+    progress(`AGC 仅提交邀请测试审核，不开启上架自检 · ${versionId}`, "checking");
     await api("publish/v2/test/app/version/submit", { body: { versionId } });
     return { versionId, appId };
   }
