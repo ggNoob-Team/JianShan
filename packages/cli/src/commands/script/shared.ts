@@ -69,8 +69,8 @@ export async function resolveWorkspaceScriptWorkspaceId(
   if (match) return match;
   throw {
     code: "WORKSPACE_NOT_FOUND",
-    message: `No Paseo workspace found for ${cwd}`,
-    details: "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
+    message: `No QianDaoLake workspace found for ${cwd}`,
+    details: "Open the directory in QianDaoLake first, or pass --workspace <workspace-id>.",
   } satisfies CommandError;
 }
 

@@ -1,5 +1,7 @@
-import Svg, { Circle, G, Path, Text as SvgText } from "react-native-svg";
+import { useId } from "react";
+import Svg, { Defs, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { withUnistyles } from "react-native-unistyles";
+import lake from "../../../../../assets/brand/lake.json";
 import type { Theme } from "@/styles/theme";
 
 const foregroundColorMapping = (theme: Theme) => ({
@@ -12,46 +14,73 @@ export interface PaseoLogoProps {
 }
 
 export interface PaseoLockupProps {
+  name: string;
   height?: number;
   color?: string;
 }
 
-const QIANDAOLAKE_MOUNTAIN_PATH =
-  "M72 548L246 214C263 180 283 180 300 214L372 358L446 202C463 168 483 168 500 202L632 548C639 562 628 576 612 576H92C76 576 65 562 72 548Z";
+export const QIANDAOLAKE_LOGO_SVG_MARKUP = `<svg xmlns="http://www.w3.org/2000/svg" width="700" height="700" viewBox="0 0 700 700">${lake.layers.map(({ path }) => `<path d="${path}"/>`).join("")}</svg>`;
 
-export const QIANDAOLAKE_LOGO_SVG_MARKUP = `<svg xmlns="http://www.w3.org/2000/svg" width="700" height="700" viewBox="0 0 700 700"><circle cx="548" cy="164" r="46" fill="black"/><path d="${QIANDAOLAKE_MOUNTAIN_PATH}" fill="black"/></svg>`;
+const LOCKUP_HEIGHT = 144;
 
-export const PASEO_LOCKUP_WIDTH = 580;
-export const PASEO_LOCKUP_HEIGHT = 144;
-export const PASEO_LOCKUP_STROKE_WIDTH = 12.49;
-
-function MountainMark({ color }: { color: string }) {
+function LakeTile() {
+  // SVG fill URLs share the page namespace on web, including when two sidebars coexist.
+  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
-    <G fill={color}>
-      <Circle cx={548} cy={164} r={46} />
-      <Path d={QIANDAOLAKE_MOUNTAIN_PATH} />
+    <G>
+      <Defs>
+        {lake.layers.map(({ name, colors }) => (
+          <LinearGradient key={name} id={`${id}-${name}`} x1="0%" y1="0%" x2="28%" y2="100%">
+            <Stop offset="0%" stopColor={colors[0]} />
+            <Stop offset="100%" stopColor={colors[1]} />
+          </LinearGradient>
+        ))}
+      </Defs>
+      <Rect width={700} height={700} rx={174} fill={lake.background} />
+      <G transform="translate(35 35) scale(0.9)">
+        {lake.layers.map(({ name, path }) => (
+          <Path key={name} d={path} fill={`url(#${id}-${name})`} />
+        ))}
+      </G>
     </G>
+  );
+}
+
+export function LakeAppIcon({ size }: { size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 700 700">
+      <LakeTile />
+    </Svg>
   );
 }
 
 function PaseoLogoMark({ size = 64, color = "currentColor" }: PaseoLogoProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 700 700">
-      <MountainMark color={color} />
+      {lake.layers.map(({ name, path }) => (
+        <Path key={name} d={path} fill={color} />
+      ))}
     </Svg>
   );
 }
 
-function PaseoLockupMark({ height = 22, color = "currentColor" }: PaseoLockupProps) {
-  const width = (PASEO_LOCKUP_WIDTH * height) / PASEO_LOCKUP_HEIGHT;
+function PaseoLockupMark({ name, height = 22, color = "currentColor" }: PaseoLockupProps) {
+  const compact = name.length <= 3;
+  const viewWidth = compact ? 478 : 580;
+  const width = (viewWidth * height) / LOCKUP_HEIGHT;
   return (
-    <Svg width={width} height={height} viewBox={`0 0 ${PASEO_LOCKUP_WIDTH} ${PASEO_LOCKUP_HEIGHT}`}>
-      {/* Align the left edge of the ink with the phone sidebar's lockup inset. */}
-      <G transform="translate(-7 0) scale(0.206)">
-        <MountainMark color={color} />
+    <Svg width={width} height={height} viewBox={`0 0 ${viewWidth} ${LOCKUP_HEIGHT}`}>
+      <G transform="scale(0.2057)">
+        <LakeTile />
       </G>
-      <SvgText x={142} y={95} fontSize={62} fontWeight="600" fill={color}>
-        QianDaoLake
+      <SvgText
+        x={176}
+        y={compact ? 104 : 95}
+        fontSize={compact ? 96 : 62}
+        fontWeight="600"
+        fill={color}
+      >
+        {name}
       </SvgText>
     </Svg>
   );
@@ -68,9 +97,9 @@ export function PaseoLogo({ size = 64, color }: PaseoLogoProps) {
   return <ThemedPaseoLogo size={size} />;
 }
 
-export function PaseoLockup({ height = 22, color }: PaseoLockupProps) {
+export function PaseoLockup({ name, height = 22, color }: PaseoLockupProps) {
   if (color !== undefined) {
-    return <PaseoLockupMark height={height} color={color} />;
+    return <PaseoLockupMark name={name} height={height} color={color} />;
   }
-  return <ThemedPaseoLockup height={height} />;
+  return <ThemedPaseoLockup name={name} height={height} />;
 }

@@ -102,12 +102,12 @@ export function AgentTranscript() {
   return (
     <div className="space-y-[13px] pt-[2px]">
       <Para>
-        The homepage is built. It leads with Paseo&rsquo;s actual value, then uses the product
+        The homepage is built. It leads with the app&rsquo;s main features, then uses the product
         itself to prove the story instead of falling back to generic dashboard art.
       </Para>
       <div>
         <Bullet>Reworked the hero around &ldquo;The control plane for coding agents.&rdquo;</Bullet>
-        <Bullet>Built desktop and mobile scenes from real Paseo workflows and assets.</Bullet>
+        <Bullet>Built desktop and mobile scenes from real app workflows and assets.</Bullet>
         <Bullet>Added believable agent, review, plugin, shipping, and host states.</Bullet>
         <Bullet>
           Matched the app&rsquo;s tabs, explorer, diff tree, controls, and layout rails.
@@ -115,7 +115,7 @@ export function AgentTranscript() {
       </div>
       <TurnFooter duration="31m 46s" />
       <UserBubble>Create a PR</UserBubble>
-      <Para>PR opened: Rebuild the homepage around live Paseo workflows.</Para>
+      <Para>PR opened: Rebuild the homepage around live workflows.</Para>
       <span className="block text-[13.5px] text-mock-accent-bright">
         https://github.com/getpaseo/paseo/pull/3981
       </span>

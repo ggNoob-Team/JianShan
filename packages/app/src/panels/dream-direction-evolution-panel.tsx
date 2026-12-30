@@ -1304,7 +1304,7 @@ export function DreamDirectionEvolutionPanel() {
   const supported = useHostFeature(serverId, "dreamEvolutionDirection");
   const forkSupported = useHostFeature(serverId, "dreamEvolutionForkDirectionRestart");
   const workspace = useWorkspace(serverId, workspaceId);
-  const projectName = workspace?.projectDisplayName?.trim() || "Paseo";
+  const projectName = workspace?.projectDisplayName?.trim() || t("sidebar.help.appName");
   const [selectedDirectionId, setSelectedDirectionId] = useState<string | null>(null);
   const [selectedProgressId, setSelectedProgressId] = useState<string | null>(null);
   const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(new Set());

@@ -168,6 +168,7 @@ describe("native release version", () => {
 
     const iosNightly = loadAppConfig({ config: { version: "0.21.3" } });
     expect(iosNightly.name).toBe("QianDaoLake");
+    expect(iosNightly.locales["zh-Hans"].ios.CFBundleDisplayName).toBe("千岛湖");
     expect(iosNightly.version).toBe("0.999.0");
     expect(iosNightly.ios.bundleIdentifier).toBe("sh.paseo");
     expect(iosNightly.ios.buildNumber).toBe("2026121402");
@@ -200,6 +201,7 @@ describe("native release version", () => {
 
     const withoutFirebase = loadAppConfig({ config: { version: "0.21.3" } });
     expect(withoutFirebase.name).toBe("QianDaoLake Nightly");
+    expect(withoutFirebase.locales["zh-Hans"].android.app_name).toBe("千岛湖 Nightly");
     expect(withoutFirebase.version).toBe("0.21.4-nightly.20261214.1");
     expect(withoutFirebase.android.package).toBe("sh.paseo.nightly");
     expect(withoutFirebase.android.versionCode).toBe(2026121401);

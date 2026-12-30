@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { router } from "expo-router";
 import type { ActiveWorkspaceSelection } from "@/stores/last-workspace-selection";
 import { usePanelStore } from "@/stores/panel-store";
-import { openSettingsFromSidebar, returnFromSettings } from "./settings-navigation";
+import {
+  openHostOverview,
+  openSettingsFromSidebar,
+  returnFromSettings,
+} from "./settings-navigation";
 import { settingsPresentation } from "./settings-presentation/session";
 
 const initialPanelState = usePanelStore.getState();
@@ -10,6 +15,11 @@ afterEach(() => {
   usePanelStore.setState(initialPanelState, true);
   settingsPresentation.enterRoute({ key: "reset", pathname: "/new" }, null);
   settingsPresentation.clearSidebarVisit();
+});
+
+it("opens the selected host overview rather than daemon administration", () => {
+  openHostOverview("host a");
+  expect(router.push).toHaveBeenCalledWith("/settings/hosts/host%20a/host");
 });
 
 describe("settings navigation sidebar handoff", () => {

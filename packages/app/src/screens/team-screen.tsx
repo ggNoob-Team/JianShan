@@ -238,7 +238,7 @@ export function TeamScreen({ serverId: _serverId }: { serverId: string }): React
         <View style={styles.content}>
           <View style={[styles.headingRow, !isWide && styles.headingRowCompact]}>
             <View style={styles.headingCopy}>
-              <Text style={styles.eyebrow}>见山治理 / 团队管理</Text>
+              <Text style={styles.eyebrow}>千岛湖治理 / 团队管理</Text>
               <Text style={styles.title}>团队管理</Text>
               <Text style={styles.description}>选择成员，查看其个人管理视图</Text>
             </View>

@@ -8,7 +8,7 @@ test("team page uses the myAgents blue accent", async ({ page }) => {
   await page.goto(`/h/${getServerId()}/team`);
 
   await expect(page.getByTestId("team-screen")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("见山治理 / 团队管理", { exact: true })).toHaveCSS(
+  await expect(page.getByText("千岛湖治理 / 团队管理", { exact: true })).toHaveCSS(
     "color",
     "rgb(52, 89, 166)",
   );

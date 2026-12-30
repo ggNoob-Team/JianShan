@@ -5,10 +5,10 @@ import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 
 const CANONICAL_SVG = readFileSync(
-  path.resolve(import.meta.dirname, "../../../assets/images/QianDaoLake.icon/Assets/mountains.svg"),
+  path.resolve(import.meta.dirname, "../../../assets/images/QianDaoLake.icon/Assets/lake.svg"),
   "utf8",
 );
-const CANONICAL_PATH = CANONICAL_SVG.match(/d="([^"]+)"/)?.[1] ?? "";
+const CANONICAL_PATHS = [...CANONICAL_SVG.matchAll(/\bd="([^"]+)"/g)].map((match) => match[1]);
 async function renderWebProbe(contents: string) {
   const { outputFiles } = await build({
     stdin: {
@@ -34,7 +34,7 @@ async function renderWebProbe(contents: string) {
 }
 
 describe("PaseoLogo", () => {
-  it("renders the QianDaoLake mountain mark and tracks theme foreground color", async () => {
+  it("renders the QianDaoLake island and wave mark and tracks theme foreground color", async () => {
     const result = await renderWebProbe(`
       import React from "react";
       import { renderToStaticMarkup } from "react-dom/server";
@@ -63,12 +63,12 @@ describe("PaseoLogo", () => {
       dark: string;
     };
 
-    expect(CANONICAL_PATH.length).toBeGreaterThan(0);
+    expect(CANONICAL_PATHS).toHaveLength(4);
     expect(rendered.explicit).toContain('width="24"');
     expect(rendered.explicit).toContain('height="24"');
     expect(rendered.explicit).toContain('viewBox="0 0 700 700"');
-    expect(rendered.explicit).toContain(`d="${CANONICAL_PATH}"`);
-    expect(rendered.explicit).toContain("<circle");
+    for (const d of CANONICAL_PATHS) expect(rendered.explicit).toContain(`d="${d}"`);
+
     expect(rendered.explicit).toContain('fill="#123456"');
 
     expect(rendered.light).toContain('width="32"');
@@ -91,10 +91,10 @@ describe("PaseoLogo", () => {
         settings: { initialTheme: "light" },
       });
 
-      const explicit = renderToStaticMarkup(<PaseoLockup height={22} color="#123456" />);
-      const light = renderToStaticMarkup(<PaseoLockup height={22} />);
+      const explicit = renderToStaticMarkup(<PaseoLockup name="QianDaoLake" height={22} color="#123456" />);
+      const light = renderToStaticMarkup(<PaseoLockup name="千岛湖" height={22} />);
       UnistylesRuntime.setTheme("dark");
-      const dark = renderToStaticMarkup(<PaseoLockup height={22} />);
+      const dark = renderToStaticMarkup(<PaseoLockup name="千岛湖" height={22} />);
       console.log(JSON.stringify({ explicit, light, dark }));
     `);
 
@@ -107,8 +107,12 @@ describe("PaseoLogo", () => {
 
     expect(rendered.explicit).toContain('height="22"');
     expect(rendered.explicit).toContain('viewBox="0 0 580 144"');
-    expect(rendered.explicit).toContain(`d="${CANONICAL_PATH}"`);
+    for (const d of CANONICAL_PATHS) expect(rendered.explicit).toContain(`d="${d}"`);
     expect(rendered.explicit).toContain("QianDaoLake");
+    expect(rendered.light).toContain("千岛湖");
+    expect(rendered.light).toContain('fill="#062B3C"');
+    expect(rendered.light.match(/<linearGradient/g)).toHaveLength(4);
+    expect(rendered.dark).toContain("千岛湖");
     expect(rendered.explicit).toContain('fill="#123456"');
 
     expect(rendered.light).toContain('fill="#111111"');

@@ -9,7 +9,7 @@ export async function withAdminDaemonClient<T>(
 ): Promise<T> {
   const instance = await readDaemonInstance(paseoHome);
   if (!instance?.ownerEndpoint) {
-    throw new Error("见山 daemon 尚未提供本机管理端点");
+    throw new Error("千岛湖 daemon 尚未提供本机管理端点");
   }
   const client = createHostClient(instance.ownerEndpoint, {
     clientId: "paseo-admin-sidecar",

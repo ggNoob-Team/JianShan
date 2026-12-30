@@ -12,12 +12,22 @@ import {
   type PressableStateCallbackType,
   type ViewStyle,
 } from "react-native";
-import { useNavigation, useRouter } from "expo-router";
+import { Redirect, useNavigation, useRouter } from "expo-router";
 import { useFocusEffect, usePreventRemove } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import Bot from "lucide-react-native/icons/bot";
+import Code2 from "lucide-react-native/icons/code-xml";
+import Files from "lucide-react-native/icons/files";
+import Globe from "lucide-react-native/icons/globe";
+import MonitorSmartphone from "lucide-react-native/icons/monitor-smartphone";
+import Network from "lucide-react-native/icons/network";
+import Puzzle from "lucide-react-native/icons/puzzle";
+import Shield from "lucide-react-native/icons/shield";
+import Stethoscope from "lucide-react-native/icons/stethoscope";
+import WandSparkles from "lucide-react-native/icons/wand-sparkles";
 import LayoutDashboard from "lucide-react-native/icons/layout-dashboard";
 import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import Settings from "lucide-react-native/icons/settings";
@@ -127,6 +137,7 @@ import { retryLanguage } from "@/i18n/provider";
 import { PairDeviceHeaderAction } from "@/devices";
 import {
   HostDevicesPage,
+  HostPairDevicePage,
   HostToolsPage,
   HostAgentProfilesPage,
   HostDaemonPage,
@@ -135,7 +146,12 @@ import {
   HostUsagePage,
   HostTerminalsPage,
 } from "@/screens/settings/host-page";
-import { ClientHostDetailPage, ClientHostsSection } from "@/screens/settings/client-hosts-page";
+import {
+  ClientHostDetailPage,
+  ClientHostsSection,
+  HostOverviewPage,
+  HostConnectionsPage,
+} from "@/screens/settings/client-hosts-page";
 import {
   pluginExecutionApprovals,
   usePluginExecutionApprovalBypass,
@@ -191,6 +207,8 @@ interface SidebarSectionItem {
   desktopOnly?: boolean;
   webOnly?: boolean;
   hardwareKeyboardOnly?: boolean;
+  /** Keep incoming links useful on clients without the dedicated page. */
+  unavailableFallback?: SettingsSectionSlug;
   /** The page body, for pages that need nothing from the settings screen. */
   Content?: ComponentType;
 }
@@ -210,7 +228,35 @@ const SIDEBAR_SECTION_ITEMS: SidebarSectionItem[] = [
     icon: PanelLeft,
     Content: SidebarNavSection,
   },
-  { id: "chat", labelKey: "settings.sections.chatAndPanes", icon: MessageSquare },
+  {
+    id: "chat",
+    labelKey: "settings.sections.chatAndPanes",
+    icon: MessageSquare,
+    Content: ChatAndPanesSection,
+  },
+  {
+    id: "terminal",
+    labelKey: "settings.sections.terminal",
+    icon: SquareTerminal,
+    Content: TerminalSection,
+  },
+  {
+    id: "browser",
+    labelKey: "settings.sections.browser",
+    icon: Globe,
+    desktopOnly: true,
+    Content: BrowserDataSection,
+    unavailableFallback: "chat",
+  },
+  {
+    id: "editor",
+    labelKey: "settings.sections.editor",
+    icon: Code2,
+    webOnly: true,
+    Content: EditorSection,
+    unavailableFallback: "chat",
+  },
+  { id: "files", labelKey: "settings.sections.files", icon: Files, Content: FilesSection },
   {
     id: "shortcuts",
     labelKey: "settings.sections.shortcuts",
@@ -219,10 +265,26 @@ const SIDEBAR_SECTION_ITEMS: SidebarSectionItem[] = [
     Content: KeyboardShortcutsSection,
   },
   {
+    id: "integrations",
+    labelKey: "settings.sections.integrations",
+    icon: Puzzle,
+    desktopOnly: true,
+    Content: IntegrationsSection,
+  },
+  {
     id: "notifications",
     labelKey: "settings.sections.notifications",
     icon: Bell,
   },
+  {
+    id: "permissions",
+    labelKey: "settings.sections.permissions",
+    icon: Shield,
+    desktopOnly: true,
+    Content: DesktopPermissionsSection,
+    unavailableFallback: "notifications",
+  },
+  { id: "diagnostics", labelKey: "settings.sections.diagnostics", icon: Stethoscope },
   {
     id: "admin",
     labelKey: "desktop.daemon.admin.title",
@@ -249,10 +311,16 @@ interface HostSectionItem {
 }
 
 const HOST_SECTION_ITEMS: HostSectionItem[] = [
+  { id: "host", labelKey: "settings.hostSections.host", icon: Server },
+  { id: "projects", labelKey: "settings.projects", icon: FolderOpen },
+  { id: "connections", labelKey: "settings.hostSections.connections", icon: Network },
+  { id: "pair-device", labelKey: "settings.host.pairDevices.rowTitle", icon: Smartphone },
+  { id: "devices", labelKey: "settings.hostSections.devices", icon: MonitorSmartphone },
+  { id: "agents", labelKey: "settings.hostSections.agents", icon: Bot },
+  { id: "metadata", labelKey: "settings.hostSections.metadata", icon: WandSparkles },
   { id: "providers", labelKey: "settings.hostSections.providers", icon: Boxes },
   { id: "agent-profiles", labelKey: "settings.hostSections.agentProfiles", icon: Layers },
   { id: "tools", labelKey: "settings.hostSections.tools", icon: Sparkles },
-  { id: "projects", labelKey: "settings.projects", icon: FolderOpen },
   { id: "workspaces", labelKey: "settings.hostSections.workspaces", icon: FolderGit2 },
   { id: "voice", labelKey: "settings.hostSections.voice", icon: Mic },
   {
@@ -262,13 +330,29 @@ const HOST_SECTION_ITEMS: HostSectionItem[] = [
   },
   { id: "terminals", labelKey: "settings.hostSections.terminals", icon: SquareTerminal },
   { id: "plugins", labelKey: "settings.hostSections.plugins", icon: Blocks },
-  { id: "devices", labelKey: "devices.title", icon: Smartphone },
   { id: "mcp-server", labelKey: "mcpServer.title", icon: Cable },
   { id: "daemon", labelKey: "settings.hostSections.daemon", icon: Server },
 ];
 
-function renderHostSettingsContent(view: Extract<SettingsView, { kind: "host" }>): ReactNode {
+function renderHostSettingsContent(
+  view: Extract<SettingsView, { kind: "host" }>,
+  actions: {
+    onAddHost: () => void;
+    onHostRemoved: () => void;
+    onOpenProfiles: () => void;
+  },
+): ReactNode {
   switch (view.section) {
+    case "host":
+      return <HostOverviewPage serverId={view.serverId} onHostRemoved={actions.onHostRemoved} />;
+    case "connections":
+      return <HostConnectionsPage serverId={view.serverId} onAddHost={actions.onAddHost} />;
+    case "pair-device":
+      return <HostPairDevicePage key={view.serverId} serverId={view.serverId} />;
+    case "agents":
+      return <HostToolsPage serverId={view.serverId} onOpenProfiles={actions.onOpenProfiles} />;
+    case "metadata":
+      return <HostWorkspacesPage serverId={view.serverId} metadataOnly />;
     case "providers":
       return <HostProvidersPage serverId={view.serverId} />;
     case "agent-profiles":
@@ -539,6 +623,22 @@ function PluginExecutionBypassRow() {
           </View>
         </AdaptiveModalSheet>
       ) : null}
+    </>
+  );
+}
+
+// The combined page and direct menu entries use the same controls and preferences.
+function ChatAndPanesSection() {
+  const isDesktopApp = isElectronRuntime();
+  return (
+    <>
+      <SendingSection />
+      <ChatSection />
+      {isDesktopApp ? <OpenLocationSection /> : null}
+      {isWeb ? <EditorSection /> : null}
+      <TerminalSection />
+      <FilesSection hideWhenEmpty />
+      {isDesktopApp ? <BrowserDataSection /> : null}
     </>
   );
 }
@@ -1574,7 +1674,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
   const sortedHosts = useSortedHosts(hosts, localServerId);
   const selectedSettingsHostServerId = useSettingsHostSelection();
 
-  // The host the four sections scope to: the host on the active view, otherwise
+  // Scope the host menu to: the host on the active view, otherwise
   // the picker choice, otherwise the connected local daemon, otherwise the first host.
   const activeHostServerId = useMemo(() => {
     if (
@@ -1713,6 +1813,11 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
     [activeHostServerId, guardNavigation, handleAddHost, navigateRoute, view],
   );
 
+  const handleOpenProfiles = useCallback(
+    () => handleSelectHostSection("agent-profiles"),
+    [handleSelectHostSection],
+  );
+
   const handleSelectClientHost = useCallback(
     (serverId: string) => {
       const target = buildClientHostSettingsRoute(serverId);
@@ -1788,7 +1893,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
   // The gallery and a plugin's page share one width, so opening a plugin keeps the page edges put.
   const detailWidth = pluginGalleryServerId || pluginPage ? "wide" : "default";
 
-  const aboutDiagnostics = useMemo(
+  const diagnostics = useMemo(
     () => ({
       voiceAudioEngine,
       isPlaybackTestRunning,
@@ -1818,7 +1923,11 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
       );
     }
     if (view.kind === "host") {
-      return renderHostSettingsContent(view);
+      return renderHostSettingsContent(view, {
+        onAddHost: handleAddHost,
+        onHostRemoved: handleHostRemoved,
+        onOpenProfiles: handleOpenProfiles,
+      });
     }
     if (view.kind === "project") {
       return (
@@ -1840,7 +1949,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
     }
     if (view.kind === "section") {
       const item = SIDEBAR_SECTION_ITEMS.find((candidate) => candidate.id === view.section);
-      if (!item || !isSectionAvailable(item, isDesktopApp, hardwareKeyboardPresent)) return null;
+      if (!item) return null;
+      if (!isSectionAvailable(item, isDesktopApp, hardwareKeyboardPresent)) {
+        return <Redirect href={buildSettingsSectionRoute(item.unavailableFallback ?? "general")} />;
+      }
       switch (view.section) {
         case "general":
           return (
@@ -1859,18 +1971,6 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
               enableBuiltInDaemonOption={enableBuiltInDaemonOption}
             />
           );
-        case "chat":
-          return (
-            <>
-              <SendingSection />
-              <ChatSection />
-              {isDesktopApp ? <OpenLocationSection /> : null}
-              {isWeb ? <EditorSection /> : null}
-              <TerminalSection />
-              <FilesSection />
-              {isDesktopApp ? <BrowserDataSection /> : null}
-            </>
-          );
         case "notifications":
           return (
             <>
@@ -1878,13 +1978,15 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
               {isDesktopApp ? <DesktopPermissionsSection /> : null}
             </>
           );
+        case "diagnostics":
+          return <DiagnosticsSection {...diagnostics} />;
         case "about":
           return (
             <AboutSection
               appVersionText={appVersionText}
               nightlyBuildDetails={nightlyBuildDetails}
               isDesktopApp={isDesktopApp}
-              diagnostics={aboutDiagnostics}
+              diagnostics={diagnostics}
             />
           );
         default:

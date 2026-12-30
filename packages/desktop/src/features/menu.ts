@@ -1,4 +1,5 @@
 import { app, Menu, BrowserWindow, ipcMain } from "electron";
+import { desktopDisplayName } from "./app-name.js";
 import { getActivePaseoBrowserWebContentsForHostWindow } from "./browser-webviews/index.js";
 
 interface ShowContextMenuInput {
@@ -82,7 +83,7 @@ export function buildApplicationMenuTemplate(
     ...(isMac
       ? [
           {
-            label: app.name,
+            label: desktopDisplayName(app.name, app.getLocale()),
             submenu: [
               { role: "about" as const },
               { type: "separator" as const },

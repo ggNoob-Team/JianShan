@@ -1,24 +1,4 @@
-// Generates every Paseo app icon from the canonical butterfly mark.
-//
-//   node assets/brand/build-app-icons.mjs
-//
-// The artwork is the white butterfly on a black tile. A desktop development build gets the same
-// tile drawn as a blueprint, so it is never mistaken for an installed app.
-//
-// The icons that ship are flat. Each platform masks and lights its own icons, and artwork that
-// arrives already lit ends up lit twice. The lit finish is a baked approximation of the Liquid
-// Glass material macOS draws for Icon Composer icons. It is written to app-icons/ so it stays
-// available, and nothing consumes it.
-//
-// A packaged Mac app gets its icon from the Icon Composer document in the desktop assets, which
-// macOS masks and lights itself. macOS draws a dev build's Dock icon and an .icns exactly as
-// supplied, so those carry the system's tile in the artwork. Its geometry is measured from the icon
-// macOS 27 draws for that document: the tile covers 824 of the 1024 canvas pixels and its corners
-// are continuous curves with a radius of 26.4% of the tile.
-//
-// sharp is not a declared dependency. It resolves from the workspace root, the way opentype.js
-// does for build.mjs.
-
+// Regenerate icons without needing a platform SDK. Run build.mjs for the full brand set.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,36 +6,28 @@ import sharp from "sharp";
 
 const brandDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(brandDir, "../..");
-const brandMarkPath = path.join(brandDir, "marks/paseo-white.svg");
-
-const CANVAS = 1024;
-const MACOS_TILE_ON_CANVAS = 824 / CANVAS;
-// Windows and Linux have no icon grid, and a tile with the macOS margin looks small next to their
-// other icons.
-const WINDOWS_LINUX_TILE_ON_CANVAS = 928 / CANVAS;
-
-// Artwork is drawn in the brand mark's own 700-unit box, which the tile fills.
+export const lake = JSON.parse(readFileSync(path.join(brandDir, "lake.json"), "utf8"));
 const TILE = 700;
 const TILE_RADIUS = 185;
-const MARK_INK = 527;
-// Desktop keeps extra breathing room on the macOS Dock tile (824/1024 canvas).
-const DESKTOP_MARK_SCALE = 0.9;
-const DESKTOP_MARK_INK_ON_TILE = (MARK_INK * DESKTOP_MARK_SCALE) / TILE;
 
-// iOS and full-bleed square tiles size the open single-stroke butterfly close to Apple's ~80%
-// safe-area keyline (~11% edge margin, matching neighboring icons on the Home Screen).
-const MOBILE_MARK_INK_ON_TILE = 0.78;
-const MOBILE_MARK_SCALE = (MOBILE_MARK_INK_ON_TILE * TILE) / MARK_INK;
+export function write(file, data) {
+  const target = path.join(repoRoot, file);
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, data);
+}
 
-// Android adaptive icons use a 108dp canvas with a 72dp visible viewport and a 66dp circular safe
-// zone. Because the butterfly's diagonal span is ~1.16x its bounding box, 56dp height fills 77.8%
-// of the 72dp visible area while keeping its 65dp circumscribed circle inside the 66dp safe zone.
-const ANDROID_ADAPTIVE_MARK_INK = 56 / 108;
-// W3C maskable PWA icons guarantee an inner safe circle of 80% diameter. At 68% bounding-box ink,
-// the butterfly's circumscribed circle is 79% of the canvas.
-const PWA_MASKABLE_MARK_INK_ON_TILE = 0.68;
-const PWA_MASKABLE_MARK_SCALE = (PWA_MASKABLE_MARK_INK_ON_TILE * TILE) / MARK_INK;
-const NOTIFICATION_MARK_INK = 0.75;
+export function logo(color) {
+  const defs = lake.layers
+    .map(
+      ({ name, colors }) =>
+        `<linearGradient id="${name}" x1="0" y1="0" x2="0.28" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient>`,
+    )
+    .join("\n");
+  const paths = lake.layers
+    .map(({ name, path: d }) => `<path d="${d}" fill="${color ?? `url(#${name})`}"/>`)
+    .join("\n");
+  return color ? paths : `<defs>${defs}</defs>\n${paths}`;
+}
 
 // Apple's continuous corner. Each pair is a distance back along the incoming edge and a distance
 // along the outgoing edge, in units of the corner radius.
@@ -92,199 +64,29 @@ function continuousSquarePath(inset) {
   return `${commands.join("")}Z`;
 }
 
-const TILE_SHAPE = `<path d="${continuousSquarePath(0)}" />`;
-const FILL_TILE = `<rect width="${TILE}" height="${TILE}" fill="url(#surface)" />`;
-
-const PRODUCTION = {
-  flat: {
-    defs: `<linearGradient id="surface"><stop stop-color="#000000" /></linearGradient>`,
-    surface: FILL_TILE,
-  },
-  lit: {
-    defs: `
-    <linearGradient id="surface" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#202022" />
-      <stop offset="1" stop-color="#0E0E10" />
-    </linearGradient>`,
-    surface: FILL_TILE,
-    tileEdge: { color: "#000000", opacity: 0.75 },
-    markEdge: { color: "#4A5568", opacity: 0.45 },
-    markShadow: { color: "#000000", opacity: 0.5 },
-  },
-};
-
-const GRID_DIVISIONS = 8;
-const GRID_MAJOR_EVERY = 2;
-const OUTLINE_INSET = 28;
-
-function gridLines(isIncluded) {
-  const step = TILE / GRID_DIVISIONS;
-  const segments = [];
-  for (let index = 1; index < GRID_DIVISIONS; index += 1) {
-    if (!isIncluded(index)) continue;
-    const at = index * step;
-    segments.push(`M${at} 0V${TILE}`, `M0 ${at}H${TILE}`);
-  }
-  return segments.join("");
+function centered(scale, content) {
+  return `<g transform="translate(350 350) scale(${scale}) translate(-350 -350)">${content}</g>`;
 }
 
-const isMajorLine = (index) => index % GRID_MAJOR_EVERY === 0;
+function svg(content, size = 1024) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 700 700" xmlns="http://www.w3.org/2000/svg">\n${content}\n</svg>\n`;
+}
 
-const BLUEPRINT_SHEET = {
-  defs: `
-    <linearGradient id="surface" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#05C2FE" />
-      <stop offset="0.5" stop-color="#0191FD" />
-      <stop offset="1" stop-color="#026CFA" />
-    </linearGradient>`,
-  surface: `
-    ${FILL_TILE}
-    <g fill="none" stroke="#FFFFFF">
-      <path d="${gridLines((index) => !isMajorLine(index))}" stroke-opacity="0.16" stroke-width="1.5" />
-      <path d="${gridLines(isMajorLine)}" stroke-opacity="0.34" stroke-width="2" />
-      <circle cx="${TILE / 2}" cy="${TILE / 2}" r="${TILE / 2 - OUTLINE_INSET}" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="10 8" />
-      <path d="${continuousSquarePath(OUTLINE_INSET)}" stroke-opacity="0.34" stroke-width="2" />
-    </g>`,
-};
-
-const BLUEPRINT = {
-  flat: BLUEPRINT_SHEET,
-  lit: {
-    ...BLUEPRINT_SHEET,
-    tileEdge: { color: "#0034B4", opacity: 0.55 },
-    markEdge: { color: "#1E5FD0", opacity: 0.5 },
-    markShadow: { color: "#00308F", opacity: 0.4 },
-  },
-};
-
-// The lit finish, tuned against Apple's own renders. The light comes from straight above: a
-// layer's upward-facing edge gets a bright highlight, its downward-facing edge a fainter one, and
-// its side edges darken.
-//
-// An edge highlight is the part of the layer that a vertically shifted copy does not cover. A
-// vertical blur of the shifted copy makes the highlight brightest at the edge and absent on
-// vertical edges. A wider, round blur of the same band dims it where the edge turns away from
-// the light, which is what keeps the tile's corners quieter than its top.
-function glassFilter({ id, edge, edgeWidth, lightWidth, upperLight, lowerLight, shadow }) {
-  const light = (name, direction, opacity) => `
-      <feOffset in="SourceAlpha" dy="${direction * lightWidth}" />
-      <feGaussianBlur stdDeviation="0 ${lightWidth}" result="${name}Shifted" />
-      <feComposite in="SourceAlpha" in2="${name}Shifted" operator="out" result="${name}Edge" />
-      <feOffset in="SourceAlpha" dy="${direction * lightWidth * 2}" result="${name}Far" />
-      <feComposite in="SourceAlpha" in2="${name}Far" operator="out" />
-      <feGaussianBlur stdDeviation="${lightWidth * 3}" />
-      <feComponentTransfer><feFuncA type="gamma" exponent="3" amplitude="65" /></feComponentTransfer>
-      <feComposite in2="${name}Edge" operator="arithmetic" k1="1" result="${name}Shape" />
-      <feFlood flood-color="#FFFFFF" flood-opacity="${opacity}" />
-      <feComposite in2="${name}Shape" operator="in" result="${name}" />`;
-  const dropShadow = shadow
-    ? `
-      <feGaussianBlur in="SourceAlpha" stdDeviation="${shadow.blur}" />
-      <feOffset dy="${shadow.offset}" result="shadowShape" />
-      <feFlood flood-color="${shadow.color}" flood-opacity="${shadow.opacity}" />
-      <feComposite in2="shadowShape" operator="in" result="shadow" />`
+function tile({ square = false, scale = 0.9, dev = false, badge } = {}) {
+  const shape = square ? '<rect width="700" height="700"' : `<path d="${continuousSquarePath(0)}"`;
+  const background = `${shape} fill="${dev ? "#1967CF" : lake.background}"/>`;
+  const grid = dev
+    ? `<path d="${continuousSquarePath(24)}" fill="none" stroke="white" stroke-opacity=".65" stroke-width="4" stroke-dasharray="14 10"/>`
     : "";
-  return `
-    <filter id="${id}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">${dropShadow}
-      <feMorphology in="SourceAlpha" operator="erode" radius="${edgeWidth * 0.6}" />
-      <feGaussianBlur stdDeviation="${edgeWidth}" result="core" />
-      <feFlood flood-color="${edge.color}" flood-opacity="${edge.opacity}" />
-      <feComposite in2="core" operator="out" />
-      <feComposite in2="SourceAlpha" operator="in" result="edge" />
-${light("upper", 1, upperLight)}
-${light("lower", -1, lowerLight)}
-      <feMerge>
-        ${shadow ? '<feMergeNode in="shadow" />' : ""}
-        <feMergeNode in="SourceGraphic" />
-        <feMergeNode in="edge" />
-        <feMergeNode in="upper" />
-        <feMergeNode in="lower" />
-      </feMerge>
-    </filter>`;
+  const mark = centered(scale, logo(dev ? "#FFFFFF" : undefined));
+  const dot = badge
+    ? `<circle cx="570" cy="570" r="111" stroke="${lake.background}" stroke-width="32" fill="${badge}"/>`
+    : "";
+  return background + grid + mark + dot;
 }
 
-function litDefs({ tileEdge, markEdge, markShadow }) {
-  const markBody = `
-    <linearGradient id="markBody" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" />
-      <stop offset="0.4" stop-color="#FFFFFF" />
-      <stop offset="1" stop-color="#D9DFE9" />
-    </linearGradient>`;
-  const tileGlass = glassFilter({
-    id: "tileGlass",
-    edge: tileEdge,
-    edgeWidth: 3,
-    lightWidth: 3.6,
-    upperLight: 0.82,
-    lowerLight: 0.45,
-  });
-  const markGlass = glassFilter({
-    id: "markGlass",
-    edge: markEdge,
-    edgeWidth: 1.2,
-    lightWidth: 1.6,
-    upperLight: 1,
-    lowerLight: 0.6,
-    shadow: { ...markShadow, blur: 9, offset: 8 },
-  });
-  return `${markBody}${tileGlass}${markGlass}`;
-}
-
-function brandMark(stroke) {
-  const svg = readFileSync(brandMarkPath, "utf8");
-  const outline = svg.match(/\bd="([^"]+)"/);
-  const strokeWidth = svg.match(/\bstroke-width="([^"]+)"/);
-  if (!outline || !strokeWidth) {
-    throw new Error(`No stroked mark path in ${brandMarkPath}`);
-  }
-  // The path carries its own `fill="none"`: Icon Composer ignores the one on the <svg> element and
-  // draws a hairline from the end of the stroke back to its start.
-  return `<path d="${outline[1]}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth[1]}" stroke-linecap="round" stroke-linejoin="round" />`;
-}
-
-function scaledAboutCentre(scale, content) {
-  const centre = TILE / 2;
-  return `<g transform="translate(${centre} ${centre}) scale(${scale}) translate(${-centre} ${-centre})">${content}</g>`;
-}
-
-// A square canvas with the 700-unit artwork box centred on it and covering `boxOnCanvas` of its
-// width.
-function canvasSvg(boxOnCanvas, content) {
-  const canvasUnits = TILE / boxOnCanvas;
-  const origin = (TILE - canvasUnits) / 2;
-  return [
-    `<svg width="${CANVAS}" height="${CANVAS}" viewBox="${origin} ${origin} ${canvasUnits} ${canvasUnits}" fill="none" xmlns="http://www.w3.org/2000/svg">`,
-    content,
-    "</svg>",
-  ].join("\n");
-}
-
-// The tile with the mark on it. A masked tile has the continuous corners cut into the artwork. A
-// square tile is for platforms that apply their own mask.
-function tileIconSvg({ artwork, finish, tileOnCanvas, corners, markScale }) {
-  const look = artwork[finish];
-  const isLit = finish === "lit";
-  const filtered = (id, content) => (isLit ? `<g filter="url(#${id})">${content}</g>` : content);
-  const tile =
-    corners === "continuous" ? `<g clip-path="url(#tile)">${look.surface}</g>` : look.surface;
-  const mark = scaledAboutCentre(markScale, brandMark(isLit ? "url(#markBody)" : "#FFFFFF"));
-  return canvasSvg(
-    tileOnCanvas,
-    [
-      `<defs><clipPath id="tile">${TILE_SHAPE}</clipPath>${look.defs}${isLit ? litDefs(look) : ""}</defs>`,
-      filtered("tileGlass", tile),
-      filtered("markGlass", mark),
-    ].join("\n"),
-  );
-}
-
-// The white mark alone on a transparent canvas, its ink covering `inkOnCanvas` of the width.
-function markOnlySvg(inkOnCanvas) {
-  return canvasSvg((inkOnCanvas * TILE) / MARK_INK, brandMark("#FFFFFF"));
-}
-
-function rasterizer(svg) {
-  const source = Buffer.from(svg);
+function rasterizer(markup) {
+  const source = Buffer.from(markup);
   const sized = (size) => sharp(source).resize(size, size);
   return {
     png: (size) => sized(size).png({ compressionLevel: 9 }).toBuffer(),
@@ -371,134 +173,123 @@ async function encodeIcns(icon) {
   return Buffer.concat([header, body]);
 }
 
-// An Icon Composer document compiled by Xcode's actool (26 and later). The canvas is the whole
-// tile: the OS adds the mask, margin, Liquid Glass lighting, and dark/tinted/clear variants. The
-// mark stays opaque so it reads as solid white on the black tile.
-function iconComposerFiles({ inkOnTile, squares }) {
-  const layer = "butterfly.svg";
-  const document = {
-    fill: { solid: "srgb:0.00000,0.00000,0.00000,1.00000" },
+async function ico(icon, sizes) {
+  return encodeIco(
+    await Promise.all(sizes.map(async (size) => ({ size, png: await icon.png(size) }))),
+  );
+}
+
+function composer(dir, squares) {
+  const rgb = lake.background
+    .slice(1)
+    .match(/../g)
+    .map((hex) => (parseInt(hex, 16) / 255).toFixed(5))
+    .join(",");
+  const config = {
+    fill: { solid: `srgb:${rgb},1.00000` },
     groups: [
       {
-        layers: [{ "image-name": layer, name: "butterfly" }],
+        layers: [{ "image-name": "lake.svg", name: "lake" }],
         shadow: { kind: "neutral", opacity: 0.5 },
         translucency: { enabled: false, value: 0.5 },
       },
     ],
     "supported-platforms": { squares },
   };
-  return [
-    ["icon.json", `${JSON.stringify(document, null, 2)}\n`],
-    [`Assets/${layer}`, `${markOnlySvg(inkOnTile)}\n`],
-  ];
+  write(`${dir}/icon.json`, JSON.stringify(config, null, 2) + "\n");
+  write(`${dir}/Assets/lake.svg`, svg(centered(0.9, logo())));
 }
 
-function write(file, data) {
-  const target = path.join(repoRoot, file);
-  mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, data);
-}
-
-function desktopIcon(artwork, finish, tileOnCanvas) {
-  return rasterizer(
-    tileIconSvg({
-      artwork,
-      finish,
-      tileOnCanvas,
-      corners: "continuous",
-      markScale: DESKTOP_MARK_SCALE,
-    }),
-  );
-}
-
-async function buildDesktopIcons() {
-  const production = desktopIcon(PRODUCTION, "flat", WINDOWS_LINUX_TILE_ON_CANVAS);
-  const assets = "packages/desktop/assets";
-
-  const pngFiles = [
-    ["icon.png", 512],
-    ["32x32.png", 32],
-    ["64x64.png", 64],
-    ["128x128.png", 128],
-    ["128x128@2x.png", 256],
-  ];
-  for (const [file, size] of pngFiles) {
-    write(`${assets}/${file}`, await production.png(size));
-  }
-
-  const icoEntries = [];
-  for (const size of [32, 16, 24, 48, 64, 256]) {
-    icoEntries.push({ size, png: await production.png(size) });
-  }
-  write(`${assets}/icon.ico`, encodeIco(icoEntries));
-  write(
-    `${assets}/icon.icns`,
-    await encodeIcns(desktopIcon(PRODUCTION, "flat", MACOS_TILE_ON_CANVAS)),
-  );
-  for (const [file, content] of iconComposerFiles({
-    inkOnTile: DESKTOP_MARK_INK_ON_TILE,
-    squares: ["macOS"],
-  })) {
-    write(`${assets}/icon.icon/${file}`, content);
-  }
-  write(
-    `${assets}/icon-dev.png`,
-    await desktopIcon(BLUEPRINT, "flat", MACOS_TILE_ON_CANVAS).png(CANVAS),
-  );
-}
-
-async function buildMobileIcons() {
-  const flat = (corners, markScale = MOBILE_MARK_SCALE) =>
-    rasterizer(
-      tileIconSvg({ artwork: PRODUCTION, finish: "flat", tileOnCanvas: 1, corners, markScale }),
-    );
-  // Full-bleed opaque square for targets that apply their own mask (root Expo icon / Android
-  // legacy fallback, Apple touch icon, Google Play / F-Droid store listing).
-  const square = flat("square");
-  // Shown unmasked (splash screen and PWA `purpose: "any"` icons), so continuous corners belong
-  // in the artwork.
-  const masked = flat("continuous");
-  // PWA `purpose: "maskable"` icons must be full-bleed opaque squares with artwork inside the
-  // central 80% safe circle.
-  const pwaMaskable = flat("square", PWA_MASKABLE_MARK_SCALE);
-  const adaptiveForeground = rasterizer(markOnlySvg(ANDROID_ADAPTIVE_MARK_INK));
-  const notification = rasterizer(markOnlySvg(NOTIFICATION_MARK_INK));
-
-  for (const [file, content] of iconComposerFiles({
-    inkOnTile: MOBILE_MARK_INK_ON_TILE,
-    squares: "shared",
-  })) {
-    write(`packages/app/assets/images/Paseo.icon/${file}`, content);
-  }
-  write("packages/app/assets/images/icon.png", await square.opaquePng(1024));
-  write("packages/app/public/apple-touch-icon.png", await square.opaquePng(180));
-  write(
-    "packages/app/assets/images/android-icon-foreground.png",
-    await adaptiveForeground.png(1024),
-  );
-  write(
-    "packages/app/assets/images/android-icon-monochrome.png",
-    await adaptiveForeground.png(1024),
-  );
-  write("packages/app/assets/images/notification-icon.png", await notification.png(96));
-  write("packages/app/assets/images/splash-icon.png", await masked.png(1024));
-  write("packages/app/public/pwa-icon-192.png", await masked.png(192));
-  write("packages/app/public/pwa-icon-512.png", await masked.png(512));
-  write("packages/app/public/pwa-icon-maskable-192.png", await pwaMaskable.opaquePng(192));
-  write("packages/app/public/pwa-icon-maskable-512.png", await pwaMaskable.opaquePng(512));
-  write("fastlane/metadata/android/en-US/images/icon.png", await square.opaquePng(512));
-}
-
-async function buildLitIcons() {
-  for (const [file, artwork] of [
-    ["paseo-lit.png", PRODUCTION],
-    ["paseo-dev-lit.png", BLUEPRINT],
+async function desktop() {
+  const dir = "packages/desktop/assets";
+  // macOS masks its Icon Composer input, but draws ICNS and dev Dock images as supplied.
+  const mac = rasterizer(svg(centered(824 / 1024, tile())));
+  const dev = rasterizer(svg(centered(824 / 1024, tile({ dev: true }))));
+  const icon = rasterizer(svg(centered(928 / 1024, tile())));
+  for (const [file, size] of [
+    ["icon", 512],
+    ["32x32", 32],
+    ["64x64", 64],
+    ["128x128", 128],
+    ["128x128@2x", 256],
   ]) {
-    const icon = desktopIcon(artwork, "lit", MACOS_TILE_ON_CANVAS);
-    write(`assets/brand/app-icons/${file}`, await icon.png(CANVAS));
+    write(`${dir}/${file}.png`, await icon.png(size));
+  }
+  write(`${dir}/icon.ico`, await ico(icon, [32, 16, 24, 48, 64, 256]));
+  write(`${dir}/icon.icns`, await encodeIcns(mac));
+  write(`${dir}/icon-dev.png`, await dev.png(1024));
+  composer(`${dir}/icon.icon`, ["macOS"]);
+}
+
+const app = "packages/app/assets/images";
+const web = "packages/website/public";
+const pwa = "packages/app/public";
+
+async function mobile() {
+  const square = rasterizer(svg(tile({ square: true })));
+  const rounded = rasterizer(svg(tile()));
+  const main = await square.opaquePng(1024);
+  write(`${app}/icon.png`, main);
+  write("packages/harmony/assets/app_icon.png", main);
+  write("fastlane/metadata/android/en-US/images/icon.png", await square.opaquePng(512));
+  write(`${pwa}/apple-touch-icon.png`, await square.opaquePng(180));
+  write(`${web}/apple-touch-icon.png`, await square.opaquePng(180));
+  write(`${app}/splash-icon.png`, await rounded.png(1024));
+  composer(`${app}/QianDaoLake.icon`, "shared");
+
+  // Furthest tip is the Q's tail. Keep it inside the Android 66/108 and PWA 80% safe circles.
+  for (const [kind, color] of [
+    ["foreground", undefined],
+    ["monochrome", "#FFFFFF"],
+  ]) {
+    write(
+      `${app}/android-icon-${kind}.png`,
+      await rasterizer(svg(centered(0.54, logo(color)))).png(1024),
+    );
+  }
+  write(
+    `${app}/notification-icon.png`,
+    await rasterizer(svg(centered(0.94, logo("#FFFFFF")))).png(96),
+  );
+  const maskable = rasterizer(svg(tile({ square: true, scale: 0.7 })));
+  for (const size of [192, 512]) {
+    write(`${pwa}/pwa-icon-${size}.png`, await rounded.png(size));
+    write(`${pwa}/pwa-icon-maskable-${size}.png`, await maskable.opaquePng(size));
   }
 }
 
-await buildDesktopIcons();
-await buildMobileIcons();
-await buildLitIcons();
+async function browser() {
+  const icon = svg(tile());
+  for (const file of [
+    "assets/brand/qiandaolake.svg",
+    `${web}/logo.svg`,
+    `${web}/favicon.svg`,
+    "docs/webview/assets/lake.svg",
+    "packages/server/src/server/admin/ui/lake.svg",
+  ])
+    write(file, icon);
+  const favicon = rasterizer(icon);
+  write(`${web}/favicon.ico`, await ico(favicon, [48, 32, 16]));
+  write(`${app}/favicon.png`, await favicon.png(48));
+  write("docs/webview/assets/favicon.png", await favicon.png(48));
+  for (const mode of ["light", "dark"]) {
+    for (const [suffix, badge] of [
+      ["", undefined],
+      ["-running", "#3B82F6"],
+      ["-attention", "#22C55E"],
+    ]) {
+      const file = `${app}/favicon-${mode}${suffix}`;
+      const source = svg(tile({ badge }));
+      write(`${file}.svg`, source);
+      write(`${file}.png`, await rasterizer(source).png(48));
+    }
+  }
+}
+
+export async function buildAppIcons() {
+  await desktop();
+  await mobile();
+  await browser();
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await buildAppIcons();

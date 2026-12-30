@@ -73,7 +73,7 @@ test("keeps a long code line inside a phone's screen", async ({ page }) => {
 test("opens a release from a deep link with its highlights in view", async ({ page }) => {
   await openChangelog(page);
   const anchor = await releaseWithHighlights(page)
-    .getByRole("link", { name: /^Link to Paseo / })
+    .getByRole("link", { name: /^Link to QianDaoLake / })
     .getAttribute("href");
 
   await page.goto(`/changelog${anchor}`);

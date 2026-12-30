@@ -15,7 +15,7 @@ import { withOutput, type CommandOptions } from "../output/index.js";
 import { addJsonAndDaemonHostOptions } from "../utils/command-options.js";
 
 export function createAdminCommand(): Command {
-  const command = new Command("admin").description("Manage the local Paseo admin console");
+  const command = new Command("admin").description("Manage the local QianDaoLake admin console");
 
   command
     .command("url")

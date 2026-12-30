@@ -118,7 +118,7 @@ export function MoAvatar({
 }
 
 /**
- * Paseo bot avatar using the canonical Paseo butterfly mark (`PaseoMark`).
+ * Paseo bot avatar using the island and wave mark (`PaseoMark`).
  * Used consistently for `paseo-bot` across Slack, GitHub, Linear, Discord, Schedules, and Webhooks.
  */
 export function PaseoBotAvatar({

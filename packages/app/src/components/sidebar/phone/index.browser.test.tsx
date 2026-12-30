@@ -618,9 +618,7 @@ describe("Phone sidebar top line", () => {
     expect(pointerHostsRect.right).toBeCloseTo(pointerCloseRect.left, 0.5);
     expect(pointerTitleRect.left).toBeCloseTo(16, 1);
 
-    // Optical left ink edge (minX 13.29 minus half-stroke 12.49/2, scaled to 22/144) lands on x=16pt.
-    const expectedInkLeftX = pointerLogoSlotRect.left + ((13.29 - 12.49 / 2) * 22) / 144;
-    expect(expectedInkLeftX).toBeCloseTo(16, 1);
+    expect(pointerLogoSlotRect.left).toBeCloseTo(pointerTitleRect.left, 1);
 
     // Lockup and inline capsule share the same horizontal midline with zero floating shadow.
     const pointerLogoMidY = pointerLogoSlotRect.top + pointerLogoSlotRect.height / 2;
@@ -1130,7 +1128,14 @@ describe("Phone sidebar usage strip", () => {
     const workspacesHeader = container.querySelector<HTMLElement>(
       '[data-testid="sidebar-workspaces-section-header"]',
     )!;
+    // With Usage hidden, the shortcut rows directly follow the brand and precede Workspaces.
+    const shortcuts = leadingLine.nextElementSibling!;
+    expect(shortcuts.querySelector('[data-testid="sidebar-recent"]')).not.toBeNull();
     expect(workspacesHeader.getBoundingClientRect().top).toBeCloseTo(
+      shortcuts.getBoundingClientRect().bottom,
+      0.5,
+    );
+    expect(shortcuts.getBoundingClientRect().top).toBeCloseTo(
       leadingLine.getBoundingClientRect().bottom +
         parseFloat(getComputedStyle(leadingLine).marginBottom),
       0.5,

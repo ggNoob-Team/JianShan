@@ -63,6 +63,7 @@ import { registerEditorTargetHandlers } from "./features/editor-targets/ipc.js";
 import { resolveAppIconPath } from "./features/stamped-icon.js";
 import { configureDevHome, DEV_PRODUCT_NAME } from "./features/dev-home.js";
 import type { DevEdition } from "./features/dev-renderer.js";
+import { desktopDisplayName, isSimplifiedChinese } from "./features/app-name.js";
 import { setupApplicationMenu } from "./features/menu.js";
 import {
   BROWSER_NEW_TAB_REQUEST_EVENT,
@@ -883,7 +884,8 @@ async function createWindow(
     ? clampWindowStateToWorkAreas(savedWindowState, getWorkAreasPrimaryFirst())
     : null;
 
-  const title = devWorktreeName ? `${APP_NAME} (${devWorktreeName})` : APP_NAME;
+  const displayName = desktopDisplayName(APP_NAME, app.getLocale());
+  const title = devWorktreeName ? `${displayName} (${devWorktreeName})` : displayName;
   const browserHostLabel = `${browserHostComputerName} · Window ${++browserHostWindowNumber} (${browserHostSessionCode})`;
   const mainWindow = new BrowserWindow({
     title,
@@ -1219,7 +1221,7 @@ async function bootstrap(): Promise<void> {
     await initializeDefaultPaseoHome(resolvePaseoHome(), (message) => log.info(message));
   } catch (error) {
     dialog.showErrorBox(
-      "QianDaoLake startup",
+      isSimplifiedChinese(app.getLocale()) ? "千岛湖启动失败" : `${APP_NAME} startup`,
       error instanceof Error ? error.message : String(error),
     );
     throw error;

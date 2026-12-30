@@ -145,7 +145,7 @@ const READY: RowData[] = [
   {
     key: "paseo-homepage",
     icon: <WorkspaceGlyph />,
-    title: "Paseo homepage",
+    title: "Rebuild homepage",
     time: "now",
     pr: "3981",
     passed: true,

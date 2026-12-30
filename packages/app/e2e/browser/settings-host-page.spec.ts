@@ -13,6 +13,7 @@ import { getE2EDaemonPort } from "../support/helpers/daemon-port";
 import { TEST_HOST_LABEL } from "../support/helpers/daemon-registry";
 import { startIsolatedHostDaemon } from "../support/helpers/isolated-host-daemon";
 import { getServerId } from "../support/helpers/server-id";
+import { installLocalDesktopHost } from "../support/helpers/local-desktop-host";
 import {
   expectSettingsHeader,
   expectProviderNotOnHost,
@@ -20,6 +21,7 @@ import {
   gotoProviderPage,
   openClientHostSettings,
   openSettingsHost,
+  openSettingsSection,
   openHostSection,
   expectHostLabelDisplayed,
   clickEditHostLabel,
@@ -29,7 +31,7 @@ import {
   expectHostActionCards,
   expectHostProvidersCard,
   expectHostNoDaemonLifecycleRow,
-  expectRetiredSidebarSectionsAbsent,
+  expectSettingsMenuEntries,
   expectHostPageVisible,
   seedSavedSettingsHosts,
   selectSettingsHost,
@@ -53,6 +55,68 @@ import {
 } from "../support/helpers/settings";
 
 test.describe("Settings host page", () => {
+  test("dedicated settings menus open their own pages alongside the newer sections", async ({
+    page,
+  }) => {
+    const serverId = getServerId();
+    await gotoAppShell(page);
+    await openSettings(page);
+    await expectSettingsMenuEntries(page);
+
+    await openSettingsSection(page, "terminal");
+    await expect(page.getByLabel("Terminal scrollback lines")).toBeVisible();
+    await openSettingsSection(page, "editor");
+    await expect(page.getByTestId("vim-keybindings-toggle")).toBeVisible();
+    await openSettingsSection(page, "files");
+    await expect(page.getByTestId("file-panel-settings")).toBeVisible();
+    await openSettingsSection(page, "diagnostics");
+    await expect(page.getByTestId("app-diagnostic-row")).toBeVisible();
+
+    await openHostSection(page, serverId, "host");
+    await expectHostPageVisible(page, serverId);
+    await openHostSection(page, serverId, "connections");
+    await expectHostConnectionsCard(page, getE2EDaemonPort());
+    await openHostSection(page, serverId, "pair-device");
+    await expect(page.getByTestId("devices-relay")).toBeVisible();
+    await openHostSection(page, serverId, "agents");
+    await expectHostInjectMcpCard(page);
+    await expect(page.getByTestId("host-agents-open-profiles")).toBeVisible();
+    await openHostSection(page, serverId, "metadata");
+    await expect(page.getByTestId("metadata-generation-settings")).toBeVisible();
+    await expect(page.getByTestId("host-page-auto-archive-merged-workspaces-card")).toHaveCount(0);
+  });
+
+  test("desktop settings keep browser, integrations, permissions and local admin entries", async ({
+    page,
+  }) => {
+    await installLocalDesktopHost(page, process.cwd());
+    await gotoAppShell(page);
+    await openSettings(page);
+    const sidebar = page.getByTestId("settings-sidebar");
+    for (const section of ["browser", "integrations", "permissions", "admin"]) {
+      await expect(sidebar.getByTestId(`settings-section-${section}`)).toBeVisible();
+    }
+    await openSettingsSection(page, "browser");
+    await expect(page.getByTestId("settings-browser-profiles-card")).toBeVisible();
+    await openSettingsSection(page, "integrations");
+    await expect(page.getByText("Command line", { exact: true }).first()).toBeVisible();
+    await openSettingsSection(page, "permissions");
+    await expect(page.getByText("Microphone", { exact: true }).first()).toBeVisible();
+    await sidebar.getByTestId("settings-section-admin").click();
+    await expect(page.getByTestId("local-admin-console-page")).toBeVisible();
+  });
+
+  test("compact settings keep direct entries and return to the same list", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/settings");
+    await expectSettingsMenuEntries(page);
+    await openHostSection(page, getServerId(), "pair-device");
+    await expect(page.getByTestId("devices-relay")).toBeVisible();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await openSettingsSection(page, "files");
+    await expect(page.getByTestId("file-panel-settings")).toBeVisible();
+  });
+
   test("visits host settings and opens the label editor", async ({ page }) => {
     const serverId = getServerId();
     const port = getE2EDaemonPort();
@@ -86,7 +150,7 @@ test.describe("Settings host page", () => {
       await expectHostNoDaemonLifecycleRow(page);
     });
     await test.step("settings sidebar exposes the flat App and Host section rows", async () => {
-      await expectRetiredSidebarSectionsAbsent(page);
+      await expectSettingsMenuEntries(page);
     });
   });
 

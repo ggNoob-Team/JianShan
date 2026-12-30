@@ -113,7 +113,10 @@ test.describe("Settings sidebar scroll position", () => {
     await gotoAppShell(page);
     await openSettings(page);
     await scrollSettingsSidebarToEnd(page);
-    await page.setViewportSize({ width: 1000, height: 1100 });
+    const menuHeight = await page
+      .getByTestId("settings-sidebar-scroll-body")
+      .evaluate((node) => node.scrollHeight);
+    await page.setViewportSize({ width: 1000, height: menuHeight + 100 });
     await expectSettingsSidebarScrollOffset(page, 0);
     await page.setViewportSize({ width: 1000, height: 500 });
     await openSettingsSection(page, "appearance");

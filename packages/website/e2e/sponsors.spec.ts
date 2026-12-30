@@ -127,7 +127,7 @@ for (const path of ["/", "/sponsor"]) {
   test(`${path} thanks the contributors in three full rows`, async ({ page }) => {
     await page.goto(path);
 
-    await expect(page.getByRole("heading", { name: "Support Paseo" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Support upstream Paseo" })).toBeVisible();
     await expect(page.getByText(`${contributors.total} contributors`)).toBeVisible();
     await expect(
       page.getByText("Thank you to everyone who has contributed to Paseo.", { exact: true }),

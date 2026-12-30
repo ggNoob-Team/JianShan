@@ -748,7 +748,10 @@ function DreamEvolutionBody({
 }
 
 function useDreamProjectName(serverId: string, workspaceId: string): string {
-  return useWorkspace(serverId, workspaceId)?.projectDisplayName?.trim() || "Paseo";
+  const { t } = useTranslation();
+  return (
+    useWorkspace(serverId, workspaceId)?.projectDisplayName?.trim() || t("sidebar.help.appName")
+  );
 }
 
 function LegacyDreamEvolutionPanel() {

@@ -7,8 +7,65 @@ import {
   openHostSection,
   openSettingsSection,
 } from "../support/helpers/settings";
+import { installLocalDesktopHost } from "../support/helpers/local-desktop-host";
 import { getServerId } from "../support/helpers/server-id";
 import { runCommandCenterItem } from "../support/helpers/command-center";
+
+test.describe("Chinese desktop settings", () => {
+  test.use({ locale: "zh-CN", viewport: { width: 1280, height: 1480 } });
+
+  test("lists the original app and host menus alongside new settings", async ({
+    page,
+  }, testInfo) => {
+    await installLocalDesktopHost(page, process.cwd());
+    await gotoAppShell(page);
+    await openSettings(page);
+    const sidebar = page.getByTestId("settings-sidebar");
+    await expect(sidebar.getByTestId("settings-section-general")).toHaveText("通用");
+    await expect(sidebar.locator('[data-testid^="settings-section-"]')).toHaveText([
+      "通用",
+      "已保存的主机",
+      "外观",
+      "侧边栏",
+      "聊天",
+      "终端",
+      "浏览器",
+      "编辑器",
+      "文件",
+      "快捷键",
+      "集成",
+      "通知",
+      "权限",
+      "诊断",
+      "本机管理台",
+      "关于",
+    ]);
+    await expect(sidebar.locator('[data-testid^="settings-host-section-"]')).toContainText([
+      "概览",
+      "项目",
+      "连接",
+      "配对设备",
+      "设备列表",
+      "Agents",
+      "元数据",
+      "提供商",
+      "智能体配置文件",
+      "工具与提示词",
+      "工作区",
+      "语音",
+      "使用情况",
+      "主机终端",
+      "插件",
+      "守护进程",
+    ]);
+    const screenshot = testInfo.outputPath("settings-sidebar-zh-CN.png");
+    await sidebar.screenshot({ path: screenshot });
+    await testInfo.attach("settings-sidebar-zh-CN", {
+      path: screenshot,
+      contentType: "image/png",
+    });
+  });
+});
 
 test("Settings language selector switches General labels", async ({ page }) => {
   test.setTimeout(120_000);
@@ -24,10 +81,26 @@ test("Settings language selector switches General labels", async ({ page }) => {
 
   await expect(page.getByText("语言", { exact: true }).first()).toBeVisible();
   const sidebar = page.getByTestId("settings-sidebar");
-  for (const name of ["提供商", "工作区", "终端", "守护进程"]) {
+  for (const name of [
+    "已保存的主机",
+    "终端",
+    "编辑器",
+    "文件",
+    "诊断",
+    "概览",
+    "连接",
+    "配对设备",
+    "设备列表",
+    "Agents",
+    "元数据",
+    "提供商",
+    "工作区",
+    "主机终端",
+    "守护进程",
+  ]) {
     await expect(sidebar.getByRole("button", { name, exact: true })).toBeVisible();
   }
-  await sidebar.getByRole("button", { name: "聊天与面板", exact: true }).click();
+  await sidebar.getByRole("button", { name: "聊天", exact: true }).click();
   await expect(page.getByText("默认发送", { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/智能体运行时，Enter/).first()).toBeVisible();
   await page.getByRole("button", { name: "发送快捷键: Enter", exact: true }).click();

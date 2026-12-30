@@ -101,12 +101,16 @@ describe("Android app config", () => {
     ).toBe("remove");
   });
 
-  it("uses the QianDaoLake display name without changing compatibility identifiers", async () => {
+  it("localizes the launcher name without changing compatibility identifiers", async () => {
     const { exp } = await getPrebuildConfigAsync(__dirname, {
       platforms: ["android", "ios", "web"],
     });
 
     expect(exp.name).toBe("QianDaoLake");
+    expect(exp.locales["zh-Hans"]).toMatchObject({
+      android: { app_name: "千岛湖" },
+      ios: { CFBundleDisplayName: "千岛湖", CFBundleName: "千岛湖" },
+    });
     expect(exp.scheme).toBe("paseo");
     expect(exp.android?.package).toBe("sh.paseo");
     expect(exp.ios?.bundleIdentifier).toBe("sh.paseo");
@@ -311,7 +315,7 @@ describe("app icons", () => {
       const copiedBundle = join(root, "ios/Paseo/QianDaoLake.icon");
       const iconJson = JSON.parse(readFileSync(join(copiedBundle, "icon.json"), "utf8"));
       const layer = iconJson.groups?.[0]?.layers?.[0]?.["image-name"];
-      expect(layer).toBe("mountains.svg");
+      expect(layer).toBe("lake.svg");
       expect(existsSync(join(copiedBundle, "Assets", layer))).toBe(true);
       expect(existsSync(resolve(__dirname, exp.icon as string))).toBe(true);
     } finally {
@@ -320,7 +324,7 @@ describe("app icons", () => {
     }
   }, 30_000);
 
-  it("generates Android adaptive foreground, monochrome, and background icon resources during prebuild", async () => {
+  it("generates the localized Android launcher name and adaptive icons during prebuild", async () => {
     const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } =
       await import("node:fs");
     const { tmpdir } = await import("node:os");
@@ -356,8 +360,10 @@ describe("app icons", () => {
       });
 
       const resDir = join(root, "android/app/src/main/res");
+      const localized = readFileSync(join(resDir, "values-b+zh+Hans/strings.xml"), "utf8");
+      expect(localized).toContain('<string name="app_name">"千岛湖"</string>');
       const colorsXml = readFileSync(join(resDir, "values/colors.xml"), "utf8");
-      expect(colorsXml).toContain('<color name="iconBackground">#061A12</color>');
+      expect(colorsXml).toContain('<color name="iconBackground">#062B3C</color>');
 
       for (const file of ["ic_launcher.xml", "ic_launcher_round.xml"]) {
         const xml = readFileSync(join(resDir, "mipmap-anydpi-v26", file), "utf8");
@@ -378,6 +384,9 @@ describe("app icons", () => {
     const { existsSync, readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
     const manifest = JSON.parse(readFileSync(resolve(__dirname, "public/manifest.json"), "utf8"));
+    expect(manifest).toMatchObject({ name: "千岛湖", short_name: "千岛湖" });
+    const html = readFileSync(resolve(__dirname, "public/index.html"), "utf8");
+    expect(html).toContain('name="apple-mobile-web-app-title" content="千岛湖"');
     const purposes = manifest.icons.map((icon: { purpose: string }) => icon.purpose);
     expect(purposes).toContain("any");
     expect(purposes).toContain("maskable");
