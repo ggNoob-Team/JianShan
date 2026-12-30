@@ -5,7 +5,9 @@ import { InputError } from "./release-console/plan.mjs";
 import satisfies from "semver/functions/satisfies.js";
 import { readPackages, publishMissing, verifyPackages } from "./publish-github-daemon-packages.mjs";
 import { agentRequest } from "./release-console/requests.mjs";
-import { approve } from "./release-console/coordinator.mjs";
+import { approve, coordinator } from "./release-console/coordinator.mjs";
+import { harmonySigning, SigningFieldError } from "./release-console/harmony-signing.mjs";
+import { hapStorage } from "./release-console/hap-storage.mjs";
 import { harmonyAccount } from "./release-console/harmony-account.mjs";
 import { reviewResult } from "./release-console/agc.mjs";
 import assert from "node:assert/strict";
@@ -33,7 +35,14 @@ import {
   origin,
   supportsDispatch,
 } from "./release-console/plan.mjs";
-import { randomUUID, randomBytes, generateKeyPairSync, verify, constants } from "node:crypto";
+import {
+  createHash,
+  randomUUID,
+  randomBytes,
+  generateKeyPairSync,
+  verify,
+  constants,
+} from "node:crypto";
 import { store } from "./release-console/store.mjs";
 import { application, initialize } from "./release-console/server.mjs";
 import { PUBLISH_WORKSPACES } from "./publish-release-packages.mjs";
@@ -2089,11 +2098,22 @@ test("only the logged-in portal can manage Harmony credentials; no key is return
   const input = { revision: null, account, appId: "1234567890123456789", groupId: "group-1" };
   assert.match(await (await request("/harmony")).text(), /id="login"/);
   assert.equal((await request("/harmony/status")).status, 401);
+  assert.equal((await request("/harmony/signing")).status, 401);
+  assert.equal((await request("/harmony/hap/1")).status, 401);
+  assert.equal((await request("/harmony/signing/save", {})).status, 401);
   assert.equal((await request("/harmony/save", input)).status, 401);
   assert.equal(calls.length, 0);
   const login = await request("/login", { username: "release-admin", password });
   cookie = login.headers.get("set-cookie").split(";")[0];
-  assert.match(await (await request("/harmony")).text(), /id="harmonyForm"/);
+  const page = await (await request("/harmony")).text();
+  assert.match(page, /id="harmonyForm"/);
+  assert.match(page, /id="signForm"/);
+  assert.equal((await request("/harmony/signing/save", {}, "https://example.org")).status, 400);
+  assert.equal((await request("/harmony/signing/save", {})).status, 400);
+  assert.deepEqual(await (await request("/harmony/signing")).json(), {
+    configured: false,
+    revision: null,
+  });
   assert.equal((await request("/harmony/check", input, "https://example.org")).status, 400);
   assert.equal((await request("/harmony/check", input)).status, 200);
   const saved = await request("/harmony/save", input);
@@ -2399,4 +2419,276 @@ test("APK retries reuse only the exact automated draft and never auto-publish un
     canPublishApkDraft(task, { ...staged, assets: [apk, { name: "partial.exe" }] }),
     false,
   );
+});
+
+test("signing uploads are encrypted independently, revision checked and never returned to the client", async () => {
+  const key = randomBytes(32);
+  let encoded;
+  let busy = false;
+  const storage = {
+    get: () => encoded,
+    put: (_key, value) => {
+      encoded = value;
+    },
+    busy: () => busy,
+  };
+  const options = {
+    key,
+    verifySigning: async (material) => {
+      if (material.keyAlias !== "private-alias") throw new InputError("签名校验失败");
+      return { expiresAt: Date.now() + 3600000, signAlg: "SHA256withECDSA", fingerprint: "test" };
+    },
+  };
+  const sig = harmonySigning(storage, options);
+  const input = {
+    revision: null,
+    p12: randomBytes(9000).toString("base64"),
+    cer: "YWJj",
+    p7b: "YWJj",
+    keyAlias: "private-alias",
+    keystorePwd: randomUUID(),
+    keyPwd: randomUUID(),
+  };
+  await assert.rejects(sig.save({ ...input, cer: "not_base64" }), /cer/);
+  await assert.rejects(sig.save({ ...input, p7b: Buffer.alloc(131073).toString("base64") }), /p7b/);
+  await assert.rejects(
+    sig.save(input, () => false),
+    /过期/,
+  );
+  assert.equal(encoded, undefined);
+  const saved = await sig.save(input);
+  assert(saved.configured);
+  for (const value of [input.p12, input.keystorePwd, input.keyPwd, input.keyAlias]) {
+    assert(!encoded.includes(value));
+    assert(!JSON.stringify(saved).includes(value));
+  }
+  assert.deepEqual(harmonySigning(storage, options).status(), saved);
+  assert.throws(() => harmonyAccount(storage, options).status(), /无法解密/);
+  await assert.rejects(sig.save(input), /已变化/);
+  await assert.rejects(
+    sig.save({ ...input, revision: saved.revision, keyAlias: "wrong" }),
+    /校验失败/,
+  );
+  assert.deepEqual(sig.status(), saved);
+  assert.throws(() => sig.sign("old-revision"), /已变化/);
+  busy = true;
+  assert.throws(
+    () => sig.remove({ revision: saved.revision, confirm: "sh.paseo.app" }),
+    /暂不可修改/,
+  );
+  busy = false;
+  assert.throws(() => sig.remove({ revision: saved.revision, confirm: "wrong" }), /确认/);
+  assert.equal(sig.remove({ revision: saved.revision, confirm: "sh.paseo.app" }).configured, false);
+});
+
+test("unsigned HAP explicitly skips credentials, tagging and AGC while signed builds use exactly the approved revision", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-hap-"));
+  const socket = join(dir, "test.sock");
+  const main = "a".repeat(40),
+    tag = "v0.14.10";
+  const calls = [];
+  const server = localServer(async (op, task, res) => {
+    if (op === "inspect") return { stamp: "x", canPush: true, changes: [] };
+    if (op !== "build") throw new InputError("unexpected worker op");
+    calls.push(task.hapOnly ? "hap" : "app");
+    res.end("unsigned archive");
+  });
+  await new Promise((resolve) => server.listen(socket, resolve));
+  t.after(() => {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const gh = {
+    inspect: async () => ({ version: "0.14.10", main }),
+    checkMain: async (sha) => assert.equal(sha, main),
+    source: async () => {},
+  };
+  const signing = {
+    status: () => ({ revision: null, configured: false }),
+    sign: async (revision, path) => {
+      assert.equal(revision, "signed-revision");
+      assert.equal(readFileSync(join(path, "unsigned.app"), "utf8"), "unsigned archive");
+      calls.push("sign");
+      return "signed.app";
+    },
+  };
+  const client = () => ({
+    check: async () => {
+      calls.push("check");
+      return { groupId: "test" };
+    },
+    submit: async (_task, file) => {
+      assert.equal(file, "signed.app");
+      calls.push("submit");
+      return { versionId: "1" };
+    },
+  });
+  const haps = hapStorage(join(dir, "haps"));
+  const ops = coordinator(gh, client, signing, haps, socket);
+  const spec = { tag, selected: ["harmony"] };
+  assert.match((await ops.inspect(spec)).blocked, /未检测到/);
+  await assert.rejects(ops.inspect({ ...spec, hapOnly: true, tag: "v0.14.11" }), /当前版本/);
+  const check = await ops.inspect({ ...spec, hapOnly: true });
+  const approved = approve({ proof: check.proof, mode: "remote" }, check);
+  assert.equal(approved.preview, true);
+  assert.equal(await ops.prepare(approved), main);
+  assert.throws(() => approve({ proof: check.proof, mode: "push" }, check), /远端 main/);
+  const task = { key: "harmony", id: 1, tag, sha: main, hapOnly: true, preview: true };
+  const receipt = await ops.build(task, () => {});
+  assert.match(receipt.hap, /^[a-f0-9]{64}$/);
+  assert.deepEqual(calls, ["hap"]);
+  const first = haps.lookup(1, tag);
+  assert.match(first.name, /unsigned.hap$/);
+  assert.equal(readFileSync(first.path, "utf8"), "unsigned archive");
+  for (const id of [2, 3, 4]) await haps.save(id, first.path);
+  assert.equal(haps.lookup(1, tag), null);
+  assert.equal(
+    (await ops.inspect({ ...spec, selected: ["web", "harmony"], hapOnly: true })).preview,
+    false,
+  );
+  signing.status = () => ({ revision: "signed-revision", configured: true });
+  const signed = await ops.inspect(spec);
+  assert.notEqual(signed.proof, check.proof);
+  await ops.build(
+    { ...task, hapOnly: false, preview: false, signingRevision: signed.signature.revision },
+    () => {},
+  );
+  assert.deepEqual(calls, ["hap", "check", "app", "sign", "submit"]);
+});
+
+test("three-file signing only reuses credentials bound to the exact keystore and prefers saved overrides", async () => {
+  const bytes = randomBytes(96);
+  const files = { p12: bytes.toString("base64"), cer: "YWJj", p7b: "YWJj" };
+  const localSigning = {
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    keyAlias: "from-host",
+    keystorePwd: randomUUID(),
+    keyPwd: randomUUID(),
+  };
+  let value;
+  const verified = [];
+  const signing = harmonySigning(
+    {
+      get: () => value,
+      put: (_k, v) => {
+        value = v;
+      },
+      busy: () => false,
+    },
+    {
+      key: randomBytes(32),
+      localSigning,
+      verifySigning: async (material) => {
+        verified.push(material);
+        if (!material.keystorePwd) throw new InputError("missing password");
+        return { expiresAt: Date.now() + 60000, signAlg: "SHA256withECDSA", fingerprint: "public" };
+      },
+    },
+  );
+  const first = await signing.save({ ...files, revision: null });
+  assert.equal(first.configured, true);
+  assert.equal(verified[0].keyAlias, localSigning.keyAlias);
+  assert.equal(verified[0].keyPwd, localSigning.keyPwd);
+  assert.equal(verified[0].keystorePwd, localSigning.keystorePwd);
+  const replacement = randomUUID();
+  const second = await signing.save({
+    ...files,
+    revision: first.revision,
+    keystorePwd: replacement,
+  });
+  assert.equal(verified[1].keyPwd, replacement);
+  const saved = await signing.save({ ...files, revision: second.revision });
+  assert.equal(verified[2].keystorePwd, replacement);
+  assert.equal(verified[2].keyPwd, replacement);
+  await assert.rejects(
+    signing.save({ ...files, revision: saved.revision, p12: "Zm9v" }),
+    /missing password/,
+  );
+  assert.equal(verified[3].keyAlias, "");
+  assert.equal(verified[3].keystorePwd, "");
+  assert.equal(verified[3].keyPwd, "");
+  assert.deepEqual(signing.status(), saved);
+  for (const secret of [
+    localSigning.keyAlias,
+    localSigning.keystorePwd,
+    localSigning.keyPwd,
+    replacement,
+  ])
+    assert(!JSON.stringify(saved).includes(secret));
+});
+
+test("signing follow-up sends only the missing fields and cannot swap files, sessions or revisions", async (t) => {
+  const password = randomUUID();
+  const db = store(":memory:", {}, simulated(), {
+    key: randomBytes(32),
+    verifySigning: async (material) => {
+      if (!material.keystorePwd) throw new SigningFieldError("keystorePwd", "请输入密钥库密码");
+      if (material.keyPwd !== "separate") throw new SigningFieldError("keyPwd", "请输入密钥密码");
+      assert.equal(material.p12, files.p12);
+      return { fingerprint: "example", expiresAt: Date.now() + 60000, signAlg: "SHA256withECDSA" };
+    },
+  });
+  await initialize(db, password);
+  const { server } = application(db, {});
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  const post = async (path, body, cookie = "") => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-QDL": "1", origin, cookie },
+      body: JSON.stringify(body),
+    });
+    return {
+      code: response.status,
+      cookie: response.headers.get("set-cookie")?.split(";")[0],
+      body: await response.json(),
+    };
+  };
+  const login = () => post("login", { username: "release-admin", password });
+  const a = await login(),
+    b = await login();
+  const files = {
+    revision: null,
+    p12: randomBytes(18000).toString("base64"),
+    cer: "YWJj",
+    p7b: "YWJj",
+  };
+  const first = await post("harmony/signing/save", files, a.cookie);
+  assert.equal(first.body.field, "keystorePwd");
+  assert.equal(typeof first.body.uploadId, "string");
+  const complete = "harmony/signing/complete";
+  const data = { uploadId: first.body.uploadId, keystorePwd: randomUUID() };
+  assert.equal((await post(complete, data)).code, 401);
+  assert.equal((await post(complete, data, b.cookie)).code, 410);
+  assert.equal((await post(complete, { ...data, p12: "YmFk" }, a.cookie)).code, 400);
+  const more = await post(complete, data, a.cookie);
+  assert.equal(more.body.field, "keyPwd");
+  assert.equal(more.body.uploadId, data.uploadId);
+  assert.equal(db.signing.status().configured, false);
+  assert.equal(db.get("harmony:signing"), undefined);
+  const finish = { ...data, keyPwd: "separate" };
+  const saved = await post(complete, finish, a.cookie);
+  assert.equal(saved.code, 200);
+  assert.equal(saved.body.configured, true);
+  assert.equal((await post(complete, finish, a.cookie)).code, 410);
+  const stale = await post(
+    "harmony/signing/save",
+    { ...files, p12: "Zm9v", revision: saved.body.revision },
+    a.cookie,
+  );
+  assert.equal(stale.body.field, "keystorePwd");
+  await post(
+    "harmony/signing/remove",
+    { revision: saved.body.revision, confirm: "sh.paseo.app" },
+    b.cookie,
+  );
+  assert.equal(
+    (await post(complete, { ...finish, uploadId: stale.body.uploadId }, a.cookie)).code,
+    410,
+  );
+  for (const secret of [data.keystorePwd, files.p12])
+    assert(!JSON.stringify([first, more, saved]).includes(secret));
 });

@@ -42,6 +42,7 @@ const time = (value) =>
 const short = (sha) => escapeText(sha?.slice(0, 9));
 const label = {
   success: "成功",
+  built: "已打包 · 未送审",
   failure: "失败",
   cancelled: "已取消",
   review: "审核中",
@@ -77,7 +78,7 @@ function group(state) {
   )
     return "active";
   if (["failure", "timed_out", "startup_failure"].includes(state)) return "failure";
-  if (["review", "pending", "action_required"].includes(state)) return "review";
+  if (["built", "review", "pending", "action_required"].includes(state)) return "review";
   return state === "success" ? "success" : "other";
 }
 function badge(state) {
@@ -86,25 +87,63 @@ function badge(state) {
 function error(message) {
   $($("dialog")?.open ? "modalError" : "error").textContent = message;
 }
+function unreadableReply(response, requestId, cause) {
+  const status = response?.status;
+  const ray = response?.headers.get("cf-ray");
+  const reference = [requestId, ray].filter(Boolean).join(" / ");
+  const hints = {
+    403: "网关拒绝了请求",
+    413: "请求体超过网关限制",
+    429: "请求过于频繁，请稍后再试",
+    502: "网关未能连接后台",
+    503: "服务暂时不可用",
+    504: "网关等待后台超时",
+    524: "网关等待后台超时",
+  };
+  const reason = status
+    ? (hints[status] ?? "未收到有效的后台响应") + `（HTTP ${status}）`
+    : "请求中断，未收到后台响应";
+  const failure = new Error(
+    `${reason}。${reference ? "请求编号：" + reference : "请核对后台状态。"}`,
+    { cause },
+  );
+  failure.unconfirmed = true;
+  return failure;
+}
 async function api(path, input) {
+  const signing = path === "harmony/signing/save" || path === "harmony/signing/complete";
+  const requestId = signing ? crypto.randomUUID() : undefined;
+  const headers = { "Content-Type": "application/json", "X-QDL": "1", Accept: "application/json" };
+  if (requestId) headers["X-QDL-Request-ID"] = requestId;
   const response = await fetch(
     `./${path}`,
     input
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-QDL": "1" },
-          body: JSON.stringify(input),
-        }
+      ? { method: "POST", headers, body: JSON.stringify(input), redirect: "error" }
       : { cache: "no-store" },
-  );
+  ).catch((cause) => {
+    throw unreadableReply(null, requestId, cause);
+  });
   if (response.status === 401 && path !== "login") {
     location.reload();
     throw new Error("登录已过期");
   }
-  if (!response.headers.get("content-type")?.includes("application/json"))
-    throw new Error("后台连接异常，请刷新核对任务状态");
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? "操作失败");
+  // Some intermediaries change the content type or return an HTML error page. Never
+  // render the raw page, and don't turn a missing/invalid receipt into a successful save.
+  const data = await response.json().catch((cause) => {
+    throw unreadableReply(response, requestId, cause);
+  });
+  if (!response.ok) {
+    if (typeof data?.error !== "string") throw unreadableReply(response, requestId);
+    const failure = new Error(data.error);
+    failure.status = response.status;
+    if (signing && data.field) {
+      failure.field = data.field;
+      failure.uploadId = data.uploadId;
+    }
+    throw failure;
+  }
+  if (signing && (data?.configured !== true || typeof data.revision !== "string"))
+    throw unreadableReply(response, requestId);
   return data;
 }
 function handle(form, action) {
@@ -217,12 +256,19 @@ function logs() {
       )
       .join("") || '<tr><td class="empty" colspan="5">没有符合条件的记录</td></tr>';
 }
+function hapLink(row) {
+  if (row.state !== "built") return "";
+  const recent = data.history.filter((r) => r.state === "built").slice(0, 3);
+  return recent.some((r) => r.id === row.id)
+    ? `<a class="settings-link" href="harmony/hap/${row.id}" download>下载未签名 HAP ↓</a>`
+    : "<small>HAP 已过保留期</small>";
+}
 async function detail(r, view) {
   const events = r.kind === "github" ? [] : await api(`events/${r.id}`);
   if (view && (!view.isConnected || !$("dialog").open)) return;
   modal(
     `${r.name} · ${r.tag}`,
-    `${r.kind === "console" && group(r.state) === "active" ? `<div id="liveJob" data-id="${r.id}">${localProgress(r)}</div>` : ""}${badge(r.state)} <small>${{ github: "GitHub Actions · 任务结果不代表全部端均已上线", manual: "人工登记 · 未经自动核验", console: "发布日志 · " + escapeText(r.batch) }[r.kind]}</small><p>${time(r.time)} → ${time(r.updated)}</p>${r.sha ? link(`${gitUrl}/commit/${r.sha}`, r.sha) : ""}<p>${escapeText(r.detail)}</p>${events.map((e) => `<div class="row"><small>${time(e.time).slice(5)}</small>${badge(e.state)}<div>${escapeText(e.detail)}</div></div>`).join("")}<p>${r.runId ? link(runUrl(r.runId), "查看 Actions 日志 ↗") : ""} ${data.remote?.releases.some((x) => x.tag === r.tag) ? link(releaseUrl(r.tag), "查看 Release ↗") : ""}</p>`,
+    `${r.kind === "console" && group(r.state) === "active" ? `<div id="liveJob" data-id="${r.id}">${localProgress(r)}</div>` : ""}${badge(r.state)} <small>${{ github: "GitHub Actions · 任务结果不代表全部端均已上线", manual: "人工登记 · 未经自动核验", console: "发布日志 · " + escapeText(r.batch) }[r.kind]}</small><p>${time(r.time)} → ${time(r.updated)}</p>${r.sha ? link(`${gitUrl}/commit/${r.sha}`, r.sha) : ""}<p>${escapeText(r.detail)}</p>${hapLink(r)}${events.map((e) => `<div class="row"><small>${time(e.time).slice(5)}</small>${badge(e.state)}<div>${escapeText(e.detail)}</div></div>`).join("")}<p>${r.runId ? link(runUrl(r.runId), "查看 Actions 日志 ↗") : ""} ${data.remote?.releases.some((x) => x.tag === r.tag) ? link(releaseUrl(r.tag), "查看 Release ↗") : ""}</p>`,
   );
 }
 function matrix(remote) {
@@ -305,6 +351,11 @@ function summary() {
     "仅上传该端安装包，不改自动升级清单。",
     "双端发布会更新两份自动升级清单，灰度 36 小时。",
   ][desktop];
+  const hap = keys.includes("harmony") && hapOnly;
+  const hint = document.querySelector('#choices input[value="harmony"] + span small');
+  if (hint) hint.textContent = hap ? "仅未签名 HAP · 不送审" : data.targets.harmony[1];
+  if (hap) $("scope").textContent += " 鸿蒙仅打未签名 HAP，不送审。";
+  $("preview").textContent = hap && keys.length === 1 ? "打包 HAP →" : "执行发布 →";
   $("changeInstall").hidden = !keys.includes("npm");
   $("changeInstall").textContent = applyUsers.length
     ? `本机升级 · ${applyUsers.length} 用户`
@@ -356,9 +407,11 @@ function batchStatus() {
   const latest = data.history.find((row) => row.batch !== "manual");
   if (!latest) return;
   const batch = data.history.filter((row) => row.batch === latest.batch);
-  const done = batch.filter((row) => row.state === "success").length;
+  const done = batch.filter((row) => ["success", "built"].includes(row.state)).length;
   const active = batch.some((row) => group(row.state) === "active");
   let text = done === batch.length ? "已全部核验成功" : "有异常，请打开详情";
+  if (done === batch.length && batch.some((row) => row.state === "built"))
+    text = "任务已完成 · 鸿蒙未签名，未送审";
   if (active) text = "执行中";
   else if (batch.some((row) => row.state === "pending")) text = "待处理 · 请核对草稿";
   if (batch.some((row) => row.state === "approval")) text = "请确认重启";
@@ -389,7 +442,9 @@ function batchStatus() {
       (row) =>
         `<button class="status ${group(row.state)}" data-job="${row.id}">${escapeText(titleOf(row.target))} · ${escapeText(label[row.state])}</button>`,
     )
-    .join("")}</div>${progress}${issues ? `<aside role="alert">${issues}</aside>` : ""}`;
+    .join(
+      "",
+    )}</div>${batch.map(hapLink).join("")}${progress}${issues ? `<aside role="alert">${issues}</aside>` : ""}`;
   if ($("batch").innerHTML !== content) $("batch").innerHTML = content;
 }
 function showVersion(tag) {
@@ -442,6 +497,54 @@ function render() {
   logs();
   summary();
 }
+let hapOnly = false;
+async function checkHarmony() {
+  const box = document.querySelector('#choices input[value="harmony"]');
+  hapOnly = false;
+  if (!box?.checked) return;
+  modal("鸿蒙发布 · 检查签名", "<p>正在检查签名文件和有效期…</p>");
+  const view = $("content").firstChild;
+  let approved = false;
+  const closed = new Promise((resolve) =>
+    $("dialog").addEventListener(
+      "close",
+      () => {
+        if (!approved) box.checked = false;
+        summary();
+        resolve();
+      },
+      { once: true },
+    ),
+  );
+  try {
+    const config = await api("harmony/signing");
+    if (!view.isConnected || !$("dialog").open) return closed;
+    if (config.configured) {
+      approved = true;
+      $("dialog").close();
+      return closed;
+    }
+    modal(
+      "未检测到可用的鸿蒙签名",
+      `<p class="warn">${config.revision ? "签名证书或 Profile 已过期。" : "还没有上传鸿蒙签名文件。"}要向华为送审，请先配置发布签名。</p>
+  <p>也可以只打未签名 HAP，完成后在发布日志下载。不会上传华为、公开发布或修改商店状态。真机安装前还需要签名。</p>
+  <div class="account-line"><a class="settings-link" href="harmony#signing" target="_blank" rel="noopener noreferrer" id="goSign">去上传签名文件 ↗</a><button type="button" id="hapOnly">继续打未签名 HAP</button></div>`,
+    );
+    $("goSign").addEventListener("click", () => $("dialog").close());
+    $("hapOnly").addEventListener("click", () => {
+      approved = true;
+      hapOnly = true;
+      $("dialog").close();
+    });
+  } catch (e) {
+    if (view.isConnected) error(e.message);
+  }
+  return closed;
+}
+async function chooseTargets(checkSignature, checkInstall) {
+  if (checkSignature) await checkHarmony();
+  if (checkInstall && selected().includes("npm")) await chooseInstallation();
+}
 let applyUsers = [];
 let requestedDraft;
 let typedVersion = "";
@@ -484,9 +587,11 @@ function displayDrafts() {
 }
 function versionDialog() {
   const keys = selected();
+  const only = keys.includes("harmony") && hapOnly;
+  const preview = only && keys.length === 1;
   formDialog(
-    "发布版本 · main",
-    `<div><strong>${keys.map((k) => escapeText(titleOf(k))).join(" / ")}</strong><p>当前正式标签 ${escapeText(data.remote.tags[0]?.tag ?? "—")} · 先检查代码和版本，不会直接发布。</p></div>
+    preview ? "仅打未签名 HAP · main" : "发布版本 · main",
+    `<div><strong>${keys.map((k) => escapeText(titleOf(k))).join(" / ")}</strong><p>${preview ? "请输入远端 main 的当前项目版本。不会创建或移动标签。" : "当前正式标签 " + escapeText(data.remote.tags[0]?.tag ?? "—") + " · 先检查代码和版本，不会直接发布。"}</p></div>
  <label>输入版本号<input name="version" required autofocus placeholder="例如 0.14.10" value="${escapeText(typedVersion)}" maxlength="14" autocomplete="off"></label>
  ${keys.includes("npm") ? `<div>Daemon / CLI · ${applyUsers.length ? "应用到 " + applyUsers.map(escapeText).join("、") : "仅发布，不安装"}</div>` : ""}`,
     "检查发布条件 →",
@@ -496,7 +601,11 @@ function versionDialog() {
       const form = $("form");
       form.querySelector("button.primary").textContent = "核对 main、标签和本机环境…";
       try {
-        const check = await api("preflight", { tag: `v${typedVersion}`, selected: keys });
+        const check = await api("preflight", {
+          tag: `v${typedVersion}`,
+          selected: keys,
+          hapOnly: only,
+        });
         if ($("dialog").open && form.isConnected) review(check);
       } finally {
         form.querySelector("button.primary").textContent = "检查发布条件 →";
@@ -518,9 +627,16 @@ function draftOption(remote, keys, tag) {
     return '<p class="warn">草稿含其他附件，仅上传 APK，暂不公开或更新门户。</p>';
   return `<label class="option warn"><input name="publishDraft" type="checkbox">核验后公开草稿 #${remote.release} 并更新 APK 下载（仅限附件只有本次 APK）。不勾选则保留草稿。</label>`;
 }
+function signatureSummary({ hapOnly: unsigned, signature }) {
+  if (unsigned) return '<p class="warn">鸿蒙只打未签名 HAP，不送审；其他勾选项照常发布。</p>';
+  if (!signature?.configured) return "";
+  return `<p>鸿蒙发布签名 · ${escapeText(signature.fingerprint.slice(0, 17))}… · 有效期至 ${time(signature.expiresAt)}</p>`;
+}
 function reviewScreen(check, install, userList, head, gitCheck, changed) {
   const { tag, remote, local, selected: keys, group: agcGroup } = check;
   const existing = Boolean(remote.existing);
+  if (check.preview)
+    return `${head}${gitCheck}<input type="hidden" name="mode" value="remote"><p class="warn">仅使用远端 main，忽略本机未提交修改。不推送代码、不创建标签、不送审。未签名 HAP 仅供管理员下载，保留最近 3 份。</p><label>输入 ${tag} 确认<input name="confirm" required autocomplete="off"></label><button type="button" id="editVersion">返回修改</button>`;
   const canPush = local.canPush && !existing;
   const missing = local.missing?.length;
 
@@ -536,6 +652,7 @@ function reviewScreen(check, install, userList, head, gitCheck, changed) {
      : '<input type="hidden" name="mode" value="remote">'
  }
  ${summaryText}
+ ${signatureSummary(check)}
  ${draftOption(remote, keys, tag)}
  ${!existing ? `<label>更新日志${keys.includes("notes") ? "（必填）" : "（可选）"}<textarea rows="3" maxlength="2200" name="notes" ${keys.includes("notes") ? "required" : ""} placeholder="本次更新内容"></textarea></label><button type="button" id="generateNotes">根据提交生成草稿</button>` : ""}
  ${keys.some((k) => ["windows", "macos"].includes(k)) ? '<label class="option"><input type="checkbox" name="portal" checked>核验通过后同步桌面官网下载项</label>' : ""}
@@ -566,7 +683,7 @@ function review(check) {
       `${head}${gitCheck}
    ${conflict ? `<p class="bad">版本已存在，标签 ${short(remote.existing)} 与当前 main 不一致。不会移动标签或覆盖旧包，请使用新版本。</p>` : ""}
    ${unavailable ? '<p class="bad">已选的 Daemon 状态已变化，请重新选择安装用户。</p>' : ""}
-   ${blocked ? `<div class="agc"><img src="agc.png" width="116" height="116" alt="华为 AGC 登录入口二维码"><div><strong>HarmonyOS · ${link(data.manual.harmony[1], "打开华为 AGC ↗")}</strong><p class="warn">${escapeText(blocked)}</p><small>二维码用于打开华为官网。自动送审使用服务账号，不需要在这里填写华为账号密码或验证码。${link("harmony", "鸿蒙账号配置 ↗")} 配置完成后返回这里重新检查。</small></div></div>` : ""}
+   ${blocked ? `<div class="agc"><img src="agc.png" width="116" height="116" alt="华为 AGC 登录入口二维码"><div><strong>HarmonyOS · ${link(data.manual.harmony[1], "打开华为 AGC ↗")}</strong><p class="warn">${escapeText(blocked)}</p><small>二维码用于打开华为官网。自动送审使用服务账号，不需要在这里填写华为账号密码或验证码。${link("harmony", "鸿蒙发布配置 ↗")} 配置完成后返回这里重新检查。</small></div></div>` : ""}
    <button id="editVersion">返回修改 / 重新检查</button>`,
     );
     $("editVersion").addEventListener("click", versionDialog);
@@ -574,15 +691,16 @@ function review(check) {
   }
   const batch = crypto.randomUUID();
   formDialog(
-    "确认生产发布",
+    check.preview ? "确认打包 HAP" : "确认生产发布",
     reviewScreen(check, install, userList, head, gitCheck, changed),
-    "确认执行所选发布",
+    check.preview ? "确认打包，不送审" : "确认执行所选发布",
     async (fields) => {
       if (fields.confirm !== tag) throw new Error("版本不匹配，请重新输入");
       await api("publish", {
         tag,
         selected: keys,
         mode: fields.mode,
+        hapOnly: check.hapOnly,
         confirm: fields.confirm,
         confirmOverwrite: fields.overwrite ? tag : undefined,
         publishDraft: fields.publishDraft ? remote.release : undefined,
@@ -738,6 +856,7 @@ function start() {
   for (const id of ["search", "filter", "kind"]) $(id).addEventListener("input", logs);
   $("choices").addEventListener("change", (event) => {
     requestedDraft = undefined;
+    if (event.target.value === "harmony") void checkHarmony();
     if (event.target.value === "npm") {
       applyUsers = [];
       if (event.target.checked) chooseInstallation();
@@ -759,21 +878,23 @@ function start() {
     for (const box of document.querySelectorAll("#choices input"))
       box.checked = draft.selected.includes(box.value);
     summary();
-    if (draft.selected.includes("npm")) chooseInstallation();
+    await chooseTargets(draft.selected.includes("harmony"), draft.selected.includes("npm"));
   });
   $("changeInstall").addEventListener("click", chooseInstallation);
   for (const id of ["selectAll", "clear"]) {
     $(id).addEventListener("click", () => {
       const hadNpm = selected().includes("npm");
+      const hadHarmony = selected().includes("harmony");
       requestedDraft = undefined;
       if (id === "clear") {
         applyUsers = [];
+        hapOnly = false;
         typedVersion = "";
       }
-      if (id === "selectAll" && !hadNpm) chooseInstallation();
       for (const box of document.querySelectorAll("#choices input"))
         box.checked = id === "selectAll";
       summary();
+      if (id === "selectAll") void chooseTargets(!hadHarmony, !hadNpm);
     });
   }
   $("preview").addEventListener("click", versionDialog);

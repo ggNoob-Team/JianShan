@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createReadStream } from "node:fs";
-import { access, readFile, writeFile, statfs, mkdtemp, rm } from "node:fs/promises";
+import { access, readFile, statfs, mkdtemp, rm } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { tmpdir } from "node:os";
 import { command, git, inspectGit, prepareGit } from "./git.mjs";
@@ -12,30 +12,9 @@ const root = process.env.RELEASE_CHECKOUT;
 const sdk = join(homedir(), ".paseo-harmony/sdk-release-26");
 const tools = join(homedir(), "Android/Sdk/build-tools/36.0.0");
 const jdk = join(homedir(), "jdk/jdk-17.0.20.1+1");
-const signingTool = join(sdk, "26.0.0/toolchains/lib/hap-sign-tool.jar");
 const hvigor = join(homedir(), ".paseo-harmony/command-line-tools/bin/hvigorw");
 const harmonyJdk = join(homedir(), "jdk/jdk-21.0.12.1+1");
-async function signingConfig() {
-  const material = await readFile(join(homedir(), ".paseo-harmony/signing/signing.json"), "utf8")
-    .then(JSON.parse)
-    .catch(() => {
-      throw new InputError("请先配置鸿蒙 signing.json");
-    });
-  for (const key of ["keystoreFile", "appCertFile", "profileFile"]) {
-    if (
-      !material[key] ||
-      !(await access(material[key]).then(
-        () => true,
-        () => false,
-      ))
-    )
-      throw new InputError(
-        `鸿蒙签名文件缺失：${key}。请配置与原发布密钥匹配的 .p12、.cer 和 .p7b 后重试。`,
-      );
-  }
-  return material;
-}
-async function harmonyApp(dir, run, version, code) {
+async function harmonyApp(dir, run, version, code, hapOnly) {
   const project = join(dir, "packages/harmony");
   await run("npm", ["run", "harmony:web"], "鸿蒙 · 导出 Web 资源");
   await run("npm", ["run", "harmony:verify"], "鸿蒙 · 校验 Web 资源");
@@ -51,7 +30,7 @@ async function harmonyApp(dir, run, version, code) {
       "buildMode=release",
       "--no-daemon",
     ],
-    "鸿蒙 · 组装 APP",
+    hapOnly ? "鸿蒙 · 组装未签名 HAP" : "鸿蒙 · 组装 APP",
     { cwd: project },
   );
   const output = join(project, "build/outputs/default");
@@ -64,61 +43,19 @@ async function harmonyApp(dir, run, version, code) {
     summary.modules.some((m) => m.apiVersion.releaseType !== "Release")
   )
     throw new InputError("鸿蒙包名、版本或正式 SDK 不符");
-  const material = await signingConfig();
-  const path = join(dir, "QianDaoLake.app");
-  const args = [
-    "-jar",
-    signingTool,
-    "sign-app",
-    "-mode",
-    "localSign",
-    "-signAlg",
-    material.signAlg ?? "SHA256withECDSA",
-    "-inFile",
-    join(output, "harmony-default-unsigned.app"),
-    "-outFile",
-    path,
-  ];
-  for (const name of [
-    "keyAlias",
-    "keystoreFile",
-    "keystorePwd",
-    "keyPwd",
-    "appCertFile",
-    "profileFile",
-  ])
-    args.push("-" + name, material[name]);
-  // Use a private Java argument file, never expose signing passwords in process listings or logs.
-  const argFile = join(dir, ".sign-args");
-  try {
-    await writeFile(argFile, args.map((value) => JSON.stringify(value)).join("\n"), {
-      flag: "wx",
-      mode: 0o600,
-    });
-    await run("java", ["@" + argFile], "鸿蒙 · 签署 APP", { secret: true });
-  } finally {
-    await rm(argFile, { force: true });
-  }
-  const profile = join(dir, "profile.p7b");
-  await run(
-    "java",
-    [
-      "-jar",
-      signingTool,
-      "verify-app",
-      "-inFile",
-      path,
-      "-outCertChain",
-      join(dir, "chain.cer"),
-      "-outProfile",
-      profile,
-    ],
-    "鸿蒙 · APP 签名校验",
-    { secret: true },
+  if (!hapOnly) return join(output, "harmony-default-unsigned.app");
+  const hap = join(project, "entry/build/default/outputs/default/entry-default-unsigned.hap");
+  const { app } = JSON.parse(
+    await command(dir, "unzip", ["-p", hap, "module.json"], "检查 HAP 元数据"),
   );
-  if (!(await readFile(profile)).equals(await readFile(material.profileFile)))
-    throw new InputError("鸿蒙签名 Profile 不一致");
-  return path;
+  if (
+    app.bundleName !== "sh.paseo.app" ||
+    app.versionName !== version ||
+    app.versionCode !== code ||
+    app.apiReleaseType !== "Release"
+  )
+    throw new InputError("HAP 包名、版本或 SDK 不符");
+  return hap;
 }
 async function buildApk(run, dir, version) {
   const args = [
@@ -157,15 +94,12 @@ async function checkBuild(keys) {
       throw new InputError("缺少 JDK 17 或 Android SDK 36");
     });
   if (keys.includes("harmony")) {
-    await Promise.all(
-      [signingTool, hvigor, join(harmonyJdk, "bin/java")].map((p) => access(p)),
-    ).catch(() => {
+    await Promise.all([hvigor, join(harmonyJdk, "bin/java")].map((p) => access(p))).catch(() => {
       throw new InputError("未配置鸿蒙 Release SDK、hvigor 或 JDK 21");
     });
-    await signingConfig();
   }
 }
-async function build({ key, sha, tag }, res) {
+async function build({ key, sha, tag, hapOnly, preview }, res) {
   const version = tag.slice(1),
     code = versionCode(tag);
   if (!["apk", "harmony"].includes(key) || !/^[0-9a-f]{40}$/.test(sha))
@@ -181,7 +115,11 @@ async function build({ key, sha, tag }, res) {
     `refs/tags/${tag}`,
     `refs/tags/${tag}^{}`,
   );
-  if (!refs.includes(`${sha}\trefs/heads/main`) || !refs.includes(`${sha}\trefs/tags/${tag}`))
+  if (
+    !refs.includes(`${sha}\trefs/heads/main`) ||
+    (!(key === "harmony" && hapOnly === true && preview === true) &&
+      !refs.includes(`${sha}\trefs/tags/${tag}`))
+  )
     throw new InputError("本机构建前 main 或标签已变化");
   const dir = await mkdtemp(join(tmpdir(), "qdl-build-"));
   try {
@@ -227,9 +165,10 @@ async function build({ key, sha, tag }, res) {
       )
         throw new InputError("APK 内部版本或架构不匹配");
     } else {
-      path = await harmonyApp(dir, run, version, code);
+      path = await harmonyApp(dir, run, version, code, hapOnly);
     }
-    progress("签名校验通过，正在传输产物");
+    if (key === "apk") progress("签名校验通过，正在传输产物");
+    else progress(hapOnly ? "传输未签名 HAP" : "传输待签名 APP");
     await pipeline(createReadStream(path), res);
   } finally {
     await rm(dir, { recursive: true, force: true });

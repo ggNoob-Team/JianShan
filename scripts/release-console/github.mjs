@@ -167,11 +167,11 @@ export function github(token) {
     }
     return selectRelease(releases, tag, sha, owner);
   }
-  async function inspect(tag) {
+  async function inspect(tag, preview = false) {
     const [main, tags, releases, pulls] = await Promise.all([
       api("/commits/main"),
-      allPages("/tags"),
-      allPages("/releases"),
+      preview ? [] : allPages("/tags"),
+      preview ? [] : allPages("/releases"),
       api("/pulls?state=open&base=main&per_page=100"),
     ]);
     const manifest = await api(`/contents/package.json?ref=${main.sha}`);
@@ -189,6 +189,10 @@ export function github(token) {
       assets: current?.assets.map((a) => [a.name, a.id]) ?? [],
       pulls: pulls.map((p) => `#${p.number} ${p.title}`),
     };
+  }
+  async function checkMain(sha) {
+    if ((await api("/commits/main")).sha !== sha)
+      throw new InputError("远端 main 已更新，请重新检查");
   }
   async function source(tag, sha) {
     const [main, revision] = await Promise.all([api("/commits/main"), api(`/commits/${tag}`)]);
@@ -424,6 +428,7 @@ export function github(token) {
   }
   return {
     source,
+    checkMain,
     inspect,
     artifact,
     upload,

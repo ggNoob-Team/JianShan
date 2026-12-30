@@ -5,7 +5,6 @@ import { InputError, plan, versionCode } from "./plan.mjs";
 import { fingerprint } from "./git.mjs";
 import { call } from "./transport.mjs";
 
-const worker = "/run/qdl-worker.sock";
 async function inspectUsers() {
   const names = Object.keys(JSON.parse(await readFile("/etc/qdl-release/users.json", "utf8")));
   return Promise.all(
@@ -26,10 +25,30 @@ async function inspectUsers() {
     }),
   );
 }
-export function coordinator(gh, agc) {
-  async function inspect({ tag, selected }) {
+export function coordinator(gh, agc, signing, haps, worker = "/run/qdl-worker.sock") {
+  async function checkHarmony(tag, selected, hapOnly) {
+    let group = null,
+      blocked = "";
+    const signature = selected.includes("harmony") ? signing.status() : null;
+    if (signature && !hapOnly && !signature.configured)
+      blocked = "未检测到可用的鸿蒙签名。请上传签名文件，或重新勾选鸿蒙并选择仅打未签名 HAP。";
+    if (signature && !hapOnly && !blocked) {
+      try {
+        group = await agc().check(tag);
+      } catch (error) {
+        blocked = error instanceof InputError ? error.message : "华为授权检查失败，请重试";
+      }
+    }
+    return { group, blocked, signature };
+  }
+  async function inspect({ tag, selected, hapOnly = false }) {
     plan({ tag, sha: "0".repeat(40), selected });
-    const remote = await gh.inspect(tag);
+    if (typeof hapOnly !== "boolean" || (hapOnly && !selected.includes("harmony")))
+      throw new InputError("仅勾选鸿蒙时可选择 HAP 模式");
+    const preview = hapOnly && selected.length === 1;
+    const remote = await gh.inspect(tag, preview);
+    if (preview && remote.version !== tag.slice(1))
+      throw new InputError(`单独打 HAP 使用远端 main 当前版本 ${remote.version}，请修改版本号。`);
     const local = await call(worker, "inspect", { main: remote.main, tag, selected });
     if (
       remote.draft &&
@@ -40,20 +59,27 @@ export function coordinator(gh, agc) {
       throw new InputError(
         "远端 main 的工作流无法识别现有草稿。请先单独处理 Android，或更新工作流后用新版本发布。",
       );
-    let group = null,
-      blocked = "";
-    if (selected.includes("harmony")) {
-      try {
-        group = await agc().check(tag);
-      } catch (error) {
-        blocked = error instanceof InputError ? error.message : "华为授权检查失败，请重试";
-      }
-    }
+    const { group, blocked, signature } = await checkHarmony(tag, selected, hapOnly);
     const instances = selected.includes("npm") ? await inspectUsers() : [];
-    const evidence = { tag, selected, remote, local, instances, group, blocked };
+    const evidence = {
+      tag,
+      selected,
+      remote,
+      local,
+      instances,
+      group,
+      blocked,
+      hapOnly,
+      preview,
+      signature,
+    };
     return { ...evidence, proof: fingerprint(evidence) };
   }
   async function prepare(options) {
+    if (options.preview) {
+      await gh.checkMain(options.main);
+      return options.main;
+    }
     const result = await call(worker, "prepare", options, { timeout: 240000 });
     if (!/^[a-f\d]{40}$/.test(result.sha)) throw new InputError("未获取新版本提交，请核对远端");
     await gh.source(options.tag, result.sha);
@@ -62,21 +88,29 @@ export function coordinator(gh, agc) {
   async function build(task, progress, beforeUpload) {
     const dir = await mkdtemp(join(tmpdir(), "qdl-local-"));
     try {
-      const path = join(dir, "bundle");
-      await gh.source(task.tag, task.sha);
+      const path = join(dir, task.key === "harmony" && !task.hapOnly ? "unsigned.app" : "bundle");
+      const checkSource = () =>
+        task.preview ? gh.checkMain(task.sha) : gh.source(task.tag, task.sha);
+      await checkSource();
       await call(worker, "build", task, {
         save: path,
         timeout: 8000000,
         progress: (message) =>
           progress(message, /校验|元数据|核对签名/.test(message) ? "checking" : "running"),
       });
-      await gh.source(task.tag, task.sha);
+      await checkSource();
+      if (task.key === "harmony") {
+        if (task.hapOnly) {
+          progress("核对未签名 HAP，保存到后台", "checking");
+          return await haps.save(task.id, path);
+        }
+        const signed = await signing.sign(task.signingRevision, dir, progress);
+        await checkSource();
+        return await agc().submit(task, signed, progress);
+      }
       if (task.key === "apk" && task.desktopSelected) await beforeUpload();
       progress("本机构建与签名检查完成，正在上传", "checking");
-      if (task.key === "apk") {
-        return await gh.upload(task, [[`paseo-${task.tag.slice(1)}-arm64.apk`, path]], progress);
-      }
-      return await agc().submit(task, path, progress);
+      return await gh.upload(task, [[`paseo-${task.tag.slice(1)}-arm64.apk`, path]], progress);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -115,7 +149,12 @@ export function coordinator(gh, agc) {
     review: async (receipt, tag) => agc().status(receipt, tag),
   };
 }
-function checkVersion({ remote, tag, local, selected }, mode, notes, input) {
+function checkPreview(mode, notes, tag, version) {
+  if (mode !== "remote" || notes || tag !== `v${version}`)
+    throw new InputError("单独打 HAP 只使用远端 main 当前版本");
+}
+function checkVersion({ remote, tag, local, selected, preview }, mode, notes, input) {
+  if (preview) return checkPreview(mode, notes, tag, remote.version);
   if (
     remote.existing &&
     (remote.existing !== remote.main ||
@@ -164,6 +203,9 @@ export function approve(input, check) {
     main: remote.main,
     mode,
     stamp: local.stamp,
+    hapOnly: check.hapOnly === true,
+    preview: check.preview === true,
+    signingRevision: check.signature?.revision,
     existing: !!remote.existing,
     overwrite: !!remote.existing,
     releaseId: remote.release,

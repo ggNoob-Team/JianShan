@@ -7,18 +7,18 @@ import { InputError } from "./plan.mjs";
 const setting = "harmony:account";
 const aad = Buffer.from("qdl-release:harmony:v1");
 
-function seal(value, key) {
+export function seal(value, key, context = aad) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
-  cipher.setAAD(aad);
+  cipher.setAAD(context);
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64");
 }
-function unseal(value, key) {
+export function unseal(value, key, context = aad) {
   try {
     const bytes = Buffer.from(value, "base64");
     const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
-    decipher.setAAD(aad);
+    decipher.setAAD(context);
     decipher.setAuthTag(bytes.subarray(12, 28));
     return JSON.parse(
       Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8"),
@@ -62,13 +62,17 @@ function describe(config) {
 export function hostHarmonyOptions() {
   const dir = process.env.CREDENTIALS_DIRECTORY;
   const key = dir ? readFileSync(join(dir, "harmony.key")) : null;
+  const fallback = dir && join(dir, "harmony-local.json");
+  const localSigning =
+    fallback && existsSync(fallback) ? JSON.parse(readFileSync(fallback, "utf8")) : undefined;
   const root = "/etc/qdl-release";
-  if (!existsSync(join(root, "agc-private.json"))) return { key };
+  if (!existsSync(join(root, "agc-private.json"))) return { key, localSigning };
   // Retain operator-managed files as read-only. A UI reset must never reactivate a different key.
   const settings = JSON.parse(readFileSync(join(root, "harmony.json"), "utf8"));
   const account = serviceAccount(JSON.parse(readFileSync(join(root, "agc-private.json"), "utf8")));
   return {
     key,
+    localSigning,
     external: {
       account,
       appId: settings.appId,
@@ -141,7 +145,7 @@ export function harmonyAccount({ get, put, busy }, options = {}) {
     const saved = current();
     if (!saved)
       throw new InputError(
-        "AGC 未授权：请先在「鸿蒙账号配置」导入华为 Service Account 并选择邀请测试群组。",
+        "AGC 未授权：请先在「鸿蒙发布配置」导入华为 Service Account 并选择邀请测试群组。",
       );
     return agc(saved, options.request);
   }

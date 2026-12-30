@@ -123,14 +123,14 @@ function setupHarmony() {
   $("resetAccount").addEventListener("click", loadAccount);
   $("removeAccount").addEventListener("click", () => {
     formDialog(
-      "移除鸿蒙账号配置",
+      "移除鸿蒙服务账号",
       `<p class="warn">仅移除发布后台的配置，不撤销华为密钥。移除后将无法自动送审或跟踪审核。</p><label>输入 App ID ${escapeText(saved.appId)} 确认<input name="confirm" required autocomplete="off"></label>`,
       "确认移除",
       async ({ confirm }) => {
         const config = await api("harmony/remove", { revision: saved.revision, confirm });
         $("dialog").close();
         render(config);
-        $("notice").textContent = "已移除本机鸿蒙配置。";
+        $("notice").textContent = "已移除本机鸿蒙服务账号，签名配置不受影响。";
       },
     );
   });
@@ -148,3 +148,164 @@ function setupHarmony() {
   void loadAccount();
 }
 setupHarmony();
+
+function setupSigning() {
+  const form = $("signForm");
+  const save = $("saveSign");
+  let current;
+  let uploadId;
+  const extraFields = ["keystorePwd", "keyAlias", "keyPwd"];
+  function clearExtra() {
+    uploadId = undefined;
+    $("signExtra").hidden = true;
+    for (const name of extraFields) {
+      const field = $(name);
+      field.value = "";
+      field.disabled = true;
+      field.required = false;
+      field.parentElement.hidden = true;
+    }
+    message("");
+    if (current) save.textContent = current.revision ? "自动验证并替换" : "自动验证并保存";
+  }
+  function reveal(name) {
+    const field = $(name);
+    $("signExtra").hidden = false;
+    field.parentElement.hidden = false;
+    field.disabled = false;
+    field.required = true;
+    field.value = "";
+    field.focus();
+    save.textContent = "继续验证并保存";
+  }
+  form.addEventListener("reset", clearExtra);
+  for (const id of ["p12", "cer", "p7b"]) $(id).addEventListener("change", clearExtra);
+  function tab() {
+    const signing = location.hash === "#signing";
+    $("accountPanel").hidden = signing;
+    $("signPanel").hidden = !signing;
+    $(signing ? "signLink" : "accountLink").setAttribute("aria-current", "page");
+    $(signing ? "accountLink" : "signLink").removeAttribute("aria-current");
+    if (!signing) form.reset();
+  }
+  function message(text, bad = false) {
+    $("signMessage").className = bad ? "bad" : "good";
+    $("signMessage").textContent = text;
+  }
+  function render(config) {
+    current = config;
+    form.reset();
+    $("signFields").disabled = save.disabled = false;
+    $("removeSign").hidden = !config.revision;
+    $("signBadge").className = `status ${config.configured ? "success" : "review"}`;
+    const missing = config.revision ? "已过期" : "未配置";
+    $("signBadge").textContent = $("signFlag").textContent = config.configured ? "已配置" : missing;
+    $("signDate").textContent = config.verifiedAt ? time(config.verifiedAt) : "—";
+    $("expires").textContent = config.expiresAt ? time(config.expiresAt) : "—";
+    $("fingerprint").textContent = config.fingerprint ?? "—";
+  }
+  async function readFile(ext) {
+    const file = $(ext).files[0];
+    if (!file?.name.toLowerCase().endsWith("." + ext) || !file.size || file.size > 131072)
+      throw new Error(`请上传有效的 .${ext} 文件，单个文件不超过 128 KiB`);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let data = "";
+    for (let i = 0; i < bytes.length; i += 8192)
+      data += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return btoa(data);
+  }
+  async function sendSigning(supplied) {
+    if (uploadId) return api("harmony/signing/complete", { uploadId, ...supplied });
+    const [p12, cer, p7b] = await Promise.all(["p12", "cer", "p7b"].map(readFile));
+    return api("harmony/signing/save", { revision: current.revision, p12, cer, p7b });
+  }
+  async function checkUnconfirmed(reason) {
+    // Only re-read status. The request could already have saved and consumed the upload.
+    const status = await api("harmony/signing").catch(() => null);
+    if (status && status.revision !== current.revision) {
+      render(status);
+      message(`${reason} 后台配置已变化，请核对当前签名的指纹与验证时间。`, true);
+      return;
+    }
+    message(
+      `${reason} ${status ? "签名配置暂未变化，已保留表单，请稍后重试。" : "未能确认保存结果，请先核对当前签名。"}`,
+      true,
+    );
+  }
+  async function submit() {
+    const original = save.textContent;
+    const supplied = Object.fromEntries(
+      extraFields.filter((id) => !$(id).disabled).map((id) => [id, $(id).value]),
+    );
+    let needed;
+    $("signFields").disabled =
+      save.disabled =
+      $("clearSign").disabled =
+      $("removeSign").disabled =
+        true;
+    save.textContent = "正在核对证书、密钥与 Profile…";
+    message("");
+    try {
+      render(await sendSigning(supplied));
+      message("签名验证通过，已加密保存。返回发布管理重新勾选鸿蒙即可使用。");
+    } catch (e) {
+      save.textContent = original;
+      if (e.unconfirmed) {
+        await checkUnconfirmed(e.message);
+        return;
+      }
+      if (e.status === 410) clearExtra();
+      if (extraFields.includes(e.field) && e.uploadId) {
+        needed = e.field;
+        uploadId = e.uploadId;
+      }
+      message(e.message, true);
+    } finally {
+      $("signFields").disabled =
+        save.disabled =
+        $("clearSign").disabled =
+        $("removeSign").disabled =
+          false;
+      if (needed) reveal(needed);
+    }
+  }
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!current || save.disabled) return;
+    if (!current.revision) {
+      void submit();
+      return;
+    }
+    formDialog(
+      "替换当前发布签名",
+      '<p class="warn">验证新文件通过后才会替换现有签名。请确认已备份原文件。</p>',
+      "验证并替换",
+      async () => {
+        $("dialog").close();
+        await submit();
+      },
+    );
+  });
+  $("removeSign").addEventListener("click", () =>
+    formDialog(
+      "移除鸿蒙签名",
+      '<p class="warn">不会删除服务账号。移除后只能打未签名 HAP。</p><label>输入 sh.paseo.app 确认<input name="confirm" required autocomplete="off"></label>',
+      "确认移除",
+      async ({ confirm }) => {
+        render(await api("harmony/signing/remove", { revision: current.revision, confirm }));
+        $("dialog").close();
+        message("已移除服务器保存的签名。");
+      },
+    ),
+  );
+  window.addEventListener("hashchange", tab);
+  window.addEventListener("pagehide", () => form.reset());
+  tab();
+  void api("harmony/signing")
+    .then(render)
+    .catch((e) => {
+      message(e.message, true);
+      $("signFlag").textContent = "读取失败";
+    });
+}
+setupSigning();

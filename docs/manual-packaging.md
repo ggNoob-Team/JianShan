@@ -18,11 +18,13 @@ Local installation is optional. The installer uses the seven tarballs from the v
 
 ### HarmonyOS invitation tests
 
-In **鸿蒙账号配置** (`/releases/harmony`), import the original `*private.json` from a Huawei Connect API service account authorized for this app. Leave App ID empty for lookup by bundle name. Verify access, select the existing external invitation group and save. The check reads the app ID, versions and groups; it does not test write permissions or submit a build. [Signing](harmonyos.md#signing) is separate.
+In **鸿蒙发布配置 → 服务账号** (`/releases/harmony`), import the original `*private.json` from a Huawei Connect API service account authorized for this app. Leave App ID empty for lookup by bundle name. Verify access, select the existing external invitation group and save. The check reads the app ID, versions and groups; it does not test write permissions or submit a build. [Signing](harmonyos.md#signing) is separate.
 
 To rotate the key, select the new file and verify it before saving. Leaving the file empty reuses the saved key. A failed check leaves the prior configuration in place. Removing it stops automated uploads and review tracking; revoke the key separately in Huawei's console. Never put the private file in the repository, a release note, or an agent prompt.
 
-The worker checks for the signing files before starting the batch. A service account cannot replace the release signing key. Restore the matching keystore, application certificate and release profile if a signing file is missing.
+Under **签名文件** (`/releases/harmony#signing`), upload the original `.p12`, its matching release certificate chain (`.cer`) and AppGallery release profile (`.p7b`) for `sh.paseo.app`. Choose **自动验证并保存**. The manager reuses credentials only for a byte-identical keystore. It matches the key’s public key to the release certificate, even when the keystore still has the original self-signed certificate. Enter a password or alias only when prompted. The manager holds the three files encrypted in memory for up to ten minutes, scoped to this login. Follow-up requests send the missing fields without re-uploading the files. If the upload expires, click **自动验证并保存** again. A certificate mismatch needs the correct files, not another password. Keep the original keystore and passwords backed up separately. The portal cannot export them. The manager signs the worker’s unsigned APP using the verified upload. It does not read a checkout owner’s home directory.
+
+Without a valid signing set, select **继续打未签名 HAP** to skip AGC for HarmonyOS. Selecting only HarmonyOS in this mode builds the current remote `main` version without pushing code or creating tags. Other selected destinations still publish normally. Download the unsigned HAP from the batch or job detail while signed in. Only the last three are kept. Sign it before installing on a device.
 
 ### Portal host
 
@@ -31,6 +33,10 @@ Keep `scripts/release-console/` outside the web root. Install console files and 
 Give the worker its own writable `TMPDIR`, `npm_config_cache` and `GRADLE_USER_HOME` on the build volume. Include that volume in the unit’s `ReadWritePaths`. Install `scripts/release-console/qdl-android.gradle` as `$GRADLE_USER_HOME/init.d/qdl-ratex.gradle` for this worker only. It tries the Gradle cache first. A cache miss needs network access; keep the last successful build’s cache. Never configure offline mode globally.
 
 Define the allowed accounts in root-owned `/etc/qdl-release/users.json`, keyed by login name. Each record contains `prefix` (global npm prefix), `node` (Node prefix), `home` (active daemon data directory), all relative to the user’s home, and `primary: true` for protected instances. Example: `{"alice":{"prefix":".npm-global","node":".local/node","home":".paseo","primary":true}}`. Do not switch data homes during upgrades.
+
+Install the Release SDK’s `toolchains/lib/hap-sign-tool.jar` as `/opt/qdl-release/hap-sign-tool.jar` (root-owned, read-only to the service). Install `HarmonyKey.java` alongside the manager scripts. The manager needs a full JDK 21 and OpenSSL on PATH, a private writable `HAP_DIR` on the build volume (default: `STATE_DIRECTORY/haps`), and the updated `portal.nginx.conf` for signing uploads. Keep `PrivateTmp` enabled to isolate temporary signing files.
+
+To reuse a prior local signing configuration on first upload, an operator can provision a systemd encrypted credential named `harmony-local.json` with `sha256` (lowercase hex digest of the original `.p12`), `keyAlias`, `keystorePwd` and `keyPwd`. Bind it using `LoadCredentialEncrypted`. Do not include the keystore itself or put passwords in the unit. The portal still requires all three files. Remove the host credential separately to retire this fallback.
 
 Before enabling the manager, provision `/etc/qdl-release/harmony.key` once with 32 random bytes (binary, root-owned, mode `0600`). Systemd passes the key as a credential. Back it up separately from the encrypted SQLite settings. Replacing it prevents the manager from reading existing credentials. Hosts with an existing `agc-private.json` and `harmony.json` in that directory retain file-managed, read-only configuration.
 
