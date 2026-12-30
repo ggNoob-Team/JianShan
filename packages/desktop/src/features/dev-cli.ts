@@ -1,11 +1,14 @@
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { configureDevHome } from "./dev-home.js";
 
+const requireFromHere = createRequire(__filename);
+
 configureDevHome(homedir(), process.env);
-const entry = require.resolve("@getpaseo/cli/dist/index.js");
-process.argv[1] = entry;
-void import(pathToFileURL(entry).href).catch((error: unknown) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+void import(pathToFileURL(requireFromHere.resolve("@getpaseo/cli/dist/index.js")).href).catch(
+  (error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  },
+);

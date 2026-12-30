@@ -8,6 +8,7 @@ import {
   openCompactSidebar,
   expectCompactSidebarOpen,
 } from "../support/helpers/usage-sidebar-item";
+import { createMockIdleAgent } from "../support/helpers/archive-tab";
 import { gotoAppShell } from "../support/helpers/app";
 import { gotoWorkspace } from "../support/helpers/launcher";
 import { seedWorkspace } from "../support/helpers/seed-client";
@@ -208,7 +209,7 @@ test("Usage is offered once: as the Usage item, or while it is off as the footer
 });
 
 test.describe("Sidebar items in Appearance settings", () => {
-  test("places Search and New workspace in the top bar and Schedules in the footer cleanly", async ({
+  test("lists all built-in rows for ordering alongside the fixed sidebar controls", async ({
     page,
   }) => {
     await gotoAppShell(page);
@@ -218,19 +219,122 @@ test.describe("Sidebar items in Appearance settings", () => {
       page.locator('[data-testid="sidebar-global-new-workspace"]:visible'),
     ).toBeVisible();
     await expect(page.locator('[data-testid="sidebar-schedules"]:visible')).toBeVisible();
-    for (const key of ["recent", "notes", "quick-input"]) {
+    for (const key of [
+      "shortcut-new-workspace",
+      "sessions",
+      "shortcut-search",
+      "shortcut-schedules",
+      "recent",
+      "notes",
+      "quick-input",
+    ]) {
       await expect(page.getByTestId(`sidebar-${key}`)).toBeVisible();
     }
     await expect(page.locator('[data-testid="sidebar-nav-drag-strip"]:visible')).toHaveCount(0);
     await expect(page.locator('[data-testid="sidebar-nav-separator"]:visible')).toHaveCount(1);
 
     await openSidebarNavSettings(page);
-    await expect(page.getByTestId("sidebar-nav-section-shortcuts")).toBeVisible();
+    await expect(page.getByTestId("sidebar-nav-section-shortcuts-info")).toHaveAccessibleName(
+      "About Header",
+    );
+    await expectSidebarNavSettingsOrder(page, [
+      "new-workspace",
+      "history",
+      "search",
+      "schedules",
+      "recent",
+      "notes",
+      "quick-input",
+    ]);
     await expect(page.getByTestId("sidebar-nav-section-header")).toHaveCount(0);
     await expect(page.getByTestId("sidebar-nav-section-footer")).toBeVisible();
+    await moveSidebarNavItemUp(page, "history");
+    await setSidebarNavItemVisible(page, "search", false, "Search");
+    await leaveSettings(page);
+    await page.reload();
+    await expect(page.getByTestId("sidebar-sessions")).toBeVisible();
+    await expect(page.getByTestId("sidebar-shortcut-search")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-search")).toBeVisible();
+    await openSidebarNavSettings(page);
+    await expectSidebarNavSettingsOrder(page, ["history", "new-workspace", "search"]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectSidebarNavSettingsOrder(page, ["history", "new-workspace", "search"]);
+    await expectSidebarNavSettingsRow(page, { key: "search", label: "Search", visible: false });
   });
 
-  test("keeps fork shortcuts when retired built-in header keys are stored", async ({ page }) => {
+  test("lists the restored navigation and Usage switch in Chinese on desktop and phone", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const key = "@paseo:app-settings";
+      const settings = JSON.parse(localStorage.getItem(key) ?? "{}");
+      localStorage.setItem(key, JSON.stringify({ ...settings, language: "zh-CN" }));
+    });
+    await page.setViewportSize({ width: 1512, height: 950 });
+    await page.goto("/settings/sidebar");
+    const header = page.getByTestId("sidebar-nav-section-shortcuts");
+    for (const label of ["新建工作区", "历史", "搜索", "计划", "最近", "笔记", "快速输入"]) {
+      await expect(header.getByRole("switch", { name: label, exact: true })).toBeChecked();
+    }
+    await footerScreenshot(page, "sidebar-settings-zh");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(header.getByRole("switch", { name: "历史", exact: true })).toBeChecked();
+    await expect(page.getByTestId("sidebar-nav-section-summary")).toBeVisible();
+    await footerScreenshot(page, "sidebar-settings-phone-zh");
+    await setSidebarNavItemVisible(page, "usage", false, "使用情况");
+    await page.setViewportSize({ width: 1512, height: 950 });
+    await expect(
+      page.getByTestId("sidebar-nav-section-footer").getByRole("switch", { name: "使用情况" }),
+    ).not.toBeChecked();
+  });
+
+  test("opens Search, Schedules and New workspace from the configurable rows", async ({ page }) => {
+    await gotoAppShell(page);
+    await page.getByTestId("sidebar-shortcut-search").click();
+    await expect(page.getByTestId("command-center-panel")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("command-center-panel")).not.toBeVisible();
+    await page.getByTestId("sidebar-shortcut-schedules").click();
+    await expect(page).toHaveURL(/\/schedules$/);
+    await page.getByTestId("sidebar-shortcut-new-workspace").click();
+    await expect(page).toHaveURL(/\/new(\?|$)/);
+  });
+
+  test("opens searchable History and returns to the selected session", async ({ page }) => {
+    const workspace = await seedWorkspace({
+      repoPrefix: "sidebar-history-",
+      clientName: "测试角色",
+    });
+    try {
+      const agent = await createMockIdleAgent(workspace.client, {
+        cwd: workspace.workspaceDirectory,
+        workspaceId: workspace.workspaceId,
+        title: "Sidebar history regression",
+      });
+      await gotoWorkspace(page, workspace.workspaceId);
+      await page.getByTestId("sidebar-sessions").click();
+      await expect(page).toHaveURL(/\/sessions$/);
+      const search = page.getByTestId("sessions-search-input");
+      await search.fill("nosuchsessionxyz");
+      await expect(page.getByTestId("sessions-empty")).toBeVisible();
+      await search.fill(agent.title);
+      await page
+        .getByTestId("sessions-list")
+        .getByRole("button")
+        .filter({ hasText: agent.title })
+        .click();
+      await expect(page.getByTestId(`workspace-tab-agent_${agent.id}`)).toBeVisible();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openCompactSidebar(page);
+      await page.getByTestId("sidebar-sessions").click();
+      await expect(page).toHaveURL(/\/sessions$/);
+      await expect(page.getByTestId("sessions-list").getByText(agent.title)).toBeVisible();
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  test("honors saved built-in visibility without removing fixed controls", async ({ page }) => {
     await seedSidebarNavPreferences(page, [
       { key: "new-workspace", visible: false },
       { key: "history", visible: true },
@@ -247,7 +351,10 @@ test.describe("Sidebar items in Appearance settings", () => {
       page.locator('[data-testid="sidebar-global-new-workspace"]:visible'),
     ).toBeVisible();
     await expect(page.locator('[data-testid="sidebar-schedules"]:visible')).toBeVisible();
-    for (const key of ["recent", "notes", "quick-input"]) {
+    for (const key of ["new-workspace", "search", "schedules"]) {
+      await expect(page.getByTestId(`sidebar-shortcut-${key}`)).toHaveCount(0);
+    }
+    for (const key of ["sessions", "recent", "notes", "quick-input"]) {
       await expect(page.getByTestId(`sidebar-${key}`)).toBeVisible();
     }
     await expect(page.locator('[data-testid="sidebar-nav-drag-strip"]:visible')).toHaveCount(0);
@@ -274,11 +381,9 @@ test.describe("Sidebar plugin header items in Appearance settings", () => {
     await gotoAppShell(page);
     await approveSidebarPluginsInUi(page);
 
-    await test.step("the Header card lists plugin items", async () => {
+    await test.step("the Plugins card lists plugin items", async () => {
       await openSidebarNavSettings(page);
-      await expect(page.getByTestId("sidebar-nav-section-header-info")).toHaveAccessibleName(
-        "About Header",
-      );
+      await expect(page.getByTestId("sidebar-nav-section-header")).toContainText("Plugins");
       await expectSidebarNavSettingsRow(page, {
         key: deploysKey,
         label: "Deploys",

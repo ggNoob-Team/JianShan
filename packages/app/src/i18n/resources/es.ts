@@ -790,6 +790,18 @@ export const es: TranslationResources = {
       unarchiving: "Desarchivando...",
     },
   },
+  sessions: {
+    title: "Historial",
+    empty: "Aún no hay sesiones",
+    noMatches: "No hay sesiones que coincidan",
+    tooManyMatches: "Demasiadas coincidencias: acota la búsqueda",
+    hostLoadFailed: "{{host}}: No se pudo cargar el historial",
+    searchPlaceholder: "Buscar en el historial",
+    actions: {
+      loadMore: "Cargar más",
+      clearSearch: "Borrar búsqueda",
+    },
+  },
   archivedAgents: {
     title: "Agentes archivados",
     empty: "No hay agentes archivados",
@@ -799,8 +811,24 @@ export const es: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "Nueva sesión",
+    dateSections: {
+      today: "Hoy",
+      yesterday: "Ayer",
+      thisWeek: "Esta semana",
+      thisMonth: "este mes",
+      older: "Más viejo",
+    },
+    status: {
+      idle: "Inactivo",
+      error: "Error",
+    },
     badges: {
       archived: "Archivado",
+      pending: "{{count}}pendiente",
+    },
+    archiveSheet: {
+      runningAgent: "Este agente todavía está ejecutándose. Archivarlo detendrá al agente.",
+      archive: "Archivo",
     },
   },
   message: {
@@ -2007,6 +2035,7 @@ export const es: TranslationResources = {
       appName: "QianDaoLake",
     },
     sections: {
+      sessions: "Historial",
       recent: "Recientes",
       notes: "Notas",
       search: "Buscar",

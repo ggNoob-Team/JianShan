@@ -10,11 +10,11 @@ import {
 } from "electron";
 import {
   DEV_ASSETS,
-  resolveDevRenderer,
   devOrigin,
   devRendererUrl,
   isDevResource,
   parseDevProfile,
+  resolveDevRenderer,
   type DevProfile,
 } from "./dev-profile.js";
 
@@ -22,7 +22,7 @@ function profilePath(): string {
   return path.join(app.getPath("userData"), "dev-renderer-selection");
 }
 
-async function readDevProfile(): Promise<DevProfile | null> {
+export async function readDevProfile(): Promise<DevProfile | null> {
   try {
     return resolveDevRenderer(await readFile(profilePath(), "utf8"));
   } catch (error) {
@@ -34,7 +34,7 @@ async function readDevProfile(): Promise<DevProfile | null> {
   }
 }
 
-async function changePairing(action: "import" | "live" | "bundled"): Promise<void> {
+async function changePairing(action: "import" | "bundled" | "live"): Promise<void> {
   try {
     let selectionText = "bundled";
     if (action === "import") {
@@ -43,7 +43,9 @@ async function changePairing(action: "import" | "live" | "bundled"): Promise<voi
         properties: ["openFile"],
         filters: [{ name: "QianDaoLake Dev", extensions: ["json"] }],
       });
-      if (selection.canceled) return;
+      if (selection.canceled) {
+        return;
+      }
       const profile = parseDevProfile(await readFile(selection.filePaths[0], "utf8"));
       const answer = await dialog.showMessageBox({
         type: "warning",
@@ -53,7 +55,9 @@ async function changePairing(action: "import" | "live" | "bundled"): Promise<voi
         defaultId: 0,
         cancelId: 0,
       });
-      if (answer.response !== 1) return;
+      if (answer.response !== 1) {
+        return;
+      }
       selectionText = JSON.stringify(profile);
     }
     if (action === "live") {
@@ -70,7 +74,7 @@ async function changePairing(action: "import" | "live" | "bundled"): Promise<voi
   }
 }
 
-function devMenu(profile: DevProfile | null): MenuItemConstructorOptions {
+export function devMenu(profile: DevProfile | null): MenuItemConstructorOptions {
   return {
     label: "Dev",
     submenu: [
@@ -90,8 +94,8 @@ function devMenu(profile: DevProfile | null): MenuItemConstructorOptions {
   };
 }
 
-function createDevSession(profile: DevProfile): Electron.Session {
-  // A new server certificate must not inherit another development host's storage.
+export function createDevSession(profile: DevProfile): Electron.Session {
+  const origin = devOrigin(profile);
   const isolated = session.fromPartition(
     profile.accessToken
       ? `persist:dev-${profile.certificateSha256}`
@@ -100,9 +104,11 @@ function createDevSession(profile: DevProfile): Electron.Session {
       cache: false,
     },
   );
-  const origin = devOrigin(profile);
   isolated.setCertificateVerifyProc((request, done) => {
-    if (request.hostname !== profile.ip) return done(-3);
+    if (request.hostname !== profile.ip) {
+      done(-3);
+      return;
+    }
     try {
       const cert = new X509Certificate(request.certificate.data);
       const matches =
@@ -119,6 +125,7 @@ function createDevSession(profile: DevProfile): Electron.Session {
     // Never attach the desktop preload to a redirect or an external document.
     const executable = details.resourceType === "mainFrame" || details.resourceType === "script";
     const trusted = details.url.startsWith(`${origin}/`) || details.url.startsWith("paseo://app/");
+    // Shared Dev is read-only: allow only GET static assets and the exact /hot socket.
     const shared =
       !profile.accessToken &&
       (details.url.startsWith(`${origin}/`) ||
@@ -131,15 +138,31 @@ function createDevSession(profile: DevProfile): Electron.Session {
   });
   isolated.webRequest.onBeforeSendHeaders((details, done) => {
     const { requestHeaders } = details;
-    const resource = isDevResource(profile, details.url);
     for (const name of Object.keys(requestHeaders)) {
-      if (
-        name.toLowerCase() === "x-qdl-dev" ||
-        (resource && !profile.accessToken && /^(authorization|cookie|referer)$/i.test(name))
-      )
+      if (name.toLowerCase() === "x-qdl-dev") {
         delete requestHeaders[name];
+      }
     }
-    if (resource && profile.accessToken) requestHeaders["X-Qdl-Dev"] = profile.accessToken;
+    if (isDevResource(profile, details.url)) {
+      if (profile.accessToken) {
+        requestHeaders["X-Qdl-Dev"] = profile.accessToken;
+      } else {
+        for (const key of Object.keys(requestHeaders)) {
+          if (/^(authorization|cookie|referer)$/i.test(key)) {
+            delete requestHeaders[key];
+          }
+        }
+      }
+    } else if (details.url.startsWith("ws://") || details.url.startsWith("wss://")) {
+      // Outbound daemon and relay WebSockets must carry the desktop app origin (`paseo://app`)
+      // rather than the remote HTTPS asset server origin so direct TCP daemons and relays accept them.
+      for (const key of Object.keys(requestHeaders)) {
+        if (key.toLowerCase() === "origin") {
+          delete requestHeaders[key];
+        }
+      }
+      requestHeaders.Origin = "paseo://app";
+    }
     done({ requestHeaders });
   });
   isolated.webRequest.onHeadersReceived((details, done) => {
@@ -153,10 +176,12 @@ function createDevSession(profile: DevProfile): Electron.Session {
   return isolated;
 }
 
-// loadURL resolves even if Metro returned a 500 for the script tag. Wait for
-// the same top-level renderer handshake used by desktop deep links.
 const pendingRenderers = new Map<number, () => void>();
-async function loadDevRenderer(
+export function markDevRendererReady(id: number): void {
+  pendingRenderers.get(id)?.();
+}
+
+export async function loadDevRenderer(
   win: BrowserWindow,
   profile: DevProfile,
   route: string | null | undefined,
@@ -164,8 +189,9 @@ async function loadDevRenderer(
 ): Promise<void> {
   const origin = devOrigin(profile);
   function guard(event: Electron.Event & { url: string }) {
-    if (!event.url.startsWith(`${origin}/`) && !event.url.startsWith("paseo://app/"))
+    if (!event.url.startsWith(`${origin}/`) && !event.url.startsWith("paseo://app/")) {
       event.preventDefault();
+    }
   }
   win.webContents.on("will-redirect", guard);
   const id = win.webContents.id;
@@ -181,13 +207,15 @@ async function loadDevRenderer(
   try {
     await Promise.all([win.loadURL(devRendererUrl(profile, route)), ready]);
   } catch {
-    if (win.isDestroyed()) return;
+    if (win.isDestroyed()) {
+      return;
+    }
     win.webContents.stop();
     await win.loadURL(bundledUrl);
     void dialog.showMessageBox(win, {
       type: "warning",
       message: "开发服务器连接失败，已加载内置前端",
-      detail: `请确认 ${origin} 在线、证书与配对文件匹配。恢复后重新启动 Dev，或从 Dev 菜单重新配对。`,
+      detail: `请确认 ${origin} 在线且证书有效。恢复后从 Dev 菜单重新连接。`,
     });
   } finally {
     clearTimeout(timer);
@@ -203,7 +231,7 @@ export async function setupDevEdition() {
         session: createDevSession(profile),
         origin: devOrigin(profile),
         ready(id: number) {
-          pendingRenderers.get(id)?.();
+          markDevRendererReady(id);
         },
         load(win: BrowserWindow, route: string | null | undefined, fallback: string) {
           return loadDevRenderer(win, profile, route, fallback);

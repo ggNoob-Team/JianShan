@@ -5,15 +5,17 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { describe, expect, it, vi } from "vitest";
 import { collectStaticImportGraph } from "../../../scripts/test-support/static-import-graph.mts";
-import { configureDevHome } from "./features/dev-home.js";
+import { DEV_ASSETS_ENDPOINT } from "../scripts/dev-assets.mjs";
+import { runDesktopStartup } from "./desktop-startup";
+import { configureDevHome, devBuildBadge } from "./features/dev-home.js";
 import {
-  parseDevProfile,
-  resolveDevRenderer,
-  isDevResource,
+  DEV_ASSETS,
   devOrigin,
   devRendererUrl,
+  isDevResource,
+  parseDevProfile,
+  resolveDevRenderer,
 } from "./features/dev-profile.js";
-import { runDesktopStartup } from "./desktop-startup";
 
 const desktopSrcDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -126,24 +128,35 @@ describe("packaged Dev renderer", () => {
       rmSync(root, { recursive: true });
     }
   });
+
   const pairing = {
     ip: "192.0.2.10",
     port: 18443,
     certificateSha256: "a".repeat(64),
     accessToken: "b".repeat(64),
   };
-  it("defaults a fresh Dev install to the pinned asset gateway and honors offline and private choices", () => {
-    const live = resolveDevRenderer(undefined);
-    expect(live).toEqual({
-      ip: "1.14.71.109",
-      port: 18454,
-      certificateSha256: "97a55d83dc0f90390dcc0eff6e8d040011770874ec78878b73e64c822820d08f",
-    });
+
+  it("connects to hardcoded 1.14.71.109 static assets by default without a pairing file", () => {
+    expect(DEV_ASSETS).toEqual(DEV_ASSETS_ENDPOINT);
+    expect(devBuildBadge("0.14.8-DEV002")).toBe("DEV002");
+    expect(devBuildBadge("0.14.8")).toBe("DEV");
+    const live = resolveDevRenderer(undefined)!;
+    expect(live.ip).toBe("1.14.71.109");
+    expect(devRendererUrl(live, "/settings")).toBe("https://1.14.71.109:18454/settings");
+    expect(live.certificateSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(live).not.toHaveProperty("accessToken");
+    expect(isDevResource(live, "https://1.14.71.109:18454/packages/app/index.ts.bundle")).toBe(
+      true,
+    );
+    expect(isDevResource(live, "wss://1.14.71.109:18454/hot")).toBe(true);
+    expect(isDevResource(live, "wss://1.14.71.109:18454/message")).toBe(false);
+    expect(isDevResource(live, "https://1.14.71.109:6767/")).toBe(false);
     expect(resolveDevRenderer("bundled")).toBeNull();
     expect(resolveDevRenderer(JSON.stringify(pairing))).toEqual(pairing);
     expect(() => resolveDevRenderer(JSON.stringify(live))).toThrow();
   });
-  it("pairs only a literal IP and preserves the route on that origin", () => {
+
+  it("pairs only a literal IPv4 endpoint and preserves routes on that origin", () => {
     const profile = parseDevProfile(JSON.stringify(pairing));
     expect(devOrigin(profile)).toBe("https://192.0.2.10:18443");
     expect(devRendererUrl(profile, "/h/1?x=y")).toBe("https://192.0.2.10:18443/h/1?x=y");
@@ -154,12 +167,14 @@ describe("packaged Dev renderer", () => {
       { port: 65536 },
       { certificateSha256: "" },
       { accessToken: "invalid" },
+      { extra: true },
     ]) {
       expect(() => parseDevProfile(JSON.stringify({ ...pairing, ...override }))).toThrow();
     }
     expect(() => devRendererUrl(profile, "//untrusted.example")).toThrow();
   });
-  it("restricts the pairing secret to HTTPS assets and the exact WSS hot socket", () => {
+
+  it("restricts Dev requests to HTTPS static assets and the exact WSS /hot socket", () => {
     expect(isDevResource(pairing, "https://192.0.2.10:18443/index.bundle?dev=true")).toBe(true);
     expect(isDevResource(pairing, "wss://192.0.2.10:18443/hot")).toBe(true);
     for (const url of [

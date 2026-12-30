@@ -11,3 +11,7 @@ node_modules/
 
 # Isolated dev environment (PASEO_HOME + Electron userData) created by scripts/dev.sh
 .dev/
+
+# macOS entitlements plists live under packages/desktop/build/
+!build/
+!build/*.plist

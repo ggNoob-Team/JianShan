@@ -23,7 +23,7 @@ env:
 jobs:
   mac-dev:
     if: inputs.mac_dev_tag != ''
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       QDL_DEV_BUILD_TAG: ${{ inputs.mac_dev_tag }}

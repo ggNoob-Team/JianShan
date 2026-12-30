@@ -4,6 +4,7 @@ import {
   getAgentControlHintKey,
   normalizeModelId,
   resolveAgentModelSelection,
+  resolveProviderSnapshotEntry,
   shortModelLabel,
 } from "./utils";
 
@@ -300,5 +301,22 @@ describe("shortModelLabel", () => {
     expect(shortModelLabel("llama-swap/DeepSeek V4.1 Flash (56/56)")).toBe(
       "DeepSeek V4.1 Flash (56/56)",
     );
+  });
+});
+
+describe("resolveProviderSnapshotEntry", () => {
+  it("falls back to the ready provider owning the active model when an agent's provider was renamed", () => {
+    const entries = [
+      {
+        provider: "codex-tulip",
+        status: "ready" as const,
+        enabled: true,
+        models: [{ id: "gpt-6.3-astra", label: "GPT 6.3 Astra", provider: "codex-tulip" }],
+      },
+    ];
+    expect(resolveProviderSnapshotEntry(entries, "codex4", "gpt-6.3-astra")?.provider).toBe(
+      "codex-tulip",
+    );
+    expect(resolveProviderSnapshotEntry(entries, "codex4", "nonexistent")).toBeNull();
   });
 });

@@ -787,6 +787,18 @@ export const ptBR: TranslationResources = {
       unarchiving: "Desarquivando...",
     },
   },
+  sessions: {
+    title: "Histórico de agentes",
+    empty: "Nenhuma sessão ainda",
+    noMatches: "Nenhuma sessão corresponde",
+    tooManyMatches: "Muitos resultados — refine a busca",
+    hostLoadFailed: "{{host}}: Não foi possível carregar o histórico",
+    searchPlaceholder: "Buscar no histórico",
+    actions: {
+      loadMore: "Carregar mais",
+      clearSearch: "Limpar busca",
+    },
+  },
   archivedAgents: {
     title: "Agentes arquivados",
     empty: "Nenhum agente arquivado",
@@ -796,8 +808,24 @@ export const ptBR: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "Nova sessão",
+    dateSections: {
+      today: "Hoje",
+      yesterday: "Ontem",
+      thisWeek: "Esta semana",
+      thisMonth: "Este mês",
+      older: "Mais antigas",
+    },
+    status: {
+      idle: "Ocioso",
+      error: "Erro",
+    },
     badges: {
       archived: "Arquivado",
+      pending: "{{count}} pendente(s)",
+    },
+    archiveSheet: {
+      runningAgent: "Este agente ainda está em execução. Arquivá-lo interromperá o agente.",
+      archive: "Arquivar",
     },
   },
   message: {
@@ -1995,6 +2023,7 @@ export const ptBR: TranslationResources = {
       appName: "QianDaoLake",
     },
     sections: {
+      sessions: "Histórico",
       recent: "Recentes",
       notes: "Notas",
       search: "Buscar",

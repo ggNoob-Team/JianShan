@@ -774,6 +774,18 @@ export const en = {
       unarchiving: "Unarchiving...",
     },
   },
+  sessions: {
+    title: "History",
+    empty: "No sessions yet",
+    noMatches: "No sessions match",
+    tooManyMatches: "Too many matches — narrow your search",
+    hostLoadFailed: "{{host}}: Could not load history",
+    searchPlaceholder: "Search history",
+    actions: {
+      loadMore: "Load more",
+      clearSearch: "Clear search",
+    },
+  },
   archivedAgents: {
     title: "Archived agents",
     empty: "No archived agents",
@@ -783,8 +795,24 @@ export const en = {
   },
   agentList: {
     fallbackTitle: "New session",
+    dateSections: {
+      today: "Today",
+      yesterday: "Yesterday",
+      thisWeek: "This week",
+      thisMonth: "This month",
+      older: "Older",
+    },
+    status: {
+      idle: "Idle",
+      error: "Error",
+    },
     badges: {
       archived: "Archived",
+      pending: "{{count}} pending",
+    },
+    archiveSheet: {
+      runningAgent: "This agent is still running. Archiving it will stop the agent.",
+      archive: "Archive",
     },
   },
   message: {
@@ -1972,6 +2000,7 @@ export const en = {
       appName: "QianDaoLake",
     },
     sections: {
+      sessions: "History",
       recent: "Recent",
       notes: "Notes",
       search: "Search",

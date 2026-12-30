@@ -385,30 +385,29 @@ function readDarwinSipStatus(runSync) {
 }
 
 function assertDarwinBundleEntitlements(appPath, { runSync, log }) {
-  const product = path.basename(appPath, ".app");
   const expectedBundles = [
     {
-      label: `${product}.app`,
+      label: `${EXECUTABLE_NAME}.app`,
       bundlePath: appPath,
       expectedKeys: ["com.apple.security.cs.allow-jit", "com.apple.security.device.audio-input"],
     },
     {
-      label: `${product} Helper.app`,
+      label: `${EXECUTABLE_NAME} Helper.app`,
       bundlePath: getMacHelperBundlePath(appPath, ""),
       expectedKeys: ["com.apple.security.cs.allow-jit"],
     },
     {
-      label: `${product} Helper (GPU).app`,
+      label: `${EXECUTABLE_NAME} Helper (GPU).app`,
       bundlePath: getMacHelperBundlePath(appPath, " (GPU)"),
       expectedKeys: ["com.apple.security.cs.allow-jit"],
     },
     {
-      label: `${product} Helper (Renderer).app`,
+      label: `${EXECUTABLE_NAME} Helper (Renderer).app`,
       bundlePath: getMacHelperBundlePath(appPath, " (Renderer)"),
       expectedKeys: ["com.apple.security.cs.allow-jit"],
     },
     {
-      label: `${product} Helper (Plugin).app`,
+      label: `${EXECUTABLE_NAME} Helper (Plugin).app`,
       bundlePath: getMacHelperBundlePath(appPath, " (Plugin)"),
       expectedKeys: [
         "com.apple.security.cs.allow-jit",
@@ -427,7 +426,7 @@ function assertDarwinBundleEntitlements(appPath, { runSync, log }) {
       expectedKeys,
       `Unexpected macOS entitlements on ${label} (${bundlePath})`,
     );
-    if (label === `${product} Helper (Plugin).app`) {
+    if (label === `${EXECUTABLE_NAME} Helper (Plugin).app`) {
       const forbiddenTccKey = actualKeys.find((key) => DARWIN_TCC_ENTITLEMENT_PATTERN.test(key));
       if (forbiddenTccKey) {
         throw new Error(`${label} must not carry macOS TCC entitlement ${forbiddenTccKey}`);
@@ -1344,6 +1343,10 @@ async function smokePackagedDesktopApp({
     : createTempDir("paseo-smoke-user-data-");
   const daemonHome = isDevEdition ? path.join(smokeHome, ".qiandaolake-dev") : smokeHome;
   fs.mkdirSync(daemonHome, { recursive: true });
+  if (isDevEdition) {
+    fs.mkdirSync(userData, { recursive: true });
+    fs.writeFileSync(path.join(userData, "dev-renderer-selection"), "bundled", { mode: 0o600 });
+  }
   const daemonPort = await reserveLocalTcpPort();
   let cdpPort = await reserveLocalTcpPort();
   for (let attempt = 0; cdpPort === daemonPort && attempt < 10; attempt += 1) {

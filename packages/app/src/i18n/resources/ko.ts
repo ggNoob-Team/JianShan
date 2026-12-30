@@ -776,6 +776,18 @@ export const ko: TranslationResources = {
       unarchiving: "보관 해제 중...",
     },
   },
+  sessions: {
+    title: "기록",
+    empty: "아직 세션이 없습니다",
+    noMatches: "일치하는 세션이 없습니다",
+    tooManyMatches: "일치 항목이 너무 많습니다 — 검색 범위를 좁히세요",
+    hostLoadFailed: "{{host}}: 기록을 불러오지 못했습니다",
+    searchPlaceholder: "기록 검색",
+    actions: {
+      loadMore: "더 불러오기",
+      clearSearch: "검색 지우기",
+    },
+  },
   archivedAgents: {
     title: "보관된 에이전트",
     empty: "보관된 에이전트가 없습니다",
@@ -785,8 +797,24 @@ export const ko: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "새 세션",
+    dateSections: {
+      today: "오늘",
+      yesterday: "어제",
+      thisWeek: "이번 주",
+      thisMonth: "이번 달",
+      older: "이전",
+    },
+    status: {
+      idle: "대기 중",
+      error: "오류",
+    },
     badges: {
       archived: "보관됨",
+      pending: "대기 {{count}}개",
+    },
+    archiveSheet: {
+      runningAgent: "이 에이전트는 아직 실행 중입니다. 보관하면 에이전트가 중지됩니다.",
+      archive: "보관",
     },
   },
   message: {
@@ -1968,6 +1996,7 @@ export const ko: TranslationResources = {
       appName: "QianDaoLake",
     },
     sections: {
+      sessions: "기록",
       recent: "최근",
       notes: "노트",
       search: "검색",

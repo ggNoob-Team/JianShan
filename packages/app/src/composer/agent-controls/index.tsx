@@ -1195,6 +1195,17 @@ function useModelSwitchState(
   };
 }
 
+function resolveEffectiveAgentSnapshot(
+  snapshotEntries: ReturnType<typeof useProvidersSnapshot>["entries"],
+  agent: AgentControlsSlice,
+  stagedProvider: string | null,
+) {
+  const rawProvider = stagedProvider ?? agent?.provider;
+  const modelHint = stagedProvider ? null : (agent?.runtimeModelId ?? agent?.model);
+  const entry = resolveProviderSnapshotEntry(snapshotEntries, rawProvider, modelHint);
+  return { entry, effectiveProvider: entry?.provider ?? rawProvider };
+}
+
 export const AgentControls = memo(function AgentControls({
   showToolbar,
   agentId,
@@ -1231,11 +1242,9 @@ export const AgentControls = memo(function AgentControls({
   } = useProvidersSnapshot(serverId, { cwd: agent?.cwd });
 
   const stagedProvider = activeStagedSwitch ? activeStagedSwitch.provider : null;
-  const effectiveProvider = stagedProvider ?? agent?.provider;
-
-  const snapshotSelectedEntry = useMemo(
-    () => resolveProviderSnapshotEntry(snapshotEntries, effectiveProvider),
-    [snapshotEntries, effectiveProvider],
+  const { entry: snapshotSelectedEntry, effectiveProvider } = useMemo(
+    () => resolveEffectiveAgentSnapshot(snapshotEntries, agent, stagedProvider),
+    [agent, snapshotEntries, stagedProvider],
   );
 
   const models = filterSelectableModels(snapshotSelectedEntry?.models ?? null);

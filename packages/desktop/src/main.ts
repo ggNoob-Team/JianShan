@@ -61,7 +61,7 @@ import { createExternalUrlOpener } from "./features/opener.js";
 import { createBrowserCaptureService } from "./features/browser-capture.js";
 import { registerEditorTargetHandlers } from "./features/editor-targets/ipc.js";
 import { resolveAppIconPath } from "./features/stamped-icon.js";
-import { configureDevHome, DEV_PRODUCT_NAME } from "./features/dev-home.js";
+import { configureDevHome, DEV_PRODUCT_NAME, devBuildBadge } from "./features/dev-home.js";
 import type { DevEdition } from "./features/dev-renderer.js";
 import { setupApplicationMenu } from "./features/menu.js";
 import {
@@ -895,7 +895,11 @@ async function createWindow(
       mode: DESKTOP_WINDOW_CHROME_MODE,
     }),
     webPreferences: {
-      ...(devEdition?.preview ? { session: devEdition.preview.session } : {}),
+      // Allow ws:// relay and LAN daemon connections from the pinned HTTPS Dev renderer;
+      // CSP script-src 'self' and devSession.onBeforeRequest still block all external scripts/frames.
+      ...(devEdition?.preview
+        ? { session: devEdition.preview.session, allowRunningInsecureContent: true }
+        : {}),
       preload: getPreloadPath(),
       additionalArguments: [
         windowChromeModeArgument(DESKTOP_WINDOW_CHROME_MODE),
@@ -1210,7 +1214,7 @@ async function bootstrap(): Promise<void> {
   try {
     if (devRoot) {
       configureDevHome(devRoot, process.env);
-      app.dock?.setBadge("DEV");
+      app.dock?.setBadge(devBuildBadge(app.getVersion()));
       const { setupDevEdition } = await import("./features/dev-renderer.js");
       devEdition = await setupDevEdition();
     }

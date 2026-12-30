@@ -13,6 +13,7 @@ if (
 ) {
   enablePolling();
 }
+
 function enablePolling() {
   const root = process.cwd();
   const subscriptions = new Map();

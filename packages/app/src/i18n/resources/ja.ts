@@ -780,6 +780,18 @@ export const ja: TranslationResources = {
       unarchiving: "アーカイブ解除中...",
     },
   },
+  sessions: {
+    title: "履歴",
+    empty: "セッションがまだありません",
+    noMatches: "一致するセッションはありません",
+    tooManyMatches: "一致が多すぎます — 検索条件を絞ってください",
+    hostLoadFailed: "{{host}}: 履歴を読み込めませんでした",
+    searchPlaceholder: "履歴を検索",
+    actions: {
+      loadMore: "さらに読み込む",
+      clearSearch: "検索をクリア",
+    },
+  },
   archivedAgents: {
     title: "アーカイブ済みのエージェント",
     empty: "アーカイブ済みのエージェントはありません",
@@ -789,8 +801,24 @@ export const ja: TranslationResources = {
   },
   agentList: {
     fallbackTitle: "新しいセッション",
+    dateSections: {
+      today: "今日",
+      yesterday: "昨日",
+      thisWeek: "今週",
+      thisMonth: "今月",
+      older: "以前",
+    },
+    status: {
+      idle: "アイドル",
+      error: "エラー",
+    },
     badges: {
       archived: "アーカイブ済み",
+      pending: "{{count}}件保留中",
+    },
+    archiveSheet: {
+      runningAgent: "このエージェントはまだ実行中です。アーカイブするとエージェントが停止します。",
+      archive: "アーカイブ",
     },
   },
   message: {
@@ -1976,6 +2004,7 @@ export const ja: TranslationResources = {
       appName: "QianDaoLake",
     },
     sections: {
+      sessions: "履歴",
       recent: "最近",
       notes: "ノート",
       search: "検索",
