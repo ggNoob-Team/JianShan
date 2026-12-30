@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { encodeTerminalOutput, TerminalEmulatorRuntime } from "./terminal-emulator-runtime";
-import { renderTerminalSnapshotToAnsi } from "@getpaseo/protocol/terminal-snapshot";
 
 interface MockWrite {
   data: string | Uint8Array;
@@ -230,7 +229,7 @@ describe("terminal emulator runtime output lifecycle", () => {
     expect(terminal.disposeCalls).toBe(1);
   });
 
-  it("restores the renderer after an input-mode snapshot barrier", () => {
+  it("resets input modes at the replay barrier and applies the replayed modes", async () => {
     const root = dom.window.document.createElement("div");
     const host = dom.window.document.createElement("div");
     dom.window.document.body.append(root);
@@ -262,21 +261,23 @@ describe("terminal emulator runtime output lifecycle", () => {
       kittyKeyboardFlags: 7,
       bracketedPaste: true,
     });
-    const snapshot = {
-      rows: 1,
-      cols: 4,
-      scrollback: [],
-      grid: [[{ char: "A" }]],
-      cursor: { row: 0, col: 1 },
-    };
+    const replay = "A\x1b[?2004h";
     runtime.replay({ type: "begin", rows: 1, cols: 4, retainedHistoryLines: 0 });
-    runtime.replay({
-      type: "data",
-      data: encodeTerminalOutput(renderTerminalSnapshotToAnsi(snapshot)),
-    });
+    runtime.replay({ type: "data", data: encodeTerminalOutput(replay) });
     runtime.replay({ type: "end" });
-    expect(terminal.writeCalls.map((call) => decode(call.data)).join("")).toContain(
+    expect(terminal.writeCalls.map((call) => decode(call.data))).toEqual([
       "\x1b[>7u\x1b[?2004h",
-    );
+      "",
+    ]);
+    terminal.writeCalls[0].callback?.();
+    terminal.writeCalls[1].callback?.();
+    expect(terminal).toMatchObject({ rows: 1, cols: 4 });
+    expect(modeChanges.at(-1)).toEqual({ kittyKeyboardFlags: 0, bracketedPaste: false });
+    terminal.writeCalls[2].callback?.();
+    expect(decode(terminal.writeCalls[3].data)).toBe(replay);
+    expect(modeChanges.at(-1)).toEqual({ kittyKeyboardFlags: 0, bracketedPaste: true });
+    terminal.writeCalls[3].callback?.();
+    await Promise.resolve();
+    runtime.unmount();
   });
 });

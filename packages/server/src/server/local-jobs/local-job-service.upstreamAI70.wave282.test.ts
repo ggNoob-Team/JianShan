@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalTerminalManager } from "../../terminal/terminal-manager.js";
 import type { LocalTerminalSession, TerminalExitInfo } from "../../terminal/terminal.js";
+import { createStub } from "../test-utils/class-mocks.js";
 
 const boundary = vi.hoisted(() => ({
   mkdtemp: vi.fn(),
@@ -71,11 +72,19 @@ class MemorySession extends EventEmitter implements LocalTerminalSession {
     this.kill();
   }
   setTitle(): void {}
-  serializeReplay(): { metadata: { rows: number; cols: number }; data: Uint8Array } {
-    return { metadata: { rows: 24, cols: 80 }, data: new Uint8Array() };
+  serializeReplay(): ReturnType<LocalTerminalSession["serializeReplay"]> {
+    return {
+      metadata: {
+        ...this.getSize(),
+        retainedHistoryLines: 0,
+        revision: 0,
+        replayPreamble: this.getReplayPreamble(),
+      },
+      data: new Uint8Array(),
+    };
   }
-  captureLines(): { lines: string[]; truncated: boolean } {
-    return { lines: [...this.output], truncated: false };
+  captureLines(): ReturnType<LocalTerminalSession["captureLines"]> {
+    return { lines: [...this.output], totalLines: this.output.length };
   }
   writeOutput(...lines: string[]): void {
     this.output.push(...lines);
@@ -87,7 +96,7 @@ class MemorySession extends EventEmitter implements LocalTerminalSession {
 }
 
 function manager(session: MemorySession, failure?: Error): LocalTerminalManager {
-  return {
+  return createStub<LocalTerminalManager>({
     async createTerminal() {
       if (failure) throw failure;
       return session;
@@ -95,7 +104,7 @@ function manager(session: MemorySession, failure?: Error): LocalTerminalManager 
     async killTerminalAndWait() {
       await session.killAndWait();
     },
-  } as LocalTerminalManager;
+  } satisfies Pick<LocalTerminalManager, "createTerminal" | "killTerminalAndWait">);
 }
 
 beforeEach(() => {
@@ -185,16 +194,14 @@ describe("local job service upstream AI70 Wave282", () => {
     ).rejects.toBe(creationFailure);
     expect(boundary.rmdir).toHaveBeenCalledWith("/memory-tmp/job-1");
 
-    const sessions = [new MemorySession("a"), new MemorySession("b")];
+    const first = new MemorySession("job-1");
+    const second = new MemorySession("job-2");
     const service = createLocalJobService({
-      terminalManager: {
-        async createTerminal(_input) {
-          const session = sessions.shift();
-          if (!session) throw new Error("no session");
-          return session;
+      terminalManager: createStub<LocalTerminalManager>({
+        async createTerminal({ id }) {
+          return id === first.id ? first : second;
         },
-        async killTerminalAndWait() {},
-      } as LocalTerminalManager,
+      } satisfies Pick<LocalTerminalManager, "createTerminal">),
       createJobId: (() => {
         let id = 0;
         return () => `job-${++id}`;
@@ -202,9 +209,11 @@ describe("local job service upstream AI70 Wave282", () => {
       maxRetainedJobs: 1,
     });
     await service.start({ scope: "system", command: "one", args: [] });
-    const a = sessions[0];
-    if (!a) throw new Error("missing memory session");
-    // The first session was consumed; completion is represented by the retained service snapshot.
-    expect(service.get("job-1")).not.toBeNull();
+    first.emitExit({ exitCode: 0, signal: null, lastOutputLines: [] });
+    expect(service.get(first.id)?.status).toBe("succeeded");
+    await service.start({ scope: "system", command: "two", args: [] });
+    expect(service.get(first.id)).toBeNull();
+    expect(service.get(second.id)?.status).toBe("running");
+    second.emitExit({ exitCode: 0, signal: null, lastOutputLines: [] });
   });
 });

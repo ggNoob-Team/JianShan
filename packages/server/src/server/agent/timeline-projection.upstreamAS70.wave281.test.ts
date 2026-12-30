@@ -21,7 +21,11 @@ function row(
   };
 }
 
-function tool(callId: string, status: "running" | "completed" | "failed", label: string) {
+function tool<Status extends "running" | "completed" | "failed">(
+  callId: string,
+  status: Status,
+  label: string,
+) {
   return {
     type: "tool_call" as const,
     callId,
