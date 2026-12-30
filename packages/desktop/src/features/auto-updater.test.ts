@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { app } from "electron";
 import { UUID } from "builder-util-runtime";
 import { describe, expect, it, vi } from "vitest";
 
@@ -51,6 +52,7 @@ vi.mock("electron", () => ({
     // No userData path: update pacing has no state file here, so it paces nothing.
     getPath: vi.fn(),
     isPackaged: true,
+    name: "QianDaoLake",
   },
   autoUpdater: undefined,
   BrowserWindow: {
@@ -89,6 +91,22 @@ import {
 } from "./auto-updater";
 
 describe("checkForAppUpdate", () => {
+  it("does not replace the packaged Dev app with a release build", async () => {
+    const originalName = app.name;
+    app.name = "QianDaoLake Dev";
+    try {
+      const result = await checkForAppUpdate({
+        currentVersion: "1.2.3",
+        releaseChannel: "stable",
+        intent: "manual",
+      });
+      expect(result.hasUpdate).toBe(false);
+      expect(autoUpdaterMock.checkForUpdates).not.toHaveBeenCalled();
+    } finally {
+      app.name = originalName;
+    }
+  });
+
   it("treats an unpublished channel manifest as an unavailable update", async () => {
     const error = Object.assign(new Error("Cannot find latest-mac.yml"), {
       code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",

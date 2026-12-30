@@ -1,8 +1,17 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { describe, expect, it, vi } from "vitest";
 import { collectStaticImportGraph } from "../../../scripts/test-support/static-import-graph.mts";
+import { configureDevHome } from "./features/dev-home.js";
+import {
+  parseDevProfile,
+  isDevResource,
+  devOrigin,
+  devRendererUrl,
+} from "./features/dev-profile.js";
 import { runDesktopStartup } from "./desktop-startup";
 
 const desktopSrcDir = path.dirname(fileURLToPath(import.meta.url));
@@ -90,4 +99,67 @@ describe("desktop startup", () => {
       );
     expect(forbidden).toEqual([]);
   }, 30_000);
+});
+
+describe("packaged Dev renderer", () => {
+  it("isolates the GUI and CLI from inherited production endpoints without overwriting settings", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "dev-home-"));
+    const env: NodeJS.ProcessEnv = {
+      PASEO_HOME: "/stable",
+      PASEO_HOST: "localhost:6767",
+      PASEO_LISTEN: "localhost:6767",
+    };
+    try {
+      const home = path.join(root, ".qiandaolake-dev");
+      configureDevHome(root, env);
+      expect(env).toEqual({ PASEO_HOME: home });
+      const config = path.join(home, "config.json");
+      expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({
+        version: 1,
+        daemon: { listen: `unix://${home}/daemon.sock`, relay: { enabled: false } },
+      });
+      writeFileSync(config, '{"version":1,"daemon":{"listen":"127.0.0.1:18442"}}');
+      configureDevHome(root, env);
+      expect(JSON.parse(readFileSync(config, "utf8")).daemon.listen).toBe("127.0.0.1:18442");
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  });
+  const pairing = {
+    ip: "192.0.2.10",
+    port: 18443,
+    certificateSha256: "a".repeat(64),
+    accessToken: "b".repeat(64),
+  };
+  it("pairs only a literal IP and preserves the route on that origin", () => {
+    const profile = parseDevProfile(JSON.stringify(pairing));
+    expect(devOrigin(profile)).toBe("https://192.0.2.10:18443");
+    expect(devRendererUrl(profile, "/h/1?x=y")).toBe("https://192.0.2.10:18443/h/1?x=y");
+    for (const override of [
+      { ip: "dev.example.com" },
+      { ip: "127.0.0.1@evil.com" },
+      { port: 0 },
+      { port: 65536 },
+      { certificateSha256: "" },
+      { accessToken: "invalid" },
+    ]) {
+      expect(() => parseDevProfile(JSON.stringify({ ...pairing, ...override }))).toThrow();
+    }
+    expect(() => devRendererUrl(profile, "//untrusted.example")).toThrow();
+  });
+  it("restricts the pairing secret to HTTPS assets and the exact WSS hot socket", () => {
+    expect(isDevResource(pairing, "https://192.0.2.10:18443/index.bundle?dev=true")).toBe(true);
+    expect(isDevResource(pairing, "wss://192.0.2.10:18443/hot")).toBe(true);
+    for (const url of [
+      "https://192.0.2.100:18443",
+      "http://192.0.2.10:18443",
+      "https://192.0.2.10:8443",
+      "ws://192.0.2.10:18443/hot",
+      "wss://192.0.2.10:18443/ws",
+      "https://192.0.2.10:18443@evil.com",
+      "paseo://app/",
+    ]) {
+      expect(isDevResource(pairing, url)).toBe(false);
+    }
+  });
 });

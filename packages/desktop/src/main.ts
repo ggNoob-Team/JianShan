@@ -12,7 +12,7 @@ import { inheritLoginShellEnv } from "./login-shell-env.js";
 import { createBrowserProfileCatalog } from "./features/browser-profile-catalog.js";
 import path from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
 import {
   app,
@@ -61,6 +61,8 @@ import { createExternalUrlOpener } from "./features/opener.js";
 import { createBrowserCaptureService } from "./features/browser-capture.js";
 import { registerEditorTargetHandlers } from "./features/editor-targets/ipc.js";
 import { resolveAppIconPath } from "./features/stamped-icon.js";
+import { configureDevHome, DEV_PRODUCT_NAME } from "./features/dev-home.js";
+import type { DevEdition } from "./features/dev-renderer.js";
 import { setupApplicationMenu } from "./features/menu.js";
 import {
   BROWSER_NEW_TAB_REQUEST_EVENT,
@@ -136,8 +138,16 @@ import { APP_PRIVILEGED_SCHEME, APP_SCHEME, createAppProtocolHandler } from "./a
 const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
 const PASEO_DEBUG = process.env.PASEO_DEBUG === "1";
 const DISABLE_SINGLE_INSTANCE_LOCK = process.env.PASEO_DISABLE_SINGLE_INSTANCE_LOCK === "1";
-const APP_NAME = process.env.PASEO_TEST_APP_NAME?.trim() || "QianDaoLake";
-const FORCED_USER_DATA_DIR = process.env.PASEO_ELECTRON_USER_DATA_DIR?.trim();
+// Read the packaged product identity before setName. A URL or environment flag cannot switch a stable build to Dev.
+const IS_DEV_EDITION = app.isPackaged && app.name === DEV_PRODUCT_NAME;
+const devRoot = IS_DEV_EDITION ? homedir() : null;
+let devEdition: DevEdition | undefined;
+const APP_NAME = IS_DEV_EDITION
+  ? DEV_PRODUCT_NAME
+  : process.env.PASEO_TEST_APP_NAME?.trim() || "QianDaoLake";
+const FORCED_USER_DATA_DIR = devRoot
+  ? path.join(devRoot, "Library", "Application Support", DEV_PRODUCT_NAME)
+  : process.env.PASEO_ELECTRON_USER_DATA_DIR?.trim();
 const DESKTOP_WINDOW_CHROME_MODE = resolveDesktopWindowChromeMode({
   platform: process.platform,
   override: process.env.PASEO_DESKTOP_WINDOW_CONTROLS,
@@ -438,6 +448,9 @@ ipcMain.handle("paseo:get-pending-open-project", (event) => {
 });
 
 ipcMain.handle("paseo:agent-navigation:ready", (event) => {
+  if (devEdition?.preview && event.senderFrame === event.sender.mainFrame) {
+    devEdition.preview.ready(event.sender.id);
+  }
   return internalNavigationInbox.windowReady(event.sender.id);
 });
 
@@ -882,6 +895,7 @@ async function createWindow(
       mode: DESKTOP_WINDOW_CHROME_MODE,
     }),
     webPreferences: {
+      ...(devEdition?.preview ? { session: devEdition.preview.session } : {}),
       preload: getPreloadPath(),
       additionalArguments: [
         windowChromeModeArgument(DESKTOP_WINDOW_CHROME_MODE),
@@ -907,7 +921,8 @@ async function createWindow(
       isMainFrame &&
       !isSameDocument &&
       APP_TRUSTED_ORIGIN !== null &&
-      extractOrigin(url) === APP_TRUSTED_ORIGIN
+      (extractOrigin(url) === APP_TRUSTED_ORIGIN ||
+        extractOrigin(url) === devEdition?.preview?.origin)
     ) {
       internalNavigationInbox.windowLoading(webContentsId);
       desktopAttachments.windowLoading(webContentsId);
@@ -947,6 +962,7 @@ async function createWindow(
     },
   });
   mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (devEdition?.preview && extractOrigin(url) === devEdition.preview.origin) return;
     externalUrlOpener.handleWillNavigate(
       event,
       url,
@@ -1030,18 +1046,30 @@ async function createWindow(
     showOnLoad: process.platform === "linux",
   });
 
+  await loadWindowRenderer(mainWindow, options.initialRoute);
+  return mainWindow;
+}
+
+async function loadWindowRenderer(
+  mainWindow: BrowserWindow,
+  initialRoute?: string | null,
+): Promise<void> {
   if (!app.isPackaged) {
     const { loadReactDevTools } = await import("./features/react-devtools.js");
     await loadReactDevTools();
-    const initialUrl = options.initialRoute
-      ? new URL(options.initialRoute, `${DEV_SERVER_URL}/`).toString()
+    const initialUrl = initialRoute
+      ? new URL(initialRoute, `${DEV_SERVER_URL}/`).toString()
       : DEV_SERVER_URL;
     await mainWindow.loadURL(initialUrl);
-    return mainWindow;
+    return;
   }
 
-  await mainWindow.loadURL(`${APP_SCHEME}://app${options.initialRoute ?? "/"}`);
-  return mainWindow;
+  const bundledUrl = `${APP_SCHEME}://app${initialRoute ?? "/"}`;
+  if (devEdition?.preview) {
+    await devEdition.preview.load(mainWindow, initialRoute, bundledUrl);
+  } else {
+    await mainWindow.loadURL(bundledUrl);
+  }
 }
 
 function ownedDesktopWindow(win: BrowserWindow): OwnedDesktopWindow<PaseoInternalLinkTarget> {
@@ -1161,6 +1189,7 @@ async function runCliPassthroughIfRequested(): Promise<boolean> {
   }
 
   try {
+    if (devRoot) configureDevHome(devRoot, process.env);
     const exitCode = await runPassthroughCli(cliArgs);
     app.exit(exitCode);
   } catch (error) {
@@ -1179,6 +1208,12 @@ async function bootstrap(): Promise<void> {
 
   await app.whenReady();
   try {
+    if (devRoot) {
+      configureDevHome(devRoot, process.env);
+      app.dock?.setBadge("DEV");
+      const { setupDevEdition } = await import("./features/dev-renderer.js");
+      devEdition = await setupDevEdition();
+    }
     const { initializeDefaultPaseoHome, resolvePaseoHome } =
       await import("@getpaseo/server/daemon-control");
     await initializeDefaultPaseoHome(resolvePaseoHome(), (message) => log.info(message));
@@ -1190,13 +1225,15 @@ async function bootstrap(): Promise<void> {
     throw error;
   }
 
-  installAppSessionPermissions(session.defaultSession, {
+  const rendererSession = devEdition?.preview?.session ?? session.defaultSession;
+  installAppSessionPermissions(rendererSession, {
+    pairedOrigin: devEdition?.preview?.origin,
     trustedOrigin: APP_TRUSTED_ORIGIN,
     externalProtocolPolicy,
     resolveParentWindow: (contents) => BrowserWindow.fromWebContents(contents),
   });
 
-  protocol.handle(
+  rendererSession.protocol.handle(
     APP_SCHEME,
     createAppProtocolHandler({
       appDistDir: getAppDistDir(),
@@ -1206,6 +1243,7 @@ async function bootstrap(): Promise<void> {
 
   await applyAppIcon();
   setupApplicationMenu({
+    devMenu: devEdition?.menu,
     onNewWindow: () => {
       void desktopWindowOwner.openAdditional().catch((error) => {
         log.error("[window] failed to create window from menu", error);
