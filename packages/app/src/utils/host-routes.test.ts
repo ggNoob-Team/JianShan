@@ -14,6 +14,9 @@ import {
   encodeFilePathForPathSegment,
   encodeWorkspaceIdForPathSegment,
   buildClientHostSettingsRoute,
+  buildSettingsSectionRoute,
+  buildSettingsHostSectionRoute,
+  isHostSectionSlug,
   isSettingsSectionSlug,
   SETTINGS_SECTION_SLUGS,
   normalizeHostSectionSlug,
@@ -266,12 +269,20 @@ describe("host settings section slugs", () => {
     expect(normalizeHostSectionSlug("daemon")).toBe("daemon");
   });
 
-  it("maps old host settings sections to their new names", () => {
-    expect(normalizeHostSectionSlug("pair-device")).toBe("devices");
-    expect(normalizeHostSectionSlug("agents")).toBe("tools");
+  it.each(["host", "connections", "pair-device", "agents", "metadata"] as const)(
+    "preserves the dedicated %s page and the selected host",
+    (section) => {
+      expect(isHostSectionSlug(section)).toBe(true);
+      expect(normalizeHostSectionSlug(section)).toBe(section);
+      expect(buildSettingsHostSectionRoute("host a", section)).toBe(
+        `/settings/hosts/host%20a/${section}`,
+      );
+    },
+  );
+
+  it("still routes the old orchestration link to tools", () => {
     expect(normalizeHostSectionSlug("orchestration")).toBe("tools");
-    expect(normalizeHostSectionSlug("metadata")).toBe("workspaces");
-    expect(normalizeHostSectionSlug("host")).toBe("daemon");
+    expect(normalizeHostSectionSlug("unknown")).toBeNull();
   });
 });
 
@@ -287,15 +298,22 @@ describe("settings section slugs", () => {
     expect(buildClientHostSettingsRoute("host a")).toBe("/settings/device-hosts/host%20a");
   });
 
-  it("maps legacy app settings sections to their consolidated sections", () => {
-    expect(normalizeSettingsSectionSlug("terminal")).toBe("chat");
-    expect(normalizeSettingsSectionSlug("browser")).toBe("chat");
-    expect(normalizeSettingsSectionSlug("editor")).toBe("chat");
-    expect(normalizeSettingsSectionSlug("files")).toBe("chat");
-    expect(normalizeSettingsSectionSlug("integrations")).toBe("general");
-    expect(normalizeSettingsSectionSlug("permissions")).toBe("notifications");
-    expect(normalizeSettingsSectionSlug("diagnostics")).toBe("about");
-  });
+  it.each([
+    "terminal",
+    "browser",
+    "editor",
+    "files",
+    "integrations",
+    "permissions",
+    "diagnostics",
+  ] as const)(
+    "keeps %s directly addressable instead of redirecting to a combined page",
+    (section) => {
+      expect(isSettingsSectionSlug(section)).toBe(true);
+      expect(normalizeSettingsSectionSlug(section)).toBe(section);
+      expect(buildSettingsSectionRoute(section)).toBe(`/settings/${section}`);
+    },
+  );
 
   it("no longer treats daemon as a valid app-level settings section", () => {
     expect(isSettingsSectionSlug("daemon")).toBe(false);

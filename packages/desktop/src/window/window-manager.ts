@@ -10,6 +10,7 @@ import {
 } from "electron";
 import { classifyLink } from "@getpaseo/protocol/link-classification";
 
+import { isSimplifiedChinese } from "../features/app-name.js";
 import type { WindowState, WindowStateStore } from "../settings/window-state.js";
 import type { DesktopWindowChromeMode } from "./chrome.js";
 
@@ -321,19 +322,23 @@ export function setupWindowStatePersistence(win: BrowserWindow, store: WindowSta
 }
 
 export interface StandardContextMenuOptions {
+  locale?: string;
   onOpenLink?: (url: string) => void;
   /** Restrict context-menu link actions to HTTP(S) only (used for untrusted browser webviews). */
   httpOnlyLinks?: boolean;
 }
 
-function getContextMenuOpenLinkLabel(kind: "web" | "external-protocol" | "internal"): string {
+function getContextMenuOpenLinkLabel(
+  kind: "web" | "external-protocol" | "internal",
+  locale = "en",
+): string {
   if (kind === "internal") {
-    return "Open Link in Paseo";
+    return isSimplifiedChinese(locale) ? "在千岛湖中打开链接" : "Open Link in QianDaoLake";
   }
   if (kind === "external-protocol") {
-    return "Open Link in External App";
+    return isSimplifiedChinese(locale) ? "在外部应用中打开链接" : "Open Link in External App";
   }
-  return "Open Link in Browser";
+  return isSimplifiedChinese(locale) ? "在浏览器中打开链接" : "Open Link in Browser";
 }
 
 export function buildStandardContextMenuItems(
@@ -369,7 +374,7 @@ export function buildStandardContextMenuItems(
       (!options.httpOnlyLinks &&
         (classified.kind === "external-protocol" || classified.kind === "internal"));
     if (allowedLink) {
-      const openLabel = getContextMenuOpenLinkLabel(classified.kind);
+      const openLabel = getContextMenuOpenLinkLabel(classified.kind, options.locale);
       if (options.onOpenLink) {
         const targetUrl = classified.url;
         const onOpenLink = options.onOpenLink;
@@ -422,7 +427,10 @@ export function setupDefaultContextMenu(
 ): void {
   win.webContents.on("context-menu", (_event, params) => {
     const menu = Menu.buildFromTemplate(
-      buildStandardContextMenuItems(win.webContents, params, options),
+      buildStandardContextMenuItems(win.webContents, params, {
+        locale: app.getLocale(),
+        ...options,
+      }),
     );
     menu.popup({ window: win });
   });

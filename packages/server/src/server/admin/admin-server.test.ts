@@ -67,7 +67,11 @@ describe("admin server", () => {
     const page = await fetch(handle.url);
     expect(page.status).toBe(200);
     const pageHtml = await page.text();
-    expect(pageHtml).toContain("见山管理台");
+    expect(pageHtml).toContain("千岛湖管理台");
+    expect(pageHtml).toContain('src="/lake.svg"');
+    const icon = await fetch(new URL("/lake.svg", handle.url));
+    expect(icon.headers.get("content-type")).toContain("image/svg+xml");
+    expect(await icon.text()).toContain('viewBox="0 0 700 700"');
     expect(pageHtml).toContain('id="role-access-role"');
 
     const roleScript = await fetch(new URL("/app.js", handle.url));
@@ -179,7 +183,7 @@ describe("admin server", () => {
 
     const page = await fetch(new URL("/team", handle.url));
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain("见山 · 团队管理");
+    expect(await page.text()).toContain("千岛湖 · 团队管理");
 
     const team = await fetch(new URL("/api/team/public", handle.url));
     expect(team.status).toBe(200);

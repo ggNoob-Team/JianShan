@@ -1,36 +1,36 @@
 ---
-title: 什么是 Paseo
+title: 什么是千岛湖
 description: 一个开源的 Agent 开发环境，通过桌面端、移动端、网页端和 CLI 在并行工作区中运行编程 Agent。
-nav: 什么是 Paseo
+nav: 什么是千岛湖
 ---
 
-# 什么是 Paseo {#what-is-paseo}
+# 什么是千岛湖 {#what-is-qiandaolake}
 
-Paseo 是一个开源的 Agent 开发环境，直接在你自己的机器上运行编程 Agent。
+千岛湖是一个开源的 Agent 开发环境，直接在你自己的机器上运行编程 Agent。
 
 你的代码、凭据和 Agent 运行时始终留在你的笔记本电脑或服务器上，同时桌面端、移动端、网页端和 CLI 客户端可以随时随地连接。在[安装](/docs/installation)中选择适合的桌面端、移动端、服务器或容器部署方式。
 
 千岛湖（QianDaoLake）基于 Paseo 开发。[配置和本地状态](/docs/configuration#where-configuration-lives)保存在 `PASEO_HOME` 下，默认为 `~/.qiandaolake`。
 
-## Paseo 能做什么 {#what-paseo-does}
+## 千岛湖能做什么 {#what-qiandaolake-does}
 
 **并行工作区与 Git worktree**。为相互独立的任务分配各自的[工作区](/docs/workspaces)与隔离的 [Git worktree](/docs/worktrees)，让多个 Agent 同时编辑代码而不产生文件冲突。你可以并排比较不同的实现方案，自动化每个 worktree 的初始化与开发服务器端口分配，并在归档时自动清理资源。
 
-**沿用你自己的编程 Agent 与凭据**。Paseo 封装你已安装并登录的编程 Agent，例如 Claude Code、Codex 和 OpenCode，同时支持数十个其他原生和 ACP [Provider](/docs/providers)。会话保留你现有的订阅、API 密钥、配置、技能和 MCP 服务器，你也可以通过[语音](/docs/voice)在本地或云端听写提示词。
+**沿用你自己的编程 Agent 与凭据**。千岛湖封装你已安装并登录的编程 Agent，例如 Claude Code、Codex 和 OpenCode，同时支持数十个其他原生和 ACP [Provider](/docs/providers)。会话保留你现有的订阅、API 密钥、配置、技能和 MCP 服务器，你也可以通过[语音](/docs/voice)在本地或云端听写提示词。
 
 **从提示词到测试都在一个工作区完成**。在分栏布局中将 Agent 会话、文件编辑器、diff、PR 上下文、终端和内置[桌面浏览器](/docs/browser)放在一起。你可以运行应用、检查实时页面、评论 diff，并直接要求 Agent 修改，无需在不同工具之间切换。
 
-**为自动化与扩展而构建**。通过 [CLI](/docs/cli) 在任意 shell 中自动化管理工作区与会话，使用[编排](/docs/orchestration)跨 Provider 委派任务，或借助[定时任务](/docs/schedules)运行周期性工作。你可以通过内置 [MCP 服务器](/docs/mcp)连接外部工具，使用 [TypeScript SDK](/docs/sdk) 编写自定义工作流，借助[插件](/docs/plugins)扩展应用和服务器，或使用 [Paseo Hub](/docs/hub) 从 GitHub、Linear、Slack 和 Discord 触发运行。
+**为自动化与扩展而构建**。通过 [CLI](/docs/cli) 在任意 shell 中自动化管理工作区与会话，使用[编排](/docs/orchestration)跨 Provider 委派任务，或借助[定时任务](/docs/schedules)运行周期性工作。你可以通过内置 [MCP 服务器](/docs/mcp)连接外部工具，使用 [TypeScript SDK](/docs/sdk) 编写自定义工作流，借助[插件](/docs/plugins)扩展应用和服务器，或使用 [千岛湖 Hub](/docs/hub) 从 GitHub、Linear、Slack 和 Discord 触发运行。
 
-**默认开源且注重隐私**。Paseo 基于 Apache-2.0 许可开源，不收集遥测数据，不包含跟踪代码，也不要求注册 Paseo 账号。所有连接模式与信任边界均记录在[安全概览](/docs/security)中。
+**默认开源且注重隐私**。千岛湖基于 Apache-2.0 许可开源，不收集遥测数据，不包含跟踪代码，也不要求注册千岛湖账号。所有连接模式与信任边界均记录在[安全概览](/docs/security)中。
 
 ## 客户端与服务器 {#client-and-server}
 
-Paseo 采用客户端-服务器架构。
+千岛湖采用客户端-服务器架构。
 
-**服务器**（Paseo daemon）运行在存放代码的机器上，例如你的笔记本电脑、远程开发机或 [Docker](/docs/server/docker) 主机。它管理你的工作区、Agent 会话、终端和工作区脚本，因此关闭客户端或切换设备后，正在运行的工作仍会继续。
+**服务器**（千岛湖 daemon）运行在存放代码的机器上，例如你的笔记本电脑、远程开发机或 [Docker](/docs/server/docker) 主机。它管理你的工作区、Agent 会话、终端和工作区脚本，因此关闭客户端或切换设备后，正在运行的工作仍会继续。
 
-**Paseo 桌面应用**将本地服务器和桌面客户端打包成一个开箱即用的应用，会自动启动并管理 daemon，让你无需手动运行服务器。
+**千岛湖桌面应用**将本地服务器和桌面客户端打包成一个开箱即用的应用，会自动启动并管理 daemon，让你无需手动运行服务器。
 
 任意**客户端**都可以同时连接一台或多台服务器：
 
@@ -43,7 +43,7 @@ Paseo 采用客户端-服务器架构。
 
 ## 核心概念 {#core-concepts}
 
-Paseo 通过四个核心概念组织工作与扩展能力：
+千岛湖通过四个核心概念组织工作与扩展能力：
 
 - **项目**：注册在服务器上的目录或 Git 仓库。
 - **工作区**：项目内一个具体的工作目录，可以指向项目目录本身，也可以指向一个 Git worktree。

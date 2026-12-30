@@ -9,8 +9,6 @@ import { StartupSplashScreen } from "@/screens/startup-splash-screen";
 import {
   buildSettingsHostSectionRoute,
   buildSettingsRoute,
-  buildSettingsSectionRoute,
-  isSettingsSectionSlug,
   normalizeSettingsSectionSlug,
   type SettingsSectionSlug,
 } from "@/utils/host-routes";
@@ -50,10 +48,6 @@ export default function SettingsSectionRoute() {
         <SettingsDaemonRedirect />
       </HostRouteBootstrapBoundary>
     );
-  }
-
-  if (normalized && !isSettingsSectionSlug(rawSection)) {
-    return <Redirect href={buildSettingsSectionRoute(normalized)} />;
   }
 
   return <LazySettingsScreen view={view} />;

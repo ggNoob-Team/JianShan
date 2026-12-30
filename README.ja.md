@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
+  <img src="packages/website/public/logo.svg" width="64" height="64" alt="QianDaoLake logo">
 </p>
 
-<h1 align="center">Paseo</h1>
+<h1 align="center">QianDaoLake</h1>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -32,11 +32,11 @@
 <p align="center">Claude Code、Codex、Copilot、OpenCode、Pi のエージェントを、ひとつのインターフェースで。</p>
 
 <p align="center">
-  <img src="https://paseo.sh/hero-mockup.png" alt="Paseo アプリのスクリーンショット" width="100%">
+  <img src="https://paseo.sh/hero-mockup.png" alt="QianDaoLake アプリのスクリーンショット" width="100%">
 </p>
 
 <p align="center">
-  <img src="https://paseo.sh/mobile-mockup.png" alt="Paseo モバイルアプリ" width="100%">
+  <img src="https://paseo.sh/mobile-mockup.png" alt="QianDaoLake モバイルアプリ" width="100%">
 </p>
 
 > [!NOTE]
@@ -51,7 +51,7 @@
 - **マルチプロバイダー:** Claude Code、Codex、Copilot、OpenCode、Pi を同一のインターフェースで利用。タスクに合ったモデルを選べます。
 - **音声コントロール:** 音声モードでタスクを口述したり問題を話し合ったりできます。ハンズフリーが必要なときに便利です。
 - **クロスデバイス:** iOS、Android、デスクトップ、Web、CLI に対応。机で作業を始め、スマートフォンで確認し、ターミナルから自動化できます。
-- **プライバシー優先:** Paseo にはテレメトリー・トラッキング・強制ログインは一切ありません。
+- **プライバシー優先:** QianDaoLake にはテレメトリー・トラッキング・強制ログインは一切ありません。
 
 ## スポンサー
 
@@ -69,7 +69,7 @@
 
 ## はじめかた
 
-Paseo はコーディングエージェントを管理するローカルサーバー（デーモン）を起動します。デスクトップアプリ・モバイルアプリ・Web アプリ・CLI などのクライアントがこのデーモンに接続します。
+QianDaoLake はコーディングエージェントを管理するローカルサーバー（デーモン）を起動します。デスクトップアプリ・モバイルアプリ・Web アプリ・CLI などのクライアントがこのデーモンに接続します。
 
 ### 前提条件
 
@@ -89,7 +89,7 @@ Paseo はコーディングエージェントを管理するローカルサー�
 
 ### CLI / ヘッドレス
 
-CLI をインストールして Paseo を起動します。
+CLI をインストールして QianDaoLake を起動します。
 
 ```bash
 npm install -g @getpaseo/cli
@@ -123,7 +123,7 @@ paseo --host workstation.local:6767 run "run the full test suite"
 
 ## スキル
 
-スキルはエージェントに Paseo を使って他のエージェントをオーケストレーションする方法を教えます。
+スキルはエージェントに QianDaoLake を使って他のエージェントをオーケストレーションする方法を教えます。
 
 ```bash
 npx skills add getpaseo/paseo
@@ -139,7 +139,7 @@ npx skills add getpaseo/paseo
 
 モノレポのパッケージ構成：
 
-- `packages/server`: Paseo デーモン（エージェントプロセスのオーケストレーション、WebSocket API、MCP サーバー）
+- `packages/server`: QianDaoLake デーモン（エージェントプロセスのオーケストレーション、WebSocket API、MCP サーバー）
 - `packages/app`: Expo クライアント（iOS、Android、Web）
 - `packages/cli`: デーモンおよびエージェントワークフロー向け `paseo` CLI
 - `packages/desktop`: Electron デスクトップアプリ

@@ -3,7 +3,7 @@ import { expect, test, waitForHydration, type Page } from "./fixtures";
 async function openHub(page: Page, width = 1024) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/hub");
-  await expect(page.getByRole("heading", { name: "Paseo Hub", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "QianDaoLake Hub", level: 1 })).toBeVisible();
 }
 
 async function tabIntoNextPreview(page: Page) {

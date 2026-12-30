@@ -43,7 +43,7 @@ test.describe("server-rendered Chinese pages", () => {
     await page.goto("/zh-CN/docs/cli");
 
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-    await expect(page).toHaveTitle("CLI 指南 - Paseo 文档");
+    await expect(page).toHaveTitle("CLI 指南 - 千岛湖文档");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/CLI 指南$/);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href",
@@ -64,6 +64,9 @@ test.describe("server-rendered Chinese pages", () => {
     await page.goto("/docs/cli");
 
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("link", { name: "QianDaoLake", exact: true }).first()).toHaveText(
+      "QianDaoLake",
+    );
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/The CLI$/);
   });
 
@@ -77,8 +80,19 @@ test.describe("server-rendered Chinese pages", () => {
   test("show the app's Chinese labels in the homepage mockup", async ({ page }) => {
     await page.goto("/zh-CN");
 
+    await expect(page.getByRole("link", { name: "千岛湖", exact: true }).first()).toHaveText(
+      "千岛湖",
+    );
+    await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute(
+      "content",
+      "千岛湖",
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      "https://paseo.sh/og-image.zh-CN.png",
+    );
     const mockup = page.getByRole("img", {
-      name: "Paseo 桌面应用，并排打开了编程 Agent、一段对话和一份代码 diff",
+      name: "千岛湖桌面应用，并排打开了编程 Agent、一段对话和一份代码 diff",
     });
     await expect(mockup).toContainText("新建工作区");
     await expect(mockup).toContainText("待查看");

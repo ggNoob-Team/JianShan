@@ -3,7 +3,6 @@ import { useMemo } from "react";
 import { HostRouteBootstrapBoundary } from "@/components/host-route-bootstrap-boundary";
 import { LazySettingsScreen } from "@/screens/lazy-settings-screen";
 import {
-  buildClientHostSettingsRoute,
   buildSettingsHostSectionRoute,
   isHostSectionSlug,
   normalizeHostSectionSlug,
@@ -16,10 +15,6 @@ export default function SettingsHostSectionRoute() {
   const normalized = normalizeHostSectionSlug(rawSection);
   const section = normalized ?? "daemon";
   const view = useMemo(() => ({ kind: "host" as const, serverId, section }), [serverId, section]);
-
-  if (rawSection === "connections" && serverId) {
-    return <Redirect href={buildClientHostSettingsRoute(serverId)} />;
-  }
 
   if (normalized && !isHostSectionSlug(rawSection) && serverId) {
     return <Redirect href={buildSettingsHostSectionRoute(serverId, normalized)} />;

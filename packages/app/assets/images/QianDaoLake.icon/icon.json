@@ -1,13 +1,13 @@
 {
   "fill": {
-    "solid": "srgb:0.02353,0.10196,0.07059,1.00000"
+    "solid": "srgb:0.02353,0.16863,0.23529,1.00000"
   },
   "groups": [
     {
       "layers": [
         {
-          "image-name": "mountains.svg",
-          "name": "mountains"
+          "image-name": "lake.svg",
+          "name": "lake"
         }
       ],
       "shadow": {

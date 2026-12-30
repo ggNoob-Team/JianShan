@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { desktopDisplayName } from "../features/app-name.js";
 
 import {
   applyMacWindowControlsUpdate,
@@ -17,6 +18,13 @@ function hasOpenLinkAction(items: ReturnType<typeof buildStandardContextMenuItem
 }
 
 describe("window-manager", () => {
+  it("localizes the desktop edition without renaming other installations", () => {
+    expect(desktopDisplayName("QianDaoLake", "zh-CN")).toBe("千岛湖");
+    expect(desktopDisplayName("QianDaoLake Dev", "zh-Hans")).toBe("千岛湖 Dev");
+    expect(desktopDisplayName("QianDaoLake", "en-US")).toBe("QianDaoLake");
+    expect(desktopDisplayName("Custom", "zh-CN")).toBe("Custom");
+  });
+
   describe("readBadgeCount", () => {
     it("returns valid non-negative integers", () => {
       expect(readBadgeCount(0)).toBe(0);
@@ -191,7 +199,13 @@ describe("window-manager", () => {
         { ...(baseParams as object), linkURL: "paseo://h/s1/agent/a1" } as never,
         { onOpenLink },
       );
-      expect(internalItems[0]?.label).toBe("Open Link in Paseo");
+      expect(internalItems[0]?.label).toBe("Open Link in QianDaoLake");
+      const chineseItems = buildStandardContextMenuItems(
+        fakeContents,
+        { ...(baseParams as object), linkURL: "paseo://h/s1/agent/a1" } as never,
+        { onOpenLink, locale: "zh-CN" },
+      );
+      expect(chineseItems[0]?.label).toBe("在千岛湖中打开链接");
       (internalItems[0]?.click as (() => void) | undefined)?.();
 
       expect(opened).toEqual([

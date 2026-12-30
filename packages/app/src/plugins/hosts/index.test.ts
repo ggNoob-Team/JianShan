@@ -150,8 +150,8 @@ describe("plugin host access", () => {
   it("rejects unknown and disconnected targets without falling through to another host", () => {
     const h = registry();
     h.snapshots.set("a", { connectionStatus: "online", client: connection("a") });
-    expect(() => h.runtime.getPaseoClient("missing")).toThrow("Unknown Paseo host: missing");
-    expect(() => h.runtime.getPaseoClient("b")).toThrow("Paseo host is disconnected: b");
+    expect(() => h.runtime.getPaseoClient("missing")).toThrow("Unknown QianDaoLake host: missing");
+    expect(() => h.runtime.getPaseoClient("b")).toThrow("QianDaoLake host is disconnected: b");
     h.lifetime.abort();
   });
 
@@ -180,7 +180,7 @@ describe("plugin host access", () => {
     h.snapshots.set("b", { connectionStatus: "offline", client: null });
     h.publish();
     expect(() => h.runtime.getPaseoClient("b")).toThrow("disconnected");
-    expect(() => api.config.get()).toThrow("Paseo host is disconnected: b");
+    expect(() => api.config.get()).toThrow("QianDaoLake host is disconnected: b");
     await expect.poll(() => firstClient.activeObservations()).toBe(0);
 
     // Reconnect with a new DaemonClient C2 preserves the same API and routes calls & subscriptions to C2.
@@ -210,9 +210,9 @@ describe("plugin host access", () => {
     h.snapshots.delete("b");
     h.publish();
     expect(() => api.agents.subscribe(ignoreUpdate)).toThrow("disposed");
-    expect(() => api.config.get()).toThrow("Paseo client is released: b");
+    expect(() => api.config.get()).toThrow("QianDaoLake client is released: b");
     await expect.poll(() => thirdClient.activeObservations()).toBe(0);
-    expect(() => h.runtime.getPaseoClient("b")).toThrow("Unknown Paseo host: b");
+    expect(() => h.runtime.getPaseoClient("b")).toThrow("Unknown QianDaoLake host: b");
 
     h.lifetime.abort();
     expect(() => h.runtime.getPaseoClient("a")).toThrow("Plugin has stopped");
@@ -228,7 +228,7 @@ it("reacquires a fresh API after explicit disposal without affecting a later bor
   const second = h.runtime.getPaseoClient("b");
   expect(second).not.toBe(first);
   expect(() => second.agents.subscribe(ignoreUpdate)).not.toThrow();
-  expect(() => first.config.get()).toThrow("Paseo client is released: b");
+  expect(() => first.config.get()).toThrow("QianDaoLake client is released: b");
   await first.dispose();
   expect(h.runtime.getPaseoClient("b")).toBe(second);
   h.lifetime.abort();

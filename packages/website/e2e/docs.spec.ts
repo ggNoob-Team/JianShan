@@ -29,8 +29,8 @@ test("reads one product's docs at a time, deep-links collapsible reference entri
   await recordClipboard(page);
   await openDoc(page, "/docs/cli");
 
-  await test.step("shows Paseo's pages with the current one marked", async () => {
-    await expect(productSwitcher(page)).toHaveAccessibleName("Product: Paseo");
+  await test.step("shows QianDaoLake's pages with the current one marked", async () => {
+    await expect(productSwitcher(page)).toHaveAccessibleName("Product: QianDaoLake");
     await expect(sidebar(page).getByRole("link", { name: "The CLI" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -50,8 +50,8 @@ test("reads one product's docs at a time, deep-links collapsible reference entri
   await test.step("works the 2-product menu from the keyboard", async () => {
     await productSwitcher(page).press("Enter");
     await expect(page.getByRole("menuitemradio")).toHaveCount(2);
-    await expect(product(page, "Paseo")).toBeFocused();
-    await expect(product(page, "Paseo")).toHaveAttribute("aria-checked", "true");
+    await expect(product(page, "QianDaoLake")).toBeFocused();
+    await expect(product(page, "QianDaoLake")).toHaveAttribute("aria-checked", "true");
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
@@ -79,7 +79,7 @@ test("reads one product's docs at a time, deep-links collapsible reference entri
 
   await test.step("keeps the right outline, omits empty eyebrow on opening pages, and redirects legacy paths and fragments", async () => {
     await openDoc(page, "/docs");
-    await expectDoc(page, "/docs", "What is Paseo");
+    await expectDoc(page, "/docs", "What is QianDaoLake");
     await expect(page.getByRole("navigation", { name: "On this page" })).toBeVisible();
     // No eyebrow paragraph (empty or otherwise) precedes the H1 on unheaded opening pages.
     await expect(page.getByRole("main").locator("p:empty")).toHaveCount(0);

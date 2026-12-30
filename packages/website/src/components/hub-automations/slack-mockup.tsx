@@ -116,7 +116,7 @@ function SlackSidebar() {
     >
       <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2.5">
         <div className="flex items-center gap-1 text-[13.5px] font-bold text-[#F8F8F8]">
-          <span>Paseo</span>
+          <span>{t("common.appName")}</span>
           <ChevronDown className="h-3.5 w-3.5 text-[#ABABAD]" />
         </div>
         <SquarePen className="h-3.5 w-3.5 text-[#ABABAD]" />

@@ -171,7 +171,7 @@ function DiscordSidebar() {
       className="hidden flex-col border-r border-[#1F2023] bg-[#2B2D31] md:flex"
     >
       <div className="border-b border-[#1F2023] px-3.5 py-2.5 text-[13.5px] font-bold text-[#F2F3F5]">
-        Paseo
+        {t("common.appName")}
       </div>
       <div className="space-y-0.5 px-2 py-3 text-[12.5px]">
         <p className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wide text-[#949BA4]">

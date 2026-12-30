@@ -29,7 +29,11 @@ import { HostIconGlyph } from "@/hosts/host-icon-glyph";
 import { resolveHostRefusal } from "@/hosts/host-refusal";
 import { useHostMutations, useHostRuntimeSnapshot, useHosts } from "@/runtime/host-runtime";
 import { HostAppearanceSection } from "@/screens/settings/host-appearance-section";
-import { HostConnectionError } from "@/screens/settings/host-page";
+import {
+  HostConnectionError,
+  HostNotFound,
+  HostOverviewSection,
+} from "@/screens/settings/host-page";
 import { useSessionStore } from "@/stores/session-store";
 import { settingsStyles } from "@/styles/settings";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
@@ -552,6 +556,52 @@ function RemoveClientHostSection({
         </AdaptiveModalSheet>
       ) : null}
     </SettingsSection>
+  );
+}
+
+// These entry points follow the host picker. Their settings still belong to this client.
+export function HostConnectionsPage({
+  serverId,
+  onAddHost,
+}: {
+  serverId: string;
+  onAddHost: () => void;
+}) {
+  const host = useHosts().find((entry) => entry.serverId === serverId);
+  const isLocalHost = useIsLocalDaemon(serverId);
+  if (!host) return <HostNotFound />;
+  return (
+    <View>
+      <HostConnectionError serverId={serverId} />
+      <ClientHostRoutesSection
+        key={serverId}
+        host={host}
+        isLocalHost={isLocalHost}
+        onAddHost={onAddHost}
+      />
+    </View>
+  );
+}
+
+export function HostOverviewPage({
+  serverId,
+  onHostRemoved,
+}: {
+  serverId: string;
+  onHostRemoved: () => void;
+}) {
+  const host = useHosts().find((entry) => entry.serverId === serverId);
+  const isLocalDaemon = useIsLocalDaemon(serverId);
+  if (!host) return <HostNotFound />;
+  return (
+    <View key={serverId}>
+      <HostOverviewSection host={host} isLocalDaemon={isLocalDaemon} />
+      <RemoveClientHostSection
+        host={host}
+        isLocalDaemon={isLocalDaemon}
+        onRemoved={onHostRemoved}
+      />
+    </View>
   );
 }
 

@@ -19,14 +19,15 @@ function useCurrentProduct() {
 }
 
 function HomeLink() {
+  const { t } = useTranslation();
   const localize = useLocalizePath();
   return (
     <Link
       to={localize("/")}
-      aria-label="Paseo"
+      aria-label={t("common.appName")}
       className="inline-flex items-center rounded-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-text"
     >
-      <PaseoLockup className="h-[22px] w-auto" />
+      <PaseoLockup name={t("common.appName")} className="h-[22px] w-auto" />
     </Link>
   );
 }

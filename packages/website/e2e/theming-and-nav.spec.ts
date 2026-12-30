@@ -15,13 +15,11 @@ async function openMobileMenu(page: Page) {
   return dialog;
 }
 
-function leftEdge(element: Element): number {
-  return element.getBoundingClientRect().left;
-}
-
-/** Where each drawer row's visible content starts (its first shown glyph, else its text), and its height. */
-function measureDrawerRows(rows: Element[]): { contentLeft: number; height: number }[] {
-  return rows.map((row) => {
+// Read all positions in one frame: the drawer can still be sliding in when it is visible.
+function measureDrawer(logo: Element) {
+  const dialog = logo.closest('[role="dialog"]');
+  if (!dialog) throw new Error("Brand link is outside the navigation drawer");
+  const rows = [...dialog.querySelectorAll("nav a, section a, section button")].map((row) => {
     const glyph = [...row.querySelectorAll("svg")].find((svg) => svg.getClientRects().length > 0);
     const text = document.createRange();
     text.selectNodeContents(row);
@@ -30,6 +28,7 @@ function measureDrawerRows(rows: Element[]): { contentLeft: number; height: numb
       height: row.getBoundingClientRect().height,
     };
   });
+  return { logoLeft: logo.getBoundingClientRect().left, rows };
 }
 
 async function installThemeFlashMonitor(page: Page) {
@@ -197,7 +196,7 @@ for (const viewport of [
       await waitForHydration(page);
 
       const header = page.locator("header").first();
-      const brand = header.getByRole("link", { name: "Paseo" });
+      const brand = header.getByRole("link", { name: "QianDaoLake" });
       const nav = header.getByRole("navigation", { name: "Primary navigation" });
       const github = header.getByRole("link", { name: /GitHub/ });
       const [headerBox, brandBox, navBox, githubBox] = await Promise.all([
@@ -264,10 +263,9 @@ test.describe("mobile navigation and docs drawers", () => {
     });
 
     await test.step("puts every row on one left rail at one height", async () => {
-      const logoLeft = await dialog.getByRole("link", { name: "Paseo" }).evaluate(leftEdge);
-      const rows = await dialog
-        .locator("nav a, section a, section button")
-        .evaluateAll(measureDrawerRows);
+      const { logoLeft, rows } = await dialog
+        .getByRole("link", { name: "QianDaoLake" })
+        .evaluate(measureDrawer);
       expect(rows.length).toBeGreaterThanOrEqual(9);
       for (const row of rows) {
         expect(Math.abs(row.contentLeft - logoLeft)).toBeLessThanOrEqual(1);

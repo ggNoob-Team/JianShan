@@ -19,7 +19,7 @@ import Copy from "lucide-react-native/icons/copy";
 import RotateCw from "lucide-react-native/icons/rotate-cw";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
-import { QIANDAOLAKE_LOGO_SVG_MARKUP, PaseoLogo } from "@/components/icons/paseo-logo";
+import { LakeAppIcon, QIANDAOLAKE_LOGO_SVG_MARKUP, PaseoLogo } from "@/components/icons/paseo-logo";
 import { Button } from "@/components/ui/button";
 import { getDesktopDaemonLogs, type DesktopDaemonLogs } from "@/desktop/daemon/desktop-daemon";
 import { TitlebarDragSurface } from "@/components/desktop/titlebar-drag-surface";
@@ -37,8 +37,8 @@ interface StartupSplashScreenProps {
 const DOCS_URL = "https://paseo.sh/docs";
 
 // On native this screen sits under the launch splash and takes over when it fades, so its logo
-// matches the launch logo: 135dp wide, which the glyph reaches at this SVG size.
-const LOGO_SIZE = isNative ? 182 : 96;
+// matches the 200dp launch tile’s 90% mark scale.
+const LOGO_SIZE = isNative ? 180 : 96;
 const SHIMMER_PEAK_WIDTH = 120;
 const SHIMMER_DURATION_MS = 1800;
 
@@ -275,10 +275,6 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[3],
     flexWrap: "wrap",
   },
-  logo: {
-    // Optical: the glyph sits right of the SVG's centre. The launch splash centres the glyph.
-    transform: [{ translateX: isNative ? -4 : 0 }],
-  },
   shimmerMask: {
     width: LOGO_SIZE,
     height: LOGO_SIZE,
@@ -391,9 +387,7 @@ export function StartupSplashScreen({ bootstrapState }: StartupSplashScreenProps
   if (!isError) {
     return (
       <TitlebarDragSurface testID="startup-splash" style={styles.container}>
-        <View style={styles.logo}>
-          <LogoShimmer />
-        </View>
+        <LogoShimmer />
       </TitlebarDragSurface>
     );
   }
@@ -407,7 +401,7 @@ export function StartupSplashScreen({ bootstrapState }: StartupSplashScreenProps
       >
         <View style={styles.errorContent}>
           <View style={styles.errorHeader}>
-            <PaseoLogo size={64} />
+            <LakeAppIcon size={64} />
             <Text style={styles.title}>{t("startup.errorTitle")}</Text>
           </View>
 

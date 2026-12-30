@@ -1,8 +1,9 @@
 {
   "id": "/",
-  "name": "QianDaoLake",
-  "short_name": "见山",
-  "description": "Monitor and control local AI coding agents from anywhere.",
+  "name": "千岛湖",
+  "short_name": "千岛湖",
+  "lang": "zh-CN",
+  "description": "随时随地查看和管理本机上的 AI 编程智能体。",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

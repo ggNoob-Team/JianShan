@@ -202,6 +202,13 @@ function findUntranslatedConnectionErrors(): string[] {
 }
 
 describe("translation resources", () => {
+  it("uses the localized product name throughout the Chinese UI", () => {
+    expect(zhCN.sidebar.help.appName).toBe("千岛湖");
+    expect(zhCN.onboarding.title).toBe("欢迎使用千岛湖");
+    expect(en.sidebar.help.appName).toBe("QianDaoLake");
+    expect(JSON.stringify(zhCN)).not.toMatch(/见山|JianShan|QianDaoLake|\bPaseo\b/);
+  });
+
   it("keeps all supported language keys in sync with English", () => {
     const englishKeys = canonicalKeys(en);
     expect(canonicalKeys(ar)).toEqual(englishKeys);
@@ -393,6 +400,7 @@ describe("translation resources", () => {
         "settings.host.terminalProfiles.argsPlaceholder",
         "settings.host.terminalProfiles.commandPlaceholder",
         "settings.host.terminalProfiles.namePlaceholder",
+        "settings.hostSections.agents",
         "settings.plugins.gallery.actions.sponsorPlatforms.buymeacoffee",
         "settings.plugins.gallery.details.platformNames.android",
         "settings.plugins.gallery.details.platformNames.ios",

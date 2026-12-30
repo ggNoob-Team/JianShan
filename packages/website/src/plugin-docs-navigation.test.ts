@@ -70,7 +70,7 @@ describe("docs products", () => {
 
   it("renders the Paseo sidebar with an unheaded opening section and zero duplicated labels", () => {
     expect(outline(sidebar("core", "en"))).toEqual([
-      "What is Paseo",
+      "What is QianDaoLake",
       "Installation",
       "Features",
       "  Workspaces",

@@ -63,23 +63,23 @@ export function SiteHeader() {
       <a
         href={localize("/")}
         onClick={closeMenu}
-        aria-label="Paseo"
+        aria-label={t("common.appName")}
         className="inline-flex items-center rounded-md text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <PaseoLockup className="h-[20px] w-auto" />
+        <PaseoLockup name={t("common.appName")} className="h-[20px] w-auto" />
       </a>
     ),
-    [closeMenu, localize],
+    [closeMenu, localize, t],
   );
 
   return (
     <header className="grid grid-cols-[1fr_auto] items-center gap-6 lg:grid-cols-[1fr_auto_1fr]">
       <a
         href={localize("/")}
-        aria-label="Paseo"
+        aria-label={t("common.appName")}
         className="inline-flex shrink-0 items-center justify-self-start rounded-md text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <PaseoLockup className="h-[22px] w-auto" />
+        <PaseoLockup name={t("common.appName")} className="h-[22px] w-auto" />
       </a>
 
       <nav aria-label={t("nav.primaryLabel")} className="hidden items-center gap-1 lg:flex">

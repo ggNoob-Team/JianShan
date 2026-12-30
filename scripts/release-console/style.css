@@ -227,15 +227,9 @@ code,
   letter-spacing: 0.14em;
 }
 .logo {
-  display: grid;
-  place-content: center;
-  color: #64e2c0;
-  background: linear-gradient(145deg, #24594e, #0b2024);
-  border: 1px solid #317765;
-  border-radius: 10px;
   width: 34px;
   height: 34px;
-  font: 28px/1 monospace;
+  flex: none;
 }
 header {
   background: var(--header);
