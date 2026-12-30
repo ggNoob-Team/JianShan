@@ -2517,6 +2517,7 @@ export const ar: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch: "حدّث هذا المضيف لتبديل موفّر الخدمة في محادثة حالية.",
     title: "حدد المزود",
     selectModel: "حدد النموذج",
     selectedModel: "اختر الموديل ({{model}})",

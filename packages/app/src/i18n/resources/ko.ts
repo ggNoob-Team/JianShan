@@ -2517,6 +2517,7 @@ export const ko: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch: "기존 채팅에서 제공업체를 변경하려면 이 호스트를 업데이트하세요.",
     title: "프로바이더 선택",
     selectModel: "모델 선택",
     selectedModel: "모델 선택 ({{model}})",

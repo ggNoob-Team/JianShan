@@ -2519,6 +2519,7 @@ export const en = {
     },
   },
   modelSelector: {
+    updateHostToSwitch: "Update this host to switch providers in an existing chat.",
     title: "Select provider",
     selectModel: "Select model",
     selectedModel: "Select model ({{model}})",

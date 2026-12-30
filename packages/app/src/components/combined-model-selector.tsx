@@ -41,6 +41,7 @@ const SHEET_SNAP_POINTS = ["80%", "90%"];
 const COMPACT_SHEET_KEYS = ["Escape", ...MOBILE_MODEL_PAGE_KEYBOARD_KEYS] as const;
 
 interface CombinedModelSelectorProps {
+  startOnCurrentProvider?: boolean;
   providers: ProviderSelectorProvider[];
   selectedProvider: string;
   selectedModel: string;
@@ -94,6 +95,7 @@ export function CombinedModelSelector(props: CombinedModelSelectorProps) {
 }
 
 function DesktopCombinedModelSelector({
+  startOnCurrentProvider,
   providers,
   selectedProvider,
   selectedModel,
@@ -164,6 +166,7 @@ function DesktopCombinedModelSelector({
         toolbar={toolbar}
       />
       <DesktopModelPicker
+        startOnCurrentProvider={startOnCurrentProvider}
         open={isOpen}
         onOpenChange={handleOpenChange}
         anchorRef={anchorRef}

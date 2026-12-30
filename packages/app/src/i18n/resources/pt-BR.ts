@@ -2533,6 +2533,7 @@ export const ptBR: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch: "Atualize este host para trocar de provedor em uma conversa existente.",
     title: "Selecionar provedor",
     selectModel: "Selecionar modelo",
     selectedModel: "Selecionar modelo ({{model}})",

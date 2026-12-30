@@ -2470,6 +2470,7 @@ export const zhCN: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch: "当前主机不支持在已有会话中切换提供商，请更新主机后重试。",
     title: "选择提供商",
     selectModel: "选择模型",
     selectedModel: "选择模型（{{model}}）",

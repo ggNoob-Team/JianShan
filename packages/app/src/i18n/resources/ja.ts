@@ -2514,6 +2514,8 @@ export const ja: TranslationResources = {
     },
   },
   modelSelector: {
+    updateHostToSwitch:
+      "既存のチャットでプロバイダーを切り替えるには、このホストを更新してください。",
     title: "プロバイダーを選択",
     selectModel: "モデルを選択",
     selectedModel: "モデルを選択（{{model}}）",
