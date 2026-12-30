@@ -1,4 +1,9 @@
-const ENGLISH_RELEASE_NOTES = `## 0.14.10 - 2026-12-29
+const ENGLISH_RELEASE_NOTES = `## 0.14.11 - 2026-12-30
+
+- feat(release): manage Harmony signing uploads and private unsigned HAP builds
+- fix(release): unblock local builds, report live progress and protect draft assets
+
+## 0.14.10 - 2026-12-29
 
 自动发布更新
 
@@ -236,7 +241,12 @@ JianShan branding, QR pairing on HarmonyOS, workspace link tabs, faster startup,
 - Fixed the app sometimes remaining on the splash screen when settings or workspace hydration stalled.
 `;
 
-const CHINESE_RELEASE_NOTES = `## 0.14.10 - 2026-12-29
+const CHINESE_RELEASE_NOTES = `## 0.14.11 - 2026-12-30
+
+- feat(release): manage Harmony signing uploads and private unsigned HAP builds
+- fix(release): unblock local builds, report live progress and protect draft assets
+
+## 0.14.10 - 2026-12-29
 
 自动发布更新
 
