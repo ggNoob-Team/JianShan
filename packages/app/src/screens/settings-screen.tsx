@@ -617,7 +617,7 @@ function DesktopVersionRows() {
     dataShape: "value",
     queryKey: ["desktop-runtime-info"],
     queryFn: () => getDesktopRuntimeInfo(),
-    staleTimeMs: Infinity,
+    immutableWhen: () => true,
     retry: false,
   });
   const version = shell.data?.appVersion;
