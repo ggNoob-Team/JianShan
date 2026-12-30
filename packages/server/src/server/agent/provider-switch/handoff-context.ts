@@ -12,7 +12,7 @@ import {
   type ActivityEntry,
 } from "../activity-curator.js";
 
-export const HANDOFF_TAIL_LIMIT = 80;
+export const HANDOFF_TAIL_LIMIT = 2_000;
 export const MAX_HANDOFF_CONTEXT_CHARS = MAX_FORK_CONTEXT_CHARS;
 const MAX_HANDOFF_METADATA_CHARS = 1_000;
 const HANDOFF_OMITTED_MARKER = "[Earlier chat history omitted]\n";

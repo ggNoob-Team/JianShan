@@ -102,7 +102,8 @@ import {
 import { answerFromToolPolicy, inheritToolPolicy, preapprovedMcpTools } from "./tool-policy.js";
 import { startAgentRun } from "./agent-prompt.js";
 import {
-  appendUniquePreviousSession,
+  sessionHistory,
+  type SwitchedSegment,
   type SerializableAgentConfig,
   type StoredAgentRecord,
   type AgentStorage,
@@ -293,7 +294,7 @@ export class AgentProviderSwitchStartError extends Error {
   }
 }
 
-/** A provider switch named the provider the agent is already on. */
+/** The requested provider and model are already active. */
 export class AgentAlreadyOnProviderError extends Error {
   constructor(agentId: string, provider: AgentProvider) {
     super(`Agent ${agentId} is already using provider '${provider}'`);
@@ -1332,11 +1333,19 @@ function buildSwitchTargetSessionConfig(
   });
 }
 
-function buildInitialRegisterPersistOptions(
-  title: string | null,
-  previousSessions: AgentPersistenceHandle[] | undefined,
-): { title: string | null; previousSessions?: AgentPersistenceHandle[] } {
-  return previousSessions !== undefined ? { title, previousSessions } : { title };
+function switchedSegment(
+  intent: TimelineProviderSwitchIntent,
+  endMarkerSeq: number,
+  switchedAt: string,
+): SwitchedSegment {
+  return {
+    provider: intent.fromProvider,
+    model: intent.fromModel ?? null,
+    persistence: intent.fromPersistence,
+    status: "model_switched",
+    switchedAt,
+    endMarkerSeq,
+  };
 }
 
 function extractSwitchSourceFromLive(
@@ -3095,17 +3104,24 @@ export class AgentManager {
     if (this.registry) {
       const record = await this.registry.get(agentId);
       if (record) {
-        const previousSessions = appendUniquePreviousSession(
-          record.previousSessions,
-          intent.fromPersistence,
+        const markerSeq = intent.markerSeq ?? head.activeSegmentStartSeq;
+        const marker = await this.timeline.fetch(scope, {
+          direction: "before",
+          cursor: { epoch: head.epoch, seq: markerSeq + 1 },
+          limit: 1,
+        });
+        const row = marker.rows.find(
+          (candidate) => candidate.seq === markerSeq && candidate.item.type === "provider_switch",
         );
+        if (!row)
+          throw new Error(`Missing committed switch marker ${markerSeq} for agent ${agentId}`);
         const repaired: StoredAgentRecord = {
           ...record,
           provider: intent.toProvider,
           config: intent.toConfig ?? null,
           lastModeId: intent.toConfig?.modeId ?? null,
           persistence: intent.targetPersistence ?? null,
-          ...(previousSessions ? { previousSessions } : {}),
+          ...sessionHistory(record, switchedSegment(intent, markerSeq, row.timestamp)),
           controls: undefined,
           runtimeInfo: undefined,
           sessionMetrics: undefined,
@@ -3119,7 +3135,7 @@ export class AgentManager {
   }
 
   /**
-   * Switches an existing Paseo agent to a fresh session on a different provider under the same
+   * Switches an existing Paseo agent to a fresh model or provider session under the same
    * `agentId`, preserving visible history, recording a durable `provider_switch` marker, and
    * returning the handoff-enriched prompt for turn 1 on the new provider.
    */
@@ -3386,7 +3402,7 @@ export class AgentManager {
     intentId: string,
     markerItem: ProviderSwitchTimelineItem,
     targetPersistence: AgentPersistenceHandle | null,
-  ): Promise<number> {
+  ) {
     const commitResult = await this.timeline.commitProviderSwitch(scope, intentId, {
       markerEntry: { provider: markerItem.toProvider, item: markerItem },
       targetPersistence,
@@ -3406,7 +3422,7 @@ export class AgentManager {
         "Failed to publish committed provider switch marker",
       );
     }
-    return commitResult.row.seq;
+    return commitResult.row;
   }
 
   private async buildActiveSwitchHandoff(
@@ -3433,6 +3449,20 @@ export class AgentManager {
     });
   }
 
+  private async isCurrentSwitchTarget(
+    input: SwitchAgentProviderInput,
+    source: { fromProvider: AgentProvider; fromModel: string | null; cwd: string },
+  ): Promise<boolean> {
+    if (input.toProvider !== source.fromProvider) return false;
+    const model = input.model?.trim();
+    if (model && model !== "default") return model === source.fromModel;
+    const defaultModel = await this.resolveDefaultModelId({
+      provider: input.toProvider,
+      cwd: source.cwd,
+    });
+    return !defaultModel || defaultModel === source.fromModel;
+  }
+
   private async switchAgentProviderUnlocked(
     agentId: string,
     input: SwitchAgentProviderInput,
@@ -3446,7 +3476,7 @@ export class AgentManager {
     if (input.interruptRunning) await this.interruptRunForSwitch(agentId, input.toProvider);
     const existingLive = await this.ensureSourceAgentReadyForSwitch(agentId, scope, storedRecord);
     const source = await this.extractSwitchSourceContext(agentId, existingLive, storedRecord);
-    if (input.toProvider === source.fromProvider) {
+    if (await this.isCurrentSwitchTarget(input, source)) {
       const resumed = await this.tryResumeCommittedEmptySegmentSwitch(
         agentId,
         scope,
@@ -3558,7 +3588,7 @@ export class AgentManager {
         toSessionId: targetPersistence?.sessionId ?? null,
         context: handoff.summary,
       };
-      const markerSeq = await this.commitProviderSwitchMarker(
+      const marker = await this.commitProviderSwitchMarker(
         agentId,
         scope,
         intent.id,
@@ -3567,10 +3597,6 @@ export class AgentManager {
       );
       committed = true;
 
-      const previousSessions = appendUniquePreviousSession(
-        storedRecord?.previousSessions,
-        source.fromPersistence,
-      );
       handedToRegistration = true;
       const switchedAgent = await this.registerSession(targetSession, storedConfig, agentId, {
         launchedOptions,
@@ -3585,7 +3611,7 @@ export class AgentManager {
         updatedAt: new Date(),
         lastUserMessageAt: source.lastUserMessageAt,
         initialTitle: source.persistedTitle,
-        previousSessions,
+        switchedSegment: switchedSegment(intent, marker.seq, marker.timestamp),
         restoring: true,
       });
       this.syncAgentMcpTokenAfterLaunch(agentId, providerLaunchConfig);
@@ -3595,7 +3621,7 @@ export class AgentManager {
       const result: SwitchAgentProviderResult = {
         agent: switchedAgent,
         handoffPrompt: prependHandoffAttachment(input.prompt, handoff.attachment),
-        markerSeq,
+        markerSeq: marker.seq,
         context: handoff.summary,
       };
       if (input.admitFirstTurn) {
@@ -7367,7 +7393,7 @@ export class AgentManager {
       launchedOptions: ProviderOptions;
       restoring?: boolean;
       initialTitle?: string | null;
-      previousSessions?: AgentPersistenceHandle[];
+      switchedSegment?: SwitchedSegment;
       publishWhenReady?: boolean;
       workspaceId?: string;
       owner?: AgentOwner;
@@ -7431,10 +7457,10 @@ export class AgentManager {
       await this.applyInitialRegisterTimeline(managed, session, timelineInit);
       await this.refreshRuntimeInfo(managed, { emit: false });
       this.assertAgentRegistrationActive(managed);
-      await this.persistSnapshot(
-        managed,
-        buildInitialRegisterPersistOptions(initialPersistedTitle, options?.previousSessions),
-      );
+      await this.persistSnapshot(managed, {
+        title: initialPersistedTitle,
+        switchedSegment: options.switchedSegment,
+      });
       this.assertAgentRegistrationActive(managed);
       if (!options?.publishWhenReady) {
         this.emitState(managed, { persist: false });
@@ -8082,7 +8108,7 @@ export class AgentManager {
     options?: {
       title?: string | null;
       internal?: boolean;
-      previousSessions?: AgentPersistenceHandle[];
+      switchedSegment?: SwitchedSegment;
     },
   ): Promise<void> {
     if (!this.registry) {

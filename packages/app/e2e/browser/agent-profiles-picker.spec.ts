@@ -31,7 +31,9 @@ import {
 } from "../support/helpers/command-center-agent-controls";
 import { openSettingsWithShortcut } from "../support/helpers/app";
 import { clickSettingsBackToWorkspace } from "../support/helpers/settings";
-import { expectComposerVisible } from "../support/helpers/composer";
+import { expectAgentReadyToInterrupt } from "../support/helpers/agent-stream";
+import { openCommandCenter, closeCommandCenter } from "../support/helpers/command-center";
+import { expectComposerVisible, submitMessage } from "../support/helpers/composer";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 
 const PROFILE = {
@@ -70,6 +72,7 @@ test.describe("Agent profiles in the model picker", () => {
   test("an empty host still exposes agent profile settings from the picker", async ({ page }) => {
     const seed = await seedAgentProfiles([]);
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Profile picker test",
       repoPrefix: "agent-profiles-empty-",
       title: "Agent profiles empty",
     });
@@ -93,6 +96,7 @@ test.describe("Agent profiles in the model picker", () => {
     // With only the mock provider enabled on this host, the picker opens
     // directly into its models and shows its pinned profile.
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Profile picker test",
       repoPrefix: "agent-profiles-picker-",
       title: "Agent profiles picker",
       model: "ten-second-stream",
@@ -119,15 +123,16 @@ test.describe("Agent profiles in the model picker", () => {
         await expectProfilesEditLink(page);
       });
 
-      await test.step("applying it writes its model and mode into the composer", async () => {
+      await test.step("applying it stages its model while retaining the live mode", async () => {
         await applyProfileFromPicker(page, PROFILE.name);
         await expectComposerModel(page, "One minute stream");
-        await expectComposerMode(page, "Approval test");
+        await expectComposerMode(page, "Load test");
+        await expect(page.getByTestId("staged-provider-switch-banner")).toHaveCount(0);
         await expectWorkspaceAgentConfiguration(workspace, {
           id: workspace.agentId,
           provider: "mock",
-          model: "one-minute-stream",
-          modeId: "approval-test",
+          model: "ten-second-stream",
+          modeId: "load-test",
         });
       });
 
@@ -155,6 +160,7 @@ test.describe("Agent profiles in the model picker", () => {
   }, testInfo) => {
     const seed = await seedAgentProfiles([PROFILE]);
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Profile picker test",
       repoPrefix: "agent-profiles-compact-running-",
       title: "Agent profiles compact running",
       model: "ten-second-stream",
@@ -189,9 +195,45 @@ test.describe("Agent profiles in the model picker", () => {
     }
   });
 
+  test("a live turn locks model and profile selection in the command center and compact drawer", async ({
+    page,
+  }) => {
+    const seed = await seedAgentProfiles([PROFILE]);
+    const workspace = await seedMockAgentWorkspace({
+      clientName: "Profile picker test",
+      repoPrefix: "agent-profiles-live-",
+      title: "Live profile lock",
+      model: "one-minute-stream",
+    });
+    try {
+      await openAgentRoute(page, workspace);
+      await expectComposerVisible(page);
+      await submitMessage(page, "Keep working");
+      await expectAgentReadyToInterrupt(page);
+      const panel = await openCommandCenter(page);
+      await expect(
+        panel.getByRole("button", { name: /^(Apply profile|Switch model)/ }),
+      ).toHaveCount(0);
+      await closeCommandCenter(page);
+      await page.setViewportSize({ width: 390, height: 800 });
+      await page.getByTestId("combined-model-selector").filter({ visible: true }).first().click();
+      await expect(page.getByTestId("agent-controls-model").getByRole("button")).toBeDisabled();
+      await expect(page.getByTestId("agent-controls-profiles")).toHaveCount(0);
+      await page.getByRole("button", { name: "Close", exact: true }).last().click();
+      await page.getByRole("button", { name: "Stop agent", exact: true }).click();
+      await page.getByTestId("combined-model-selector").filter({ visible: true }).first().click();
+      await expect(page.getByTestId("agent-controls-model").getByRole("button")).toBeEnabled();
+      await expect(page.getByTestId("agent-controls-profiles")).toBeVisible();
+    } finally {
+      await workspace.cleanup();
+      await seed.restore();
+    }
+  });
+
   test("a model row and its create-profile action are separate buttons", async ({ page }) => {
     const seed = await seedAgentProfiles([]);
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Profile picker test",
       repoPrefix: "agent-profiles-row-action-",
       title: "Agent profiles row action",
       model: "ten-second-stream",
@@ -224,6 +266,7 @@ test.describe("Agent profiles in the model picker", () => {
   }) => {
     const seed = await seedAgentProfiles([PROFILE]);
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Profile picker test",
       repoPrefix: "agent-profiles-search-",
       title: "Agent profiles search",
       model: "ten-second-stream",
@@ -248,7 +291,7 @@ test.describe("Agent profiles in the model picker", () => {
         await closeModelPicker(page);
       });
 
-      await test.step("choosing it from the command center applies it", async () => {
+      await test.step("choosing it from the command center stages it", async () => {
         await openCommandCenterForAgent(page, workspace);
         await chooseCommandCenterAgentControl({
           page,
@@ -257,12 +300,13 @@ test.describe("Agent profiles in the model picker", () => {
           choice: PROFILE.name,
         });
         await expectComposerModel(page, "One minute stream");
-        await expectComposerMode(page, "Approval test");
+        await expectComposerMode(page, "Load test");
+        await expect(page.getByTestId("staged-provider-switch-banner")).toHaveCount(0);
         await expectWorkspaceAgentConfiguration(workspace, {
           id: workspace.agentId,
           provider: "mock",
-          model: "one-minute-stream",
-          modeId: "approval-test",
+          model: "ten-second-stream",
+          modeId: "load-test",
         });
       });
     } finally {
@@ -280,6 +324,7 @@ test.describe("Agent profiles in the model picker", () => {
     }));
     const seed = await seedAgentProfiles(profiles);
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Profile picker test",
       repoPrefix: "agent-profiles-search-scroll-",
       title: "Agent profiles search scroll",
       model: "ten-second-stream",
@@ -302,6 +347,7 @@ test.describe("Agent profiles in the model picker", () => {
   test("the composer profile editor reopens after visiting Settings", async ({ page }) => {
     const seed = await seedAgentProfiles([PROFILE]);
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Profile picker test",
       repoPrefix: "agent-profiles-settings-return-",
       title: "Agent profiles Settings return",
       model: "ten-second-stream",
@@ -332,6 +378,7 @@ test.describe("Agent profiles in the model picker", () => {
   }) => {
     const seed = await seedAgentProfiles([PROFILE]);
     const workspace = await seedMockAgentWorkspace({
+      clientName: "Profile picker test",
       repoPrefix: "agent-profiles-remove-cancel-",
       title: "Agent profiles remove cancel",
       model: "ten-second-stream",

@@ -25,11 +25,6 @@ export interface LiveAgentSettingsWriter {
     config: AgentConfigApply,
     options?: { expectedProvider?: AgentProvider },
   ) => Promise<unknown>;
-  setAgentModel?: (
-    agentId: string,
-    modelId: string | null,
-    options?: { expectedProvider?: AgentProvider },
-  ) => Promise<unknown>;
   setAgentMode?: (
     agentId: string,
     modeId: string,
@@ -309,10 +304,6 @@ function buildEditedSettingsBundle(
   const editedDraft = edited.snapshot;
   const config: AgentConfigApply = {};
   let hasChanges = false;
-  if (editedDraft.model !== sentDraft.model) {
-    config.modelId = editedDraft.model;
-    hasChanges = true;
-  }
   if (editedDraft.modeId !== sentDraft.modeId && editedDraft.modeId !== null) {
     config.modeId = editedDraft.modeId;
     hasChanges = true;
@@ -348,9 +339,6 @@ async function applyEditedDraftSettingsToLiveAgent(
     await client.applyAgentConfig(agentId, bundle, providerGuard);
     return;
   }
-  if (bundle.modelId !== undefined && client.setAgentModel) {
-    await client.setAgentModel(agentId, bundle.modelId, providerGuard);
-  }
   if (bundle.modeId !== undefined && client.setAgentMode) {
     await client.setAgentMode(agentId, bundle.modeId, providerGuard);
   }
@@ -370,7 +358,7 @@ async function applyEditedDraftSettingsToLiveAgent(
  * Settles the staged draft captured by a committed switch and awaits any edited settings
  * for the provider that just became live before callers release queued follow-up prompts.
  * - Untouched draft: cleared.
- * - Newer draft targeting a different provider: preserved for the next switch.
+ * - Newer draft targeting a different provider or model: preserved for the next switch.
  * - Newer draft editing settings of the provider that just became live: applied atomically
  *   (via `applyAgentConfig` when available, else sequential setters) before settling the draft.
  *   If the daemon rejects an edit, the draft is kept intact and `{ applied: false, errorMessage }`
@@ -388,7 +376,11 @@ export async function settleCommittedProviderSwitch(input: {
   store.settle(serverId, agentId, sentDraft);
   const remaining = captureStagedProviderSwitch(serverId, agentId);
   const liveProvider = committedProvider ?? sentDraft.snapshot.provider;
-  if (!remaining || remaining.snapshot.provider !== liveProvider) {
+  if (
+    !remaining ||
+    remaining.snapshot.provider !== liveProvider ||
+    remaining.snapshot.model !== sentDraft.snapshot.model
+  ) {
     return { applied: true };
   }
   const bundle = buildEditedSettingsBundle(sentDraft, remaining);

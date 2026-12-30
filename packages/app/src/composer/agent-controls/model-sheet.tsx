@@ -51,6 +51,7 @@ interface CompactModelSheetProps {
   onRetryProvider?: (provider: AgentProvider) => void;
   isRetryingProvider?: boolean;
   disabled?: boolean;
+  modelDisabled?: boolean;
   serverId?: string | null;
   glyphs: ToolbarGlyphs;
   /** False when the toolbar is too narrow for labels: the trigger shows the provider glyph only. */
@@ -118,6 +119,7 @@ export function CompactModelSheet({
   onRetryProvider,
   isRetryingProvider = false,
   disabled = false,
+  modelDisabled = disabled,
   serverId = null,
   glyphs,
   showLabels,
@@ -127,7 +129,7 @@ export function CompactModelSheet({
   pluginItems,
 }: CompactModelSheetProps) {
   const { t } = useTranslation();
-  const toggleActionId = useModelPickerShortcut(disabled).action?.id;
+  const toggleActionId = useModelPickerShortcut(modelDisabled).action?.id;
   const [isOpen, setIsOpen] = useState(false);
   const availableProviders = useMemo(() => {
     if (canSwitchProvider) return providers;
@@ -173,6 +175,7 @@ export function CompactModelSheet({
         iconOnly={!showLabels && hasSelectedProvider}
         isOpen={isOpen}
         disabled={disabled}
+        modelDisabled={modelDisabled}
         onPress={toggle}
         accessibilityLabel={t("modelSelector.selectedModel", {
           model: labels.selectedModelLabel,
@@ -192,6 +195,7 @@ export function CompactModelSheet({
         canSwitchProvider={canSwitchProvider}
         serverId={serverId}
         disabled={disabled}
+        modelDisabled={modelDisabled}
         controls={controls}
         pluginItems={pluginItems}
         profiles={profiles}
@@ -220,6 +224,7 @@ interface ModelSheetTriggerProps {
   iconOnly: boolean;
   isOpen: boolean;
   disabled: boolean;
+  modelDisabled: boolean;
   onPress: () => void;
   accessibilityLabel: string;
   effortKeys: ReturnType<typeof useShortcutKeys>;
@@ -233,15 +238,16 @@ function ModelSheetTrigger({
   iconOnly,
   isOpen,
   disabled,
+  modelDisabled,
   onPress,
   accessibilityLabel,
   effortKeys,
 }: ModelSheetTriggerProps) {
   const { t } = useTranslation();
-  const { action: toggleAction, keys: modelKeys } = useModelPickerShortcut(disabled);
+  const { action: toggleAction, keys: modelKeys } = useModelPickerShortcut(modelDisabled);
   useKeyboardToggle({
     action: toggleAction,
-    disabled,
+    disabled: modelDisabled,
     open: isOpen,
     searchFocused: false,
     onToggle: onPress,

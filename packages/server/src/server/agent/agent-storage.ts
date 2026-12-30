@@ -88,6 +88,18 @@ const RAW_STORED_AGENT_SCHEMA = z.object({
   features: z.array(AgentFeatureSchema).optional(),
   persistence: PERSISTENCE_HANDLE_SCHEMA,
   previousSessions: z.array(PERSISTENCE_HANDLE_OBJECT_SCHEMA).optional(),
+  switchedSegments: z
+    .array(
+      z.object({
+        provider: z.string(),
+        model: z.string().nullable(),
+        persistence: PERSISTENCE_HANDLE_OBJECT_SCHEMA.nullable(),
+        status: z.literal("model_switched"),
+        switchedAt: z.string(),
+        endMarkerSeq: z.number().int().positive(),
+      }),
+    )
+    .optional(),
   sessionMetrics: z.array(AgentMetricSchema).optional(),
   lastError: z.string().nullable().optional(),
   lastSettledTurnId: z.string().nullable().optional(),
@@ -152,6 +164,47 @@ export function parseStoredAgentRecord(value: unknown): StoredAgentRecord {
 
 type StoredPersistenceHandle = z.infer<typeof PERSISTENCE_HANDLE_OBJECT_SCHEMA>;
 
+export type SwitchedSegment = NonNullable<StoredAgentRecord["switchedSegments"]>[number];
+
+/** Archiving covers the group; it never rewrites how a historical session ended. */
+export function projectConversationSessionGroup(record: StoredAgentRecord) {
+  const historical = (record.switchedSegments ?? []).map((segment) => ({
+    role: "historical" as const,
+    provider: segment.provider,
+    model: segment.model,
+    persistence: segment.persistence,
+    switchedAt: segment.switchedAt,
+    endMarkerSeq: segment.endMarkerSeq,
+    intrinsicStatus: segment.status,
+    effectiveStatus: record.archivedAt ? ("archived" as const) : segment.status,
+  }));
+  const active = {
+    role: "active" as const,
+    provider: record.provider,
+    model: record.runtimeInfo?.model ?? record.config?.model ?? null,
+    persistence: record.persistence ?? null,
+    intrinsicStatus: record.lastStatus,
+    effectiveStatus: record.archivedAt ? ("archived" as const) : record.lastStatus,
+  };
+  return { groupId: record.id, segments: [...historical, active] };
+}
+
+/** A marker can be replayed after the snapshot was written but before the intent was cleared. */
+export function sessionHistory(
+  record: StoredAgentRecord | null | undefined,
+  segment?: SwitchedSegment,
+) {
+  const previousSessions = record?.previousSessions;
+  const switchedSegments = record?.switchedSegments;
+  if (!segment || switchedSegments?.some((old) => old.endMarkerSeq === segment.endMarkerSeq)) {
+    return { previousSessions, switchedSegments };
+  }
+  return {
+    previousSessions: appendUniquePreviousSession(previousSessions, segment.persistence),
+    switchedSegments: [...(switchedSegments ?? []), segment],
+  };
+}
+
 /** Appends a prior persistence handle to `previousSessions`, deduplicating by provider + id. */
 export function appendUniquePreviousSession(
   previousSessions: readonly StoredPersistenceHandle[] | undefined,
@@ -193,11 +246,10 @@ function mergeStoredAgentSnapshot(
   overrides: {
     hasTitleOverride: boolean;
     hasInternalOverride: boolean;
-    hasPreviousSessionsOverride: boolean;
     options?: {
       title?: string | null;
       internal?: boolean;
-      previousSessions?: StoredPersistenceHandle[];
+      switchedSegment?: SwitchedSegment;
     };
   },
 ): StoredAgentRecord {
@@ -214,12 +266,7 @@ function mergeStoredAgentSnapshot(
   if (!record.lastSettledTurnId && existing?.lastSettledTurnId) {
     record.lastSettledTurnId = existing.lastSettledTurnId;
   }
-  const previousSessions = overrides.hasPreviousSessionsOverride
-    ? overrides.options?.previousSessions
-    : existing?.previousSessions;
-  if (previousSessions && previousSessions.length > 0) {
-    record.previousSessions = previousSessions;
-  }
+  Object.assign(record, sessionHistory(existing, overrides.options?.switchedSegment));
   record.resumeOnStartup =
     Boolean(existing?.resumeOnStartup) && agent.lifecycle !== "idle" && agent.lifecycle !== "error";
   return record;
@@ -575,7 +622,7 @@ export class AgentStorage {
     options?: {
       title?: string | null;
       internal?: boolean;
-      previousSessions?: StoredPersistenceHandle[];
+      switchedSegment?: SwitchedSegment;
     },
   ): Promise<void> {
     await this.load();
@@ -583,13 +630,10 @@ export class AgentStorage {
       options !== undefined && Object.prototype.hasOwnProperty.call(options, "title");
     const hasInternalOverride =
       options !== undefined && Object.prototype.hasOwnProperty.call(options, "internal");
-    const hasPreviousSessionsOverride =
-      options !== undefined && Object.prototype.hasOwnProperty.call(options, "previousSessions");
     await this.queueRecordMutation(agent.id, (existing) =>
       mergeStoredAgentSnapshot(agent, existing, {
         hasTitleOverride,
         hasInternalOverride,
-        hasPreviousSessionsOverride,
         options,
       }),
     );

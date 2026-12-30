@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { i18n, loadLocale } from "@/i18n/i18next";
+import { resolveSwitchLabels } from "@/utils/provider-definitions";
 import { AgentProviderSwitchError } from "@getpaseo/client/internal/daemon-client";
 import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
 import { mergeProviderPreferences } from "@/create-agent-preferences/preferences";
@@ -25,6 +27,8 @@ import {
   type UserMessageItem,
 } from "@/types/stream";
 import {
+  isModelSwitch,
+  resolveSwitchSettings,
   clearStagedProviderSwitch,
   getFailedStartupSettings,
   captureStagedProviderSwitch,
@@ -112,6 +116,76 @@ function agentSnapshot(provider: string): AgentSnapshotPayload {
 describe("app provider switching integration", () => {
   beforeEach(() => {
     useStagedProviderSwitchStore.setState({ stagedByKey: new Map() });
+  });
+
+  it("names the old and new models in English and Chinese and disambiguates identical labels", async () => {
+    await loadLocale("zh-CN");
+    const entries = ["alpha", "beta"].map((provider) => ({
+      provider,
+      enabled: true,
+      status: "ready" as const,
+      label: provider === "alpha" ? "Alpha" : "Beta",
+      models: [
+        { provider, id: "gem", label: "Gemini" },
+        { provider, id: "gpt", label: "GPT", isDefault: true },
+      ],
+    }));
+    const change = { fromProvider: "alpha", toProvider: "beta", fromModel: "gem", toModel: null };
+    const labels = resolveSwitchLabels(change, entries);
+    expect(i18n.t("message.providerSwitch.switched", { lng: "en", ...labels })).toBe(
+      "Model switched from Gemini to GPT",
+    );
+    expect(i18n.t("message.providerSwitch.switched", { lng: "zh-CN", ...labels })).toBe(
+      "模型已从 Gemini 切换到 GPT",
+    );
+    expect(resolveSwitchLabels({ ...change, fromModel: "gpt" }, entries)).toEqual({
+      from: "GPT (Alpha)",
+      to: "GPT (Beta)",
+    });
+    expect(resolveSwitchLabels({ ...change, fromModel: "", toModel: "new" }, undefined)).toEqual({
+      from: "alpha",
+      to: "new",
+    });
+    expect(
+      resolveSwitchLabels({ ...change, toProvider: "alpha", toModel: "gpt" }, entries),
+    ).toEqual({ from: "Gemini", to: "GPT" });
+  });
+
+  it("inherits supported live permissions and effort, otherwise uses the target defaults", () => {
+    const entry = {
+      provider: "codex",
+      status: "ready" as const,
+      enabled: true,
+      modes: [
+        { id: "auto", label: "Auto" },
+        { id: "full", label: "Full Access" },
+      ],
+      defaultModeId: "auto",
+      models: [
+        {
+          provider: "codex",
+          id: "gpt",
+          label: "GPT",
+          thinkingOptions: [
+            { id: "low", label: "Low" },
+            { id: "high", label: "High" },
+          ],
+          defaultThinkingOptionId: "low",
+        },
+      ],
+    };
+    expect(
+      resolveSwitchSettings(entry, "gpt", { modeId: "full", thinkingOptionId: "high" }),
+    ).toEqual({ modeId: "full", thinkingOptionId: "high" });
+    expect(
+      resolveSwitchSettings(entry, "gpt", { modeId: "unknown", thinkingOptionId: "max" }),
+    ).toEqual({ modeId: "auto", thinkingOptionId: "low" });
+    expect(
+      resolveSwitchSettings({ ...entry, modes: [], defaultModeId: null }, "other", {
+        modeId: "full",
+        thinkingOptionId: "high",
+      }),
+    ).toEqual({ modeId: null, thinkingOptionId: null });
   });
 
   it("dispatches switchAgentProvider when staged and handles pre-commit vs post-commit failures", async () => {
@@ -432,6 +506,96 @@ describe("app provider switching integration", () => {
     providerOptions: { plan_mode: false },
   };
 
+  it("sends a staged same-provider model with its boundary above the clean first message", async () => {
+    const store = useStagedProviderSwitchStore.getState();
+    store.stage("srv", "agent-1", target);
+    const staged = captureStagedProviderSwitch("srv", "agent-1")!;
+    const switchAgentProvider = vi.fn().mockResolvedValue({ agent: agentSnapshot("codex") });
+    const sendAgentMessage = vi.fn();
+    const submission = { begin: vi.fn(), accept: vi.fn(), reject: vi.fn() };
+    await dispatchComposerAgentMessage({
+      client: {
+        switchAgentProvider,
+        sendAgentMessage,
+        uploadFile: vi.fn(),
+        getLastServerInfoMessage: () => null,
+      },
+      agentId: "agent-1",
+      text: "Next",
+      attachments: [],
+      submission,
+      currentProvider: "codex",
+      currentModel: "old",
+      stagedProviderSwitch: staged.snapshot,
+    });
+    expect(submission.begin).toHaveBeenCalledWith(
+      "agent-1",
+      expect.objectContaining({ text: "Next" }),
+      {
+        providerSwitch: expect.objectContaining({
+          kind: "provider_switch",
+          fromProvider: "codex",
+          toProvider: "codex",
+          fromModel: "old",
+          toModel: target.model,
+        }),
+      },
+    );
+    expect(switchAgentProvider).toHaveBeenCalledWith(
+      "agent-1",
+      expect.objectContaining({ ...target, text: "Next" }),
+    );
+    expect(sendAgentMessage).not.toHaveBeenCalled();
+  });
+
+  it("sends normally if the live provider and model already match the captured selection", async () => {
+    const switchAgentProvider = vi.fn().mockResolvedValue({ agent: agentSnapshot("codex") });
+    const sendAgentMessage = vi.fn().mockResolvedValue(undefined);
+    const submission = { begin: vi.fn(), accept: vi.fn(), reject: vi.fn() };
+    await dispatchComposerAgentMessage({
+      client: {
+        switchAgentProvider,
+        sendAgentMessage,
+        uploadFile: vi.fn(),
+        getLastServerInfoMessage: () => null,
+      },
+      agentId: "agent-1",
+      text: "Same model",
+      attachments: [],
+      submission,
+      currentProvider: "codex",
+      currentModel: target.model,
+      stagedProviderSwitch: target,
+    });
+    expect(switchAgentProvider).not.toHaveBeenCalled();
+    expect(sendAgentMessage).toHaveBeenCalledOnce();
+    expect(submission.begin).toHaveBeenCalledWith(
+      "agent-1",
+      expect.objectContaining({ text: "Same model" }),
+      undefined,
+    );
+  });
+
+  it("keeps a newer model for the next send instead of hot-editing the new session", async () => {
+    const store = useStagedProviderSwitchStore.getState();
+    store.stage("srv", "agent-1", target);
+    const sentDraft = captureStagedProviderSwitch("srv", "agent-1")!;
+    const next = { ...target, model: "other" };
+    store.stage("srv", "agent-1", next);
+    const applyAgentConfig = vi.fn();
+    await settleCommittedProviderSwitch({
+      serverId: "srv",
+      agentId: "agent-1",
+      sentDraft,
+      client: { applyAgentConfig },
+    });
+    expect(applyAgentConfig).not.toHaveBeenCalled();
+    expect(captureStagedProviderSwitch("srv", "agent-1")?.snapshot).toEqual(next);
+    expect(isModelSwitch("codex", target.model, next)).toBe(true);
+    expect(isModelSwitch("codex", target.model, target)).toBe(false);
+    expect(isModelSwitch("codex", target.model, { ...target, provider: "second" })).toBe(true);
+  });
+
   it("forwards target provider setting edits made during switch startup to the live agent", async () => {
     const serverId = "srv-startup-edits";
     const applied: unknown[] = [];
@@ -442,7 +606,6 @@ describe("app provider switching integration", () => {
     const options = useStagedProviderSwitchStore.getState().stage(serverId, "agent-1", target);
     const sentDraft = captureStagedProviderSwitch(serverId, "agent-1")!;
     useStagedProviderSwitchStore.getState().patch(serverId, "agent-1", {
-      model: "gpt-5.4",
       modeId: "full-auto",
       thinkingOptionId: "high",
     });
@@ -454,7 +617,6 @@ describe("app provider switching integration", () => {
       sentDraft,
       committedProvider: "codex",
       client: {
-        setAgentModel: record("model"),
         setAgentMode: record("mode"),
         setAgentThinkingOption: record("thinking"),
         setAgentOptions: record("options"),
@@ -464,7 +626,6 @@ describe("app provider switching integration", () => {
     const opts = { expectedProvider: "codex" };
     expect(settled).toEqual({ applied: true });
     expect(applied).toEqual([
-      { setting: "model", value: "gpt-5.4", opts },
       { setting: "mode", value: "full-auto", opts },
       { setting: "thinking", value: "high", opts },
       { setting: "options", value: { plan_mode: true }, opts },

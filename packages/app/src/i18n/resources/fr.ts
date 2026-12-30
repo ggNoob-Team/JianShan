@@ -689,10 +689,6 @@ export const fr: TranslationResources = {
       pasteImageFailed: "Impossible de coller l’image",
       fileTooLarge: "{{fileName}} est trop volumineux (maximum {{size}})",
     },
-    providerSwitch: {
-      switchingNextMessage: "Passage à {{provider}} au prochain message",
-      switchingAfterTurn: "Passage à {{provider}} après ce tour",
-    },
     clientCommands: {
       archiveAgent: "Archiver l’agent actuel",
       freshDraft: "Archiver cet agent et démarrer un nouveau brouillon",
@@ -925,11 +921,7 @@ export const fr: TranslationResources = {
       workedFor: "A travaillé pendant {{duration}}",
     },
     providerSwitch: {
-      switched: "Passé de {{from}} à {{to}}",
-      contextSummary: "{{count}} éléments transférés ({{chars}} / {{budget}} caractères)",
-      trimmed: "Tronqué : {{reasons}}",
-      reasonTailWindow: "historique antérieur hors fenêtre",
-      reasonCharBudget: "limite de caractères",
+      switched: "Modèle changé de {{from}} à {{to}}",
     },
     compaction: {
       loading: "Compaction…",
