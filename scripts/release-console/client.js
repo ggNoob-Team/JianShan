@@ -136,6 +136,7 @@ async function api(path, input) {
     if (typeof data?.error !== "string") throw unreadableReply(response, requestId);
     const failure = new Error(data.error);
     failure.status = response.status;
+    if (path === "preflight" && response.status === 409) versionOptions(failure, data);
     if (signing && data.field) {
       failure.field = data.field;
       failure.uploadId = data.uploadId;
@@ -585,20 +586,62 @@ function displayDrafts() {
     )
     .join("");
 }
+function versionOptions(failure, payload) {
+  if (/^v\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(payload.suggestedTag))
+    failure.suggestedTag = payload.suggestedTag;
+  if (Array.isArray(payload.eligible)) failure.eligible = payload.eligible;
+}
+function offerVersion(form, issue) {
+  const suggestion = form.querySelector("#versionSuggestion");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = `使用 ${issue.suggestedTag} 重新检查 →`;
+  button.addEventListener("click", () => {
+    form.elements.version.value = issue.suggestedTag.slice(1);
+    // This form only preflights. Approval must be renewed for the newly selected version.
+    form.requestSubmit();
+  });
+  const message = document.createElement("p");
+  message.className = "warn";
+  message.textContent = issue.message;
+  suggestion.replaceChildren(message);
+  const eligible = selected().filter((key) => issue.eligible?.includes(key));
+  if (eligible.length) {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = `仅重新检查失败项：${eligible.map(titleOf).join("、")} →`;
+    retry.addEventListener("click", () => {
+      for (const box of document.querySelectorAll("#choices input"))
+        box.checked = eligible.includes(box.value);
+      if (!eligible.includes("npm")) applyUsers = [];
+      if (!eligible.includes("harmony")) hapOnly = false;
+      requestedDraft = undefined;
+      summary();
+      versionDialog();
+      $("form").requestSubmit();
+    });
+    suggestion.append(retry);
+  }
+  if (issue.suggestedTag) suggestion.append(button);
+  suggestion.hidden = false;
+}
 function versionDialog() {
   const keys = selected();
   const only = keys.includes("harmony") && hapOnly;
   const preview = only && keys.length === 1;
   formDialog(
     preview ? "仅打未签名 HAP · main" : "发布版本 · main",
-    `<div><strong>${keys.map((k) => escapeText(titleOf(k))).join(" / ")}</strong><p>${preview ? "请输入远端 main 的当前项目版本。不会创建或移动标签。" : "当前正式标签 " + escapeText(data.remote.tags[0]?.tag ?? "—") + " · 先检查代码和版本，不会直接发布。"}</p></div>
- <label>输入版本号<input name="version" required autofocus placeholder="例如 0.14.10" value="${escapeText(typedVersion)}" maxlength="14" autocomplete="off"></label>
+    `<div><strong>${keys.map((k) => escapeText(titleOf(k))).join(" / ")}</strong><p>${preview ? "请输入远端 main 的当前项目版本。不会创建或移动标签。" : "最近版本标签 " + escapeText(data.remote.tags[0]?.tag ?? "—") + " · 先检查代码和版本，不会直接发布。"}</p></div>
+ <label>输入版本号<input name="version" required autofocus placeholder="版本号，例如 x.y.z" value="${escapeText(typedVersion)}" maxlength="14" autocomplete="off"></label>
+ <div id="versionSuggestion" role="alert" hidden></div>
  ${keys.includes("npm") ? `<div>Daemon / CLI · ${applyUsers.length ? "应用到 " + applyUsers.map(escapeText).join("、") : "仅发布，不安装"}</div>` : ""}`,
     "检查发布条件 →",
     async ({ version }) => {
       typedVersion = version.trim().replace(/^v/, "");
       if (!/^\d+\.\d+\.\d+$/.test(typedVersion)) throw new Error("请输入正式版本，如 0.14.10");
       const form = $("form");
+      $("versionSuggestion").hidden = true;
+      form.elements.version.readOnly = true;
       form.querySelector("button.primary").textContent = "核对 main、标签和本机环境…";
       try {
         const check = await api("preflight", {
@@ -607,18 +650,35 @@ function versionDialog() {
           hapOnly: only,
         });
         if ($("dialog").open && form.isConnected) review(check);
+      } catch (issue) {
+        if (!form.isConnected || !$("dialog").open) return;
+        if (!issue.suggestedTag && !issue.eligible?.length) throw issue;
+        offerVersion(form, issue);
       } finally {
+        form.elements.version.readOnly = false;
         form.querySelector("button.primary").textContent = "检查发布条件 →";
       }
     },
   );
+  $("form").elements.version.addEventListener("input", () => {
+    $("versionSuggestion").hidden = true;
+  });
 }
-function existingVersionWarning(tag, keys) {
-  const changes = keys.filter((key) => key !== "npm").map((key) => escapeText(titleOf(key)));
-  const scope = changes.length
-    ? `以下渠道将重新部署或覆盖对应内容：${changes.join("、")}。`
+function existingVersionWarning({ tag, selected: keys, remote, retry }) {
+  const advanced = remote.main !== remote.existing;
+  const diff = advanced
+    ? `仓库有 ${retry.count} 个文件变更，所选渠道的应用源码未变。发布流程可能有更新。${link(`${gitUrl}/compare/${remote.existing}...${remote.main}`, "查看差异 ↗")}`
+    : `远端 main 与 ${tag} 指向同一提交，代码没有变更。`;
+  const results = retry?.items
+    .map(
+      (item) => `${escapeText(titleOf(item.key))}：${escapeText(label[item.last] ?? "无历史记录")}`,
+    )
+    .join(" · ");
+  const scope = keys.filter((key) => key !== "npm").map((key) => escapeText(titleOf(key)));
+  const action = scope.length
+    ? `仅重新执行所选渠道，可能覆盖对应的发布内容。`
     : "仅核对 npm 包并补发缺少的包。";
-  return `<div class="warn"><strong>版本已存在 · 不移动 Git 标签</strong><p>${scope}未选渠道不执行。</p><label class="option"><input name="overwrite" type="checkbox" required>确认按上述范围处理 ${escapeText(tag)}</label></div>`;
+  return `<div class="warn"><strong>是否重新发布 ${escapeText(tag)}？</strong><p>${diff}</p><p>上次结果 · ${results}</p><p>${action} 不包含本机修改，不移动 Git 标签。</p><label class="option"><input name="overwrite" type="checkbox" required>确认使用远端 main 重新发布所选项</label></div>`;
 }
 function draftOption(remote, keys, tag) {
   if (!remote.draft || !keys.includes("apk") || keys.some((k) => ["windows", "macos"].includes(k)))
@@ -641,7 +701,7 @@ function reviewScreen(check, install, userList, head, gitCheck, changed) {
   const missing = local.missing?.length;
 
   const summaryText = existing
-    ? existingVersionWarning(tag, keys)
+    ? existingVersionWarning(check)
     : "<p>将更新工作区版本、锁文件及原生版本，向 main 提交并创建同一提交的正式标签。只执行所选发布项。</p>";
   return `${head}${gitCheck}
  ${missing ? `<p class="warn">远端尚未包含发布校验：${escapeText(local.missing.join("、"))}。请先推送这些工作流，或核对后选择提交本机变更。</p>` : ""}
@@ -661,11 +721,18 @@ function reviewScreen(check, install, userList, head, gitCheck, changed) {
  <p>${escapeText($("scope").textContent)} 各项单独核验，不自动回滚其他项。</p>
  <label>输入 ${tag} 确认<input name="confirm" required autocomplete="off"></label><button type="button" id="editVersion">返回修改</button>`;
 }
+function versionConflict({ remote, tag, selected: keys, retry }) {
+  if (!remote.existing) return false;
+  return (
+    tag.slice(1) !== remote.version ||
+    (remote.existing !== remote.main && retry?.eligible.length !== keys.length)
+  );
+}
 function review(check) {
   const { tag, remote, local, selected: keys, proof, blocked, instances } = check;
   const existing = Boolean(remote.existing);
   const changed = local.changes.length || local.ahead || local.behind || local.branch !== "main";
-  const conflict = existing && (remote.existing !== remote.main || tag.slice(1) !== remote.version);
+  const conflict = versionConflict(check);
   const install = keys.includes("npm") ? [...applyUsers] : [];
   const unavailable = install.some((user) => !instances.some((i) => i.user === user && !i.error));
   const userList = install
@@ -692,7 +759,7 @@ function review(check) {
   const batch = crypto.randomUUID();
   formDialog(
     check.preview ? "确认打包 HAP" : "确认生产发布",
-    reviewScreen(check, install, userList, head, gitCheck, changed),
+    reviewScreen(check, install, userList, head, gitCheck, changed && !existing),
     check.preview ? "确认打包，不送审" : "确认执行所选发布",
     async (fields) => {
       if (fields.confirm !== tag) throw new Error("版本不匹配，请重新输入");
@@ -703,13 +770,14 @@ function review(check) {
         hapOnly: check.hapOnly,
         confirm: fields.confirm,
         confirmOverwrite: fields.overwrite ? tag : undefined,
+        confirmRetry: fields.overwrite ? remote.existing : undefined,
         publishDraft: fields.publishDraft ? remote.release : undefined,
         notes: fields.notes ?? "",
         portal: !!fields.portal,
         install,
         proof,
         batch,
-        draft: requestedDraft,
+        draft: data.drafts?.find((d) => d.id === requestedDraft && d.tag === tag)?.id,
       });
       $("dialog").close();
       $("clear").click();

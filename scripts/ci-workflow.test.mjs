@@ -1,11 +1,17 @@
-import { selectRelease, canPublishApkDraft } from "./release-console/github.mjs";
+import {
+  assertReleaseVersion,
+  ReleaseVersionError,
+  selectRelease,
+  canPublishApkDraft,
+} from "./release-console/github.mjs";
 import { call, localServer, sendProgress } from "./release-console/transport.mjs";
 import { installDependencies, buildStage } from "./release-console/build.mjs";
 import { InputError } from "./release-console/plan.mjs";
 import satisfies from "semver/functions/satisfies.js";
 import { readPackages, publishMissing, verifyPackages } from "./publish-github-daemon-packages.mjs";
 import { agentRequest } from "./release-console/requests.mjs";
-import { approve, coordinator } from "./release-console/coordinator.mjs";
+import { compareBuildSources } from "./release-console/git.mjs";
+import { approve, coordinator, retryReview } from "./release-console/coordinator.mjs";
 import { harmonySigning, SigningFieldError } from "./release-console/harmony-signing.mjs";
 import { hapStorage } from "./release-console/hap-storage.mjs";
 import { harmonyAccount } from "./release-console/harmony-account.mjs";
@@ -2691,4 +2697,148 @@ test("signing follow-up sends only the missing fields and cannot swap files, ses
   );
   for (const secret of [data.keystorePwd, files.p12])
     assert(!JSON.stringify([first, more, saved]).includes(secret));
+});
+
+test("preflight offers an unused main version without moving a stale draft, reusing its tag or advancing a valid retry", () => {
+  const main = "a".repeat(40),
+    old = "b".repeat(40),
+    tag = "v0.14.10";
+  const tags = [{ name: tag, commit: { sha: old } }];
+  const releases = [{ id: 502187390, tag_name: tag, draft: true, name: `QianDaoLake ${tag}` }];
+  const input = { tag, main, version: "0.14.10", tags, releases };
+  const check = (overrides = {}) => assertReleaseVersion({ ...input, ...overrides });
+  const matches = (suggestedTag) => (error) =>
+    error instanceof ReleaseVersionError &&
+    error.suggestedTag === suggestedTag &&
+    error.message.includes(suggestedTag);
+  assert.throws(() => check(), matches("v0.14.11"));
+  assert.throws(() => check({ releases: [] }), matches("v0.14.11"));
+  assert.throws(() => check({ tags: [] }), matches("v0.14.11"));
+  assert.throws(
+    () =>
+      check({
+        tags: [...tags, { name: "v0.14.11", commit: { sha: old } }],
+        releases: [
+          ...releases,
+          { tag_name: "v0.14.12", draft: true },
+          { tag_name: "untagged-duplicate", draft: true, name: "Paseo v0.14.13" },
+        ],
+      }),
+    matches("v0.14.14"),
+  );
+  assert.throws(() => check({ tag: "v0.14.9" }), matches("v0.14.11"));
+  assert.throws(() => check({ version: "0.14.999" }), matches("v0.15.0"));
+  assert.doesNotThrow(() => check({ main: old }));
+  assert.doesNotThrow(() => check({ tag: "v0.14.11" }));
+  assert.equal(tags[0].commit.sha, old);
+  assert.equal(releases[0].draft, true);
+});
+
+test("retry checks every changed path, including deletions, and only offers failed unchanged destinations", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-retry-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  git("init", "-q");
+  git("config", "user.name", "test");
+  git("config", "user.email", "release@example.org");
+  git("config", "commit.gpgsign", "false");
+  const commit = () => {
+    git("add", "-A");
+    git("commit", "-qm", "changes");
+    return git("rev-parse", "HEAD");
+  };
+  const file = join(dir, "app.ts");
+  writeFileSync(file, "app");
+  const tagSha = commit();
+  for (const path of ["scripts/release-console", "plugins/example"])
+    mkdirSync(join(dir, path), { recursive: true });
+  writeFileSync(join(dir, "scripts/release-console/client.js"), "console");
+  writeFileSync(join(dir, "plugins/example/paseo-plugin.json"), "{}");
+  const main = commit();
+  const tag = "v0.14.10",
+    selected = ["harmony", "apk", "web", "windows", "macos"];
+  const delta = await compareBuildSources(dir, tagSha, main, selected);
+  assert.equal(delta.count, 2);
+  const rows = ["web", "harmony", "apk", "desktop"].map((target, id) => ({
+    id,
+    tag,
+    sha: tagSha,
+    target,
+    state: target === "web" ? "success" : "failure",
+    batch: "old",
+  }));
+  const remote = { main, existing: tagSha, version: "0.14.10", suggestedTag: "v0.14.11" };
+  const review = retryReview(tag, selected, remote, delta, rows);
+  assert.deepEqual(review.eligible, ["harmony", "apk"]);
+  assert.equal(review.items.find((i) => i.key === "windows").changed, 1);
+  assert.equal(review.items.find((i) => i.key === "harmony").changed, 0);
+  assert.deepEqual(retryReview(tag, selected, remote, delta, []).eligible, []);
+  assert.deepEqual(
+    retryReview(tag, selected, remote, delta, [{ ...rows[1], id: 99, state: "review" }, ...rows])
+      .eligible,
+    ["apk"],
+  );
+  rmSync(file);
+  const changed = commit();
+  const unsafe = await compareBuildSources(dir, tagSha, changed, selected);
+  assert.deepEqual(retryReview(tag, selected, remote, unsafe, rows).eligible, []);
+  assert.equal((await compareBuildSources(dir, changed, tagSha, selected)).comparable, false);
+});
+
+test("a same-version retry needs explicit approval of both pins and never prepares, updates or moves a tag", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "qdl-retry-preview-")),
+    socket = join(dir, "worker.sock");
+  const main = "b".repeat(40),
+    existing = "a".repeat(40),
+    tag = "v0.14.10";
+  const calls = [];
+  const worker = localServer(async (op, input) => {
+    calls.push(op);
+    assert.equal(op, "inspect");
+    assert.equal(input.tagSha, existing);
+    return {
+      changes: [],
+      branch: "main",
+      missing: [],
+      canPush: true,
+      delta: { comparable: true, count: 5, changed: { harmony: 0 } },
+    };
+  });
+  await new Promise((resolve) => worker.listen(socket, resolve));
+  t.after(() => {
+    worker.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const gh = {
+    inspect: async () => ({
+      main,
+      existing,
+      version: "0.14.10",
+      suggestedTag: "v0.14.11",
+      draft: true,
+    }),
+    source: async (...args) => calls.push(args),
+  };
+  const history = [
+    { id: 13, tag, sha: existing, target: "harmony", state: "failure", batch: "past" },
+  ];
+  const ops = coordinator(
+    gh,
+    () => ({ check: async () => ({ groupId: "group" }) }),
+    { status: () => ({ configured: true, revision: "key" }) },
+    null,
+    socket,
+    () => history,
+  );
+  const check = await ops.inspect({ tag, selected: ["harmony"] });
+  assert.deepEqual(check.retry.eligible, ["harmony"]);
+  const input = { proof: check.proof, confirmOverwrite: tag, mode: "remote" };
+  assert.throws(() => approve(input, check), /确认/);
+  assert.throws(() => approve({ ...input, mode: "push", confirmRetry: existing }, check), /远端/);
+  const spec = approve({ ...input, confirmRetry: existing, retryTagSha: "untrusted" }, check);
+  assert.equal(spec.retryTagSha, existing);
+  assert.equal(await ops.prepare(spec), main);
+  assert.deepEqual(calls, ["inspect", [tag, main, existing]]);
+  history[0].state = "success";
+  await assert.rejects(ops.inspect({ tag, selected: ["harmony"] }), ReleaseVersionError);
 });

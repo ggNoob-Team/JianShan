@@ -1,7 +1,8 @@
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { InputError, plan, versionCode } from "./plan.mjs";
+import { ReleaseVersionError } from "./github.mjs";
+import { InputError, plan, versionCode, targets } from "./plan.mjs";
 import { fingerprint } from "./git.mjs";
 import { call } from "./transport.mjs";
 
@@ -25,7 +26,66 @@ async function inspectUsers() {
     }),
   );
 }
-export function coordinator(gh, agc, signing, haps, worker = "/run/qdl-worker.sock") {
+function belongsTo(target, key) {
+  return target === key || (target === "desktop" && ["windows", "macos"].includes(key));
+}
+export function retryReview(tag, selected, remote, delta, history) {
+  const rows = history.filter((r) => r.tag === tag && r.batch !== "manual" && r.state !== "built");
+  const items = selected.map((key) => {
+    const attempts = rows.filter((r) => belongsTo(r.target, key));
+    const last = attempts[0];
+    const changed = delta?.comparable ? delta.changed[key] : null;
+    const failed =
+      last?.state === "failure" &&
+      [remote.existing, remote.main].includes(last.sha) &&
+      attempts.some((r) => r.sha === remote.existing && r.state === "failure");
+    const completed = attempts.some((r) =>
+      ["success", "review", "pending", "unknown"].includes(r.state),
+    );
+    return {
+      key,
+      changed,
+      last: last?.state ?? null,
+      id: last?.id ?? null,
+      canRetry: failed && !completed && changed === 0,
+    };
+  });
+  return {
+    items,
+    count: delta?.count ?? null,
+    eligible: items.filter((item) => item.canRetry).map((item) => item.key),
+  };
+}
+function checkRetry(tag, selected, remote, local, history) {
+  if (!remote.existing) return null;
+  const same = remote.existing === remote.main;
+  const delta = same
+    ? { comparable: true, count: 0, changed: Object.fromEntries(selected.map((key) => [key, 0])) }
+    : local.delta;
+  const review = retryReview(tag, selected, remote, delta, history());
+  if (same || review.eligible.length === selected.length) return review;
+  const summary = review.items.map(({ key, changed, last, canRetry }) => {
+    const label = targets[key][0];
+    if (canRetry) return `${label}：上次失败，源码未变，可重试`;
+    if (last === "success") return `${label}：已成功，无需补发`;
+    if (changed === null) return `${label}：无法核对源码`;
+    if (changed) return `${label}：涉及 ${changed} 个文件变更`;
+    return `${label}：没有可安全重试的失败记录`;
+  });
+  throw new ReleaseVersionError(
+    `${tag} 指向 ${remote.existing.slice(0, 9)}，main 为 ${remote.main.slice(0, 9)}。${summary.join("；")}。`,
+    remote.suggestedTag,
+    review.eligible,
+  );
+}
+export function coordinator(
+  gh,
+  agc,
+  signing,
+  haps,
+  worker = "/run/qdl-worker.sock",
+  history = () => [],
+) {
   async function checkHarmony(tag, selected, hapOnly) {
     let group = null,
       blocked = "";
@@ -46,10 +106,16 @@ export function coordinator(gh, agc, signing, haps, worker = "/run/qdl-worker.so
     if (typeof hapOnly !== "boolean" || (hapOnly && !selected.includes("harmony")))
       throw new InputError("仅勾选鸿蒙时可选择 HAP 模式");
     const preview = hapOnly && selected.length === 1;
-    const remote = await gh.inspect(tag, preview);
+    const remote = await gh.inspect(tag, preview, true);
     if (preview && remote.version !== tag.slice(1))
       throw new InputError(`单独打 HAP 使用远端 main 当前版本 ${remote.version}，请修改版本号。`);
-    const local = await call(worker, "inspect", { main: remote.main, tag, selected });
+    const local = await call(worker, "inspect", {
+      main: remote.main,
+      tag,
+      selected,
+      tagSha: remote.existing,
+    });
+    const retry = checkRetry(tag, selected, remote, local, history);
     if (
       remote.draft &&
       (selected.includes("notes") ||
@@ -65,6 +131,7 @@ export function coordinator(gh, agc, signing, haps, worker = "/run/qdl-worker.so
       tag,
       selected,
       remote,
+      retry,
       local,
       instances,
       group,
@@ -80,6 +147,10 @@ export function coordinator(gh, agc, signing, haps, worker = "/run/qdl-worker.so
       await gh.checkMain(options.main);
       return options.main;
     }
+    if (options.retryTagSha) {
+      await gh.source(options.tag, options.main, options.retryTagSha);
+      return options.main;
+    }
     const result = await call(worker, "prepare", options, { timeout: 240000 });
     if (!/^[a-f\d]{40}$/.test(result.sha)) throw new InputError("未获取新版本提交，请核对远端");
     await gh.source(options.tag, result.sha);
@@ -90,7 +161,7 @@ export function coordinator(gh, agc, signing, haps, worker = "/run/qdl-worker.so
     try {
       const path = join(dir, task.key === "harmony" && !task.hapOnly ? "unsigned.app" : "bundle");
       const checkSource = () =>
-        task.preview ? gh.checkMain(task.sha) : gh.source(task.tag, task.sha);
+        task.preview ? gh.checkMain(task.sha) : gh.source(task.tag, task.sha, task.retryTagSha);
       await checkSource();
       await call(worker, "build", task, {
         save: path,
@@ -121,7 +192,7 @@ export function coordinator(gh, agc, signing, haps, worker = "/run/qdl-worker.so
     try {
       const zip = join(dir, "packages.zip");
       await gh.artifact(task.runId, "paseo-github-package", zip);
-      await gh.source(task.tag, task.sha);
+      await gh.source(task.tag, task.sha, task.retryTagSha);
       const live = await call(
         `/run/qdl-install-${instance.user}.sock`,
         `install/${task.tag}/${instance.pid}/${approved ? "confirmed" : "normal"}`,
@@ -153,12 +224,24 @@ function checkPreview(mode, notes, tag, version) {
   if (mode !== "remote" || notes || tag !== `v${version}`)
     throw new InputError("单独打 HAP 只使用远端 main 当前版本");
 }
-function checkVersion({ remote, tag, local, selected, preview }, mode, notes, input) {
+function confirmRetry({ remote, tag, selected, retry }, mode, notes, input) {
+  if (
+    !retry ||
+    remote.version !== tag.slice(1) ||
+    selected.some((key) => !retry.eligible.includes(key))
+  )
+    throw new InputError("禁止移动旧标签，请使用新版本");
+  if (mode !== "remote" || notes)
+    throw new InputError("补发只能使用已核对的远端 main，不能提交本地修改");
+  if (input.confirmRetry !== remote.existing) throw new InputError("请确认所选渠道使用原版本重试");
+}
+function checkVersion(check, mode, notes, input) {
+  const { remote, tag, local, selected, preview } = check;
   if (preview) return checkPreview(mode, notes, tag, remote.version);
+  if (remote.existing && remote.existing !== remote.main) confirmRetry(check, mode, notes, input);
   if (
     remote.existing &&
-    (remote.existing !== remote.main ||
-      (mode === "push" && (local.ahead || local.changes.length)) ||
+    ((mode === "push" && (local.ahead || local.changes.length)) ||
       notes ||
       remote.version !== tag.slice(1))
   )
@@ -171,6 +254,14 @@ function checkVersion({ remote, tag, local, selected, preview }, mode, notes, in
     throw new InputError("远端缺少本次发布流程更新。请先推送工作流，或选择提交本机变更。");
   if (remote.existing && input.confirmOverwrite !== tag)
     throw new InputError("请单独确认同版本的处理范围");
+}
+function approveDraft(remote, selected, input) {
+  return (
+    remote.draft === true &&
+    selected.includes("apk") &&
+    !selected.some((key) => ["windows", "macos"].includes(key)) &&
+    input.publishDraft === remote.release
+  );
 }
 export function approve(input, check) {
   const { remote, local, selected, tag, instances, group, blocked } = check;
@@ -203,17 +294,14 @@ export function approve(input, check) {
     main: remote.main,
     mode,
     stamp: local.stamp,
+    retryTagSha: remote.existing && remote.existing !== remote.main ? remote.existing : undefined,
     hapOnly: check.hapOnly === true,
     preview: check.preview === true,
     signingRevision: check.signature?.revision,
     existing: !!remote.existing,
     overwrite: !!remote.existing,
     releaseId: remote.release,
-    publishDraft:
-      remote.draft === true &&
-      selected.includes("apk") &&
-      !selected.some((key) => ["windows", "macos"].includes(key)) &&
-      input.publishDraft === remote.release,
+    publishDraft: approveDraft(remote, selected, input),
     assets: remote.assets,
     group,
     notes: notes.trim(),

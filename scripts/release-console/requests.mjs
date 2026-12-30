@@ -35,7 +35,7 @@ export async function agentRequest(db, op, input) {
     case "release_check": {
       const { tag, selected } = input;
       plan({ tag, selected, sha: "0".repeat(40) });
-      const { local, remote, blocked } = await db.inspect({ tag, selected });
+      const { local, remote, blocked, retry } = await db.inspect({ tag, selected });
       return {
         url,
         main: remote.main,
@@ -47,6 +47,7 @@ export async function agentRequest(db, op, input) {
         changes: local.changes.length,
         missingWorkflows: local.missing,
         blocked,
+        retry,
       };
     }
     case "release_create":

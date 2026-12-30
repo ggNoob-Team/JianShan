@@ -87,7 +87,8 @@ export function store(path, github, dependencies, harmonyOptions) {
   const { client, ...harmony } = harmonyAccount(storage, harmonyOptions);
   const signing = harmonySigning(storage, harmonyOptions);
   const haps = hapStorage(harmonyOptions?.hapDir);
-  const ops = dependencies ?? coordinator(github, client, signing, haps, harmonyOptions?.worker);
+  const ops =
+    dependencies ?? coordinator(github, client, signing, haps, harmonyOptions?.worker, history);
   for (const row of active()) {
     if (
       !row.target.startsWith("install:") &&
@@ -223,11 +224,12 @@ export function store(path, github, dependencies, harmonyOptions) {
           detail: `${user} · 等待 npm 核验`,
         });
     });
-    update(
-      row,
-      "success",
-      spec.preview ? `已锁定远端 main ${sha}，未创建标签` : `main 与 ${tag} 已锁定到 ${sha}`,
-    );
+    let detail = spec.preview
+      ? `已锁定远端 main ${sha}，未创建标签`
+      : `main 与 ${tag} 已锁定到 ${sha}`;
+    if (spec.retryTagSha)
+      detail = `已确认所选发布内容未变，重试 main ${sha} · 保留 ${tag} → ${spec.retryTagSha}`;
+    update(row, "success", detail);
   }
   const inFlight = new Set();
   // Compile in parallel, but let the desktop workflow finish writing the same Release first.
@@ -299,7 +301,7 @@ export function store(path, github, dependencies, harmonyOptions) {
       return;
     }
     update(row, "checking", `${instance.user} 正在安装、重启并核对版本及端口`);
-    const detail = await ops.apply(npm, instance, approved);
+    const detail = await ops.apply({ ...npm, retryTagSha: spec.retryTagSha }, instance, approved);
     update(row, "success", detail);
     return;
   }
@@ -342,6 +344,7 @@ export function store(path, github, dependencies, harmonyOptions) {
       hapOnly: key === "harmony" && spec.hapOnly,
       preview: key === "harmony" && spec.preview,
       signingRevision: spec.signingRevision,
+      retryTagSha: spec.retryTagSha,
       runId: row.runId,
       assets: spec.assets,
       overwrite: spec.overwrite,

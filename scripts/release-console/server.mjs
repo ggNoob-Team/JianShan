@@ -6,7 +6,7 @@ import { readFileSync, createReadStream } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { localServer } from "./transport.mjs";
 import { agentRequest } from "./requests.mjs";
-import { github } from "./github.mjs";
+import { github, ReleaseVersionError } from "./github.mjs";
 import { SigningFieldError, signingUploads } from "./harmony-signing.mjs";
 import { hostHarmonyOptions } from "./harmony-account.mjs";
 import { store } from "./store.mjs";
@@ -297,6 +297,12 @@ export function application(db, gh) {
       if (!post && path === "/downloads") return send(200, db.downloads());
       return await authenticated({ post, path, now, input, send, res, id });
     } catch (error) {
+      if (error instanceof ReleaseVersionError)
+        return send(409, {
+          error: error.message,
+          suggestedTag: error.suggestedTag,
+          eligible: error.eligible,
+        });
       if (error instanceof InputError) return send(400, { error: error.message });
       return send(502, { error: "服务不可用，请核对日志或 GitHub 状态后重试" });
     }

@@ -4,7 +4,7 @@ import { createReadStream } from "node:fs";
 import { access, readFile, statfs, mkdtemp, rm } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { tmpdir } from "node:os";
-import { command, git, inspectGit, prepareGit } from "./git.mjs";
+import { command, git, inspectGit, prepareGit, compareBuildSources } from "./git.mjs";
 import { InputError, versionCode, plan, supportsDispatch } from "./plan.mjs";
 import { runner, installDependencies, androidGrammars } from "./build.mjs";
 import { localServer, sendProgress } from "./transport.mjs";
@@ -99,7 +99,7 @@ async function checkBuild(keys) {
     });
   }
 }
-async function build({ key, sha, tag, hapOnly, preview }, res) {
+async function build({ key, sha, tag, hapOnly, preview, retryTagSha }, res) {
   const version = tag.slice(1),
     code = versionCode(tag);
   if (!["apk", "harmony"].includes(key) || !/^[0-9a-f]{40}$/.test(sha))
@@ -107,6 +107,11 @@ async function build({ key, sha, tag, hapOnly, preview }, res) {
   const progress = (message) => sendProgress(res, message);
   progress("核对构建环境和远端提交");
   await checkBuild([key]);
+  if (retryTagSha) {
+    const comparison = await compareBuildSources(root, retryTagSha, sha, [key]);
+    if (!comparison.comparable || comparison.changed[key] !== 0)
+      throw new InputError("无法确认打包源代码一致，已停止重试");
+  }
   const refs = await git(
     root,
     "ls-remote",
@@ -118,7 +123,13 @@ async function build({ key, sha, tag, hapOnly, preview }, res) {
   if (
     !refs.includes(`${sha}\trefs/heads/main`) ||
     (!(key === "harmony" && hapOnly === true && preview === true) &&
-      !refs.includes(`${sha}\trefs/tags/${tag}`))
+      !refs
+        .split("\n")
+        .some(
+          (line) =>
+            line === `${retryTagSha ?? sha}\trefs/tags/${tag}` ||
+            line === `${retryTagSha ?? sha}\trefs/tags/${tag}^{}`,
+        ))
   )
     throw new InputError("本机构建前 main 或标签已变化");
   const dir = await mkdtemp(join(tmpdir(), "qdl-build-"));
@@ -196,7 +207,11 @@ localServer(async (op, input, res) => {
       (await git(root, "show", `${input.main}:scripts/github-release.mjs`)).includes(
         "findTaggedDraft",
       );
-    return { ...local, missing, taggedDrafts };
+    const delta =
+      input.tagSha && input.tagSha !== input.main
+        ? await compareBuildSources(root, input.tagSha, input.main, input.selected)
+        : null;
+    return { ...local, missing, taggedDrafts, delta };
   }
   const slot = op === "build" ? input.key : op;
   if (busy.has(slot)) throw new InputError("此渠道已有构建，请稍后再试");
