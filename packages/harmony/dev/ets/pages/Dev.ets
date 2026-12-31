@@ -2,7 +2,7 @@ import abilityAccessCtrl from '@ohos.abilityAccessCtrl';
 import common from '@ohos.app.ability.common';
 import type { BusinessError } from '@ohos.base';
 import web_webview from '@ohos.web.webview';
-import { authority, connectPairing, DevPairing, parsePairing, removePairing } from '../web/dev-pairing';
+import { authority, connectPairing, DevPairing, parsePairing, PreviewChoice, selectPreview } from '../web/dev-pairing';
 import { ENTRY_URL, mimeTypeFor, rawFilePathForUrl, readRawFile } from '../web/rawfile-assets';
 
 const SCANNER_URL: string = `${ENTRY_URL}dev-pair.html`;
@@ -10,9 +10,9 @@ const SCANNER_URL: string = `${ENTRY_URL}dev-pair.html`;
 // Keep the pairing bridge off the main renderer, even when it is paired.
 class PairingBridge {
   private submitPair: (raw: string, done: (error: string) => void) => void;
-  private exit: (forget: boolean) => void;
+  private exit: (source: PreviewChoice | null) => void;
   constructor(submitPair: (raw: string, done: (error: string) => void) => void,
-    exit: (forget: boolean) => void) {
+    exit: (source: PreviewChoice | null) => void) {
     this.submitPair = submitPair;
     this.exit = exit;
   }
@@ -20,8 +20,9 @@ class PairingBridge {
   submit(raw: string, done: (error: string) => void): void {
     this.submitPair(raw, done);
   }
-  offline(): void { this.exit(true); }
-  back(): void { this.exit(false); }
+  offline(): void { this.exit('bundled'); }
+  shared(): void { this.exit('shared'); }
+  back(): void { this.exit(null); }
 }
 
 @Entry
@@ -31,13 +32,13 @@ struct Dev {
   private busy: boolean = false;
   private bridge: PairingBridge = new PairingBridge((text: string, done: (error: string) => void) => {
     this.confirm(text, done);
-  }, (forget: boolean) => {
+  }, (source: PreviewChoice | null) => {
     if (this.busy) return;
-    if (forget) {
+    if (source) {
       try {
-        removePairing(this.context().filesDir);
+        selectPreview(this.context().filesDir, source);
       } catch (err) {
-        this.getUIContext().getPromptAction().showToast({message:'无法清除配对，请重试'});
+        this.getUIContext().getPromptAction().showToast({message:'无法切换前端，请重试'});
         return;
       }
     }
@@ -116,7 +117,7 @@ struct Dev {
       .fileAccess(false)
       .onShowFileSelector(() => false)
       .onControllerAttached(() => {
-        this.controller.registerJavaScriptProxy(this.bridge,'qdlPairing',[],['submit','offline','back']);
+        this.controller.registerJavaScriptProxy(this.bridge,'qdlPairing',[],['submit','shared','offline','back']);
       })
       .onLoadIntercept((event) => event.data.isMainFrame() && event.data.getRequestUrl() !== SCANNER_URL)
       .onInterceptRequest((event) => this.localOnly(event))

@@ -1,18 +1,19 @@
-// Expo constructs ws://app/hot from the custom document origin. Only that
-// exact socket goes through ArkTS. Real daemon sockets retain their Web API.
+// Private Metro uses ws, the shared renderer uses wss. Only the exact shell
+// /hot endpoint goes through ArkTS; daemon connections retain their Web API.
 (() => {
   const NativeSocket = window.WebSocket;
   const bridge = window.qdlHot;
   if (!bridge) return;
-  const url = `ws://${location.host}/hot`;
+  const endpoints = new Set([`ws://${location.host}/hot`, `wss://${location.host}/hot`]);
   let current;
   class HotSocket extends EventTarget {
-    constructor() {
+    constructor(url) {
       super();
       this.id = crypto.randomUUID();
       this.readyState = NativeSocket.CONNECTING;
       this.url = url;
       current?.close();
+      fragments = [];
       current = this;
       bridge.open(this.id);
     }
@@ -48,7 +49,8 @@
   };
   window.WebSocket = new Proxy(NativeSocket, {
     construct(target, args) {
-      return String(args[0]) === url ? new HotSocket() : Reflect.construct(target, args);
+      const url = String(args[0]);
+      return endpoints.has(url) ? new HotSocket(url) : Reflect.construct(target, args);
     },
   });
   window.addEventListener("pagehide", () => current?.close());

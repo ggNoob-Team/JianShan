@@ -128,7 +128,11 @@ The iOS simulator shares the Mac's loopback, so `localhost:<port>` reaches the h
 
 `QianDaoLake Dev` (`sh.paseo.desktop.dev`) runs alongside the stable desktop app with isolated user data (`~/Library/Application Support/QianDaoLake Dev`), daemon home (`~/.qiandaolake-dev`), CLI target (`~/.local/bin/paseo-dev`), and auto-updates disabled.
 
-All packaged Dev builds connect to the hardcoded static-asset and Fast Refresh endpoint `https://1.14.71.109:18454` (`packages/desktop/src/features/dev-profile.ts`) by default without importing a pairing file. The isolated renderer session pins the server X.509 SHA-256 digest and IP SAN, allows only read-only `GET` static assets and `wss://1.14.71.109:18454/hot` from the asset server, permits outbound `ws://` relay/LAN daemon sockets with `Origin: paseo://app`, and falls back to the bundled `paseo://app/` UI when the asset server is offline.
+Desktop and [HarmonyOS Dev](harmonyos.md#remote-development) load the same bundle and `/hot` stream from `https://1.14.71.109:18454` without pairing. Run one `dev:desktop:assets` process in the checkout you want both clients to preview. Metro selects `.shared.*` modules for this build only. When adding an Electron override, check whether the shared renderer needs a runtime choice between the Electron and web implementations.
+
+When rotating the server certificate, update `packages/desktop/src/features/dev-assets.json` and the **public** certificate in `packages/harmony/dev/shared-assets.crt` together. Rebuild both Dev shells. Keep the private key off the clients.
+
+The isolated desktop renderer session pins the server X.509 SHA-256 digest and IP SAN, allows only read-only `GET` static assets and `wss://1.14.71.109:18454/hot` from the asset server, permits outbound `ws://` relay/LAN daemon sockets with `Origin: paseo://app`, and falls back to the bundled `paseo://app/` UI when the asset server is offline.
 
 Start the read-only asset and `/hot` projection on the code host (`127.0.0.1:18084` Metro -> `:18454` HTTPS/WSS using `~/.qiandaolake-previews/desktop-live/server.{crt,key}`; add `QDL_METRO_RESET_CACHE=1` after dependency patches):
 
@@ -148,7 +152,7 @@ Build the Apple Silicon shell on macOS with `npm run build:desktop:dev`. Install
 
 For a numbered build, run **Desktop Packages** with `mac_dev_tag` set to the next `DEVnnn` identifier. Verify the artifact and its checksum before updating the portal. Dev starts on the pinned shared renderer unless you select the bundled app or import a private pairing. Keep the same Dev user data and host home across upgrades. The About panel distinguishes the shell, loaded frontend, hot connection and local daemon; a successful download does not imply a remote daemon was upgraded.
 
-The shared server runs `npm run dev:desktop:assets` with `QDL_ASSET_BIND` set to its private gateway interface and `QDL_DEV_COMMIT` set to the deployed revision. Serve only the pinned asset endpoint. Its certificate stays outside the checkout; never expose Metro directly. The shared renderer receives Fast Refresh updates without forwarding client logs. If the server cannot start the renderer, the shell uses its bundled copy. Select **Dev → 连接默认开发服务器** to reconnect.
+For the [shared renderer](#packaged-dev-desktop-edition), set `QDL_DEV_COMMIT` to the deployed revision. Never expose Metro directly. The shared renderer receives Fast Refresh updates without forwarding client logs. Select **Dev → 连接默认开发服务器** to reconnect.
 
 For a **private** preview checkout, install nginx and OpenSSL, then run:
 

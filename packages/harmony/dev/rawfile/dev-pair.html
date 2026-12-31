@@ -27,7 +27,8 @@
         </span>
       </header>
       <h1>连接开发前端</h1>
-      <p class="hint">扫描可信开发服务器生成的配对码。</p>
+      <button id="shared">连接默认开发服务器</button>
+      <p class="hint">连接其他服务器，请扫描可信的开发配对码。</p>
 
       <section id="scanner" aria-label="配对码">
         <video muted playsinline autoplay aria-hidden="true"></video>
@@ -99,7 +100,7 @@
       />
       <p id="status" role="status" aria-live="polite"></p>
       <button id="connect" disabled>
-        连接
+        连接自定义服务器
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
       </button>
       <button id="offline">

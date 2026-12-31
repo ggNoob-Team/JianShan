@@ -80,7 +80,8 @@ describe("hasHarmonyQrScanner", () => {
 });
 
 describe("Harmony Dev hot socket", () => {
-  it("relays only Metro, joins fragments and ignores events from replaced sockets", () => {
+  const hotUrls = ["ws://app/hot", "wss://app/hot"];
+  it.each(hotUrls)("relays only %s, joins fragments and ignores stale frames", (endpoint) => {
     const opens: string[] = [];
     const sent: string[] = [];
     const bridge = {
@@ -122,13 +123,14 @@ describe("Harmony Dev hot socket", () => {
     };
     expect(new runtime.WebSocket("wss://example.test/ws")).toBeInstanceOf(NativeSocket);
     expect(new runtime.WebSocket("ws://app/hot-extra")).toBeInstanceOf(NativeSocket);
+    expect(new runtime.WebSocket("wss://app/hot?other")).toBeInstanceOf(NativeSocket);
     expect(opens).toHaveLength(0);
-    const first = new runtime.WebSocket("ws://app/hot");
+    const first = new runtime.WebSocket(endpoint);
     runtime.__qdlHotEvent(opens[0], "open");
     first.send("register-entrypoints");
     expect(sent).toEqual(["register-entrypoints"]);
     runtime.__qdlHotEvent(opens[0], "part", "stale");
-    const socket = new runtime.WebSocket("ws://app/hot");
+    const socket = new runtime.WebSocket(endpoint);
     const received: string[] = [];
     socket.addEventListener("message", (event) => received.push(event.data));
     runtime.__qdlHotEvent(opens[1], "open");
@@ -136,6 +138,7 @@ describe("Harmony Dev hot socket", () => {
     runtime.__qdlHotEvent(opens[1], "part", "hello ");
     runtime.__qdlHotEvent(opens[1], "message", "world");
     expect(received).toEqual(["hello world"]);
+    expect(socket.url).toBe(endpoint);
     expect(bridge.close).toHaveBeenCalledWith(opens[0]);
     runtime.__qdlHotEvent(opens[1], "close");
     expect(socket.readyState).toEqual(NativeSocket.CLOSED);

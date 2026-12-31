@@ -1,14 +1,14 @@
 import type { BusinessError } from '@ohos.base';
 import webSocket from '@ohos.net.webSocket';
 import web_webview from '@ohos.web.webview';
-import { authority, DevPairing } from './dev-pairing';
+import { authority, hotHeaders, PreviewServer } from './dev-pairing';
 
 // ArkWeb cannot put an authorization header on the browser WebSocket handshake.
 // The native bridge has a fixed destination and never returns the access token.
 export class HotBridge {
   private socket: webSocket.WebSocket | null = null;
   private id: string = '';
-  private profile: DevPairing | null = null;
+  private profile: PreviewServer | null = null;
   private caFile: string = '';
   private controller: web_webview.WebviewController | null = null;
   private status: (label: string) => void;
@@ -21,7 +21,7 @@ export class HotBridge {
     controller.registerJavaScriptProxy(this, 'qdlHot', [], ['open','send','close']);
   }
 
-  configure(pair: DevPairing | null, caFile: string): void {
+  configure(pair: PreviewServer | null, caFile: string): void {
     this.close(this.id);
     this.profile = pair;
     this.caFile = caFile;
@@ -69,7 +69,7 @@ export class HotBridge {
     socket.connect(`wss://${authority(profile)}/hot`, {
       caPath: this.caFile,
       proxy: 'no-proxy',
-      header: { 'X-Qdl-Dev': profile.accessToken },
+      header: hotHeaders(profile),
     }).catch(() => this.disconnected(socket));
   }
 

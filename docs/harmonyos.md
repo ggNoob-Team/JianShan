@@ -2,7 +2,7 @@
 
 `packages/harmony` packages the web app for HarmonyOS. Its ArkTS Stage-model
 shell serves the Expo web build of `packages/app` from `rawfile/` over a custom
-scheme. Only the [Dev edition](#remote-development) can load a paired Metro build.
+scheme. Only the [Dev edition](#remote-development) can load a remote Metro build.
 
 Apart from the small native bridges (clipboard, screen keep-awake, photo picker),
 there is no app logic in the HarmonyOS code. Connections, pairing links, the
@@ -252,12 +252,17 @@ phone. For command-line signing, put Dev materials together under
 [signing format](#signing) below with a profile for `sh.qiandao.app.dev`.
 Missing Dev credentials produce an unsigned emulator HAP, never a release-signed one.
 
-Start `npm run dev:harmony:remote` in the trusted checkout with nginx and OpenSSL
-installed. Use the [desktop preview network settings](development.md#remote-desktop-preview-macos-dev)
-with **18444** for the HTTPS/WSS gateway and **18083** for loopback Metro. The
-Mac and Harmony clients need separate bundles, ports, and credentials. Forward
-only the TLS port, not Metro. The gateway IP in `QDL_DEV_IP` must be reachable
-from the phone; loopback on the phone does not refer to the build server.
+Dev starts on the [shared desktop renderer](development.md#packaged-dev-desktop-edition)
+without pairing. ArkWeb keeps `paseo://app` for daemon connections. If the page or
+bundle fails to load, Dev falls back to its built-in copy. Tap **刷新** to retry.
+**配对 → 切回内置前端** stays offline across launches. **配对 → 连接默认开发服务器**
+restores the shared renderer. Both choices clear any private pairing.
+
+For a **private** worktree, start `npm run dev:harmony:remote` on the trusted
+checkout with nginx and OpenSSL installed. Use the [desktop preview network settings](development.md#remote-desktop-preview-macos-dev)
+with **18444** for the HTTPS/WSS gateway and **18083** for loopback Metro. Only
+private previews need a separate Harmony gateway and QR code. Forward only the
+TLS port. Set `QDL_DEV_IP` to an address reachable from the phone.
 
 Transfer the printed `harmony-pairing.png` or `harmony-pairing.json` privately.
 In Dev, tap **配对**, scan or import the code, and check the IP and public key
@@ -266,10 +271,8 @@ server. Its JavaScript can use this app's sessions and native bridges. Never pai
 an untrusted checkout. Revoke a code by stopping the gateway and moving its
 IP-port directory out of `~/.config/qiandaolake-harmony-dev/` before restarting.
 
-ArkWeb keeps `paseo://app` so pairing with the development server doesn't
-change the daemon origin or credentials. If Metro disconnects, tap **刷新**
-after restarting it. **配对 → 切回内置前端** removes the development pairing.
-Changing ArkTS or native permissions still requires a new signed build.
+If Metro disconnects, tap **刷新** after restarting it. Changing ArkTS or native
+permissions still requires a new signed build.
 
 ## Building in DevEco Studio
 

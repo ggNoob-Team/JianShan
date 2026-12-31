@@ -52,6 +52,11 @@ test-results/
 # Expo
 .expo/
 
+# Harmony signing material belongs outside the checkout.
+*paseo*signing*.zip
+*.p12
+*.p7b
+
 # Misc
 *.pem
 .vercel

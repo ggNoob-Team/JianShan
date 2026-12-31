@@ -292,6 +292,7 @@
   }
 
   document.querySelector("#back").addEventListener("click", () => leave("back"));
+  document.querySelector("#shared").addEventListener("click", () => leave("shared"));
   document.querySelector("#offline").addEventListener("click", () => leave("offline"));
   document.querySelector("#clear").addEventListener("click", reset);
   document.addEventListener("visibilitychange", () => {

@@ -37,6 +37,8 @@
     "packages/cli"
   ],
   "scripts": {
+    "mcp:release": "node mcp/release/index.mjs",
+    "mcp:dev": "node mcp/dev/index.mjs",
     "dev": "npm run dev:server",
     "dev:win": "powershell ./scripts/dev.ps1",
     "dev:server": "cross-env PASEO_LISTEN=127.0.0.1:6768 ./scripts/dev-daemon.sh",
@@ -146,6 +148,7 @@
     "version:check": "node scripts/sync-workspace-versions.mjs --check"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/ws": "8.18.1",
     "@typescript/native-preview": "7.0.0-dev.20260423.1",
     "@vercel/nft": "1.5.0",
@@ -165,10 +168,12 @@
     "oxlint-tsgolint": "0.22.1",
     "patch-package": "8.0.1",
     "playwright": "1.58.2",
+    "proper-lockfile": "4.1.2",
     "qrcode": "1.5.4",
     "react-dom": "19.2.3",
     "typescript": "5.9.3",
     "ws": "8.23.2",
+    "zod": "4.6.7",
     "zxing-wasm": "3.1.3"
   },
   "overrides": {

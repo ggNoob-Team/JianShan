@@ -1,5 +1,5 @@
 import web_webview from '@ohos.web.webview';
-import { authority, certificateFile, decodeText, DevPairing, fetchPreview, loadPairing } from './dev-pairing';
+import { authority, certificateFile, decodeText, PreviewServer, fetchPreview, loadPreviewServer } from './dev-pairing';
 import { HotBridge } from './dev-hot';
 import type { Preview } from './preview';
 import { ENTRY_URL, mimeTypeFor } from './rawfile-assets';
@@ -7,12 +7,12 @@ import { ENTRY_URL, mimeTypeFor } from './rawfile-assets';
 export const IS_DEV_EDITION: boolean = true;
 
 class MetroPreview implements Preview {
-  private pair: DevPairing | null = null;
+  private pair: PreviewServer | null = null;
   private caFile: string = '';
   private epoch: number = 0;
   private controller: web_webview.WebviewController | null = null;
   private socket: HotBridge;
-  private configured: string = '';
+  private configured: string | null = null;
   private startupTimer: number = -1;
   private dir: string;
   private status: (label: string) => void;
@@ -32,19 +32,20 @@ class MetroPreview implements Preview {
 
   update(): boolean {
     try {
-      const pair = loadPairing(this.dir);
+      const pair = loadPreviewServer(this.dir);
       const configured = pair ? JSON.stringify(pair) : '';
       if (configured === this.configured) return false;
       this.configured = configured;
       this.start(pair);
     } catch (error) {
       this.stop();
+      this.configured = null;
       this.status('配对无效 · 已回退');
     }
     return true;
   }
 
-  private start(pair: DevPairing | null): void {
+  private start(pair: PreviewServer | null): void {
     this.stop();
     if (!pair) {
       this.status('内置前端');
@@ -66,7 +67,7 @@ class MetroPreview implements Preview {
   }
 
   reload(): void {
-    this.configured = '';
+    this.configured = null;
     this.stop();
     this.status('内置前端');
     this.update();
@@ -82,6 +83,7 @@ class MetroPreview implements Preview {
   private fallback(epoch: number): void {
     if (epoch !== this.epoch) return;
     this.stop();
+    this.configured = null;
     this.status('连接失败 · 已回退');
     this.loadRoot();
   }
@@ -102,7 +104,9 @@ class MetroPreview implements Preview {
     if (isPage) {
       // Metro needs eval for Fast Refresh. External pages cannot supply scripts.
       headers.push({ headerKey: 'Content-Security-Policy',
-        headerValue: "script-src 'self' 'unsafe-eval' 'unsafe-inline' blob:; base-uri 'none'; object-src 'none'" });
+        headerValue: pair.accessToken
+          ? "script-src 'self' 'unsafe-eval' 'unsafe-inline' blob:; base-uri 'none'; object-src 'none'"
+          : "script-src 'self' 'unsafe-eval'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'" });
     }
     response.setResponseHeader(headers);
     response.setResponseMimeType(isPage ? 'text/html' : isBundle ? 'application/javascript' : mimeTypeFor(file));

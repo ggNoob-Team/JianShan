@@ -1,14 +1,19 @@
 import fs from "@ohos.file.fs";
 import http from "@ohos.net.http";
 import util from "@ohos.util";
+import { SHARED_PREVIEW } from "./shared-preview";
 
-export interface DevPairing {
-  kind: string;
+export interface PreviewServer {
   ip: string;
   port: number;
-  accessToken: string;
+  accessToken?: string;
   ca: string;
   pin: string;
+}
+
+export interface DevPairing extends PreviewServer {
+  kind: string;
+  accessToken: string;
 }
 
 export function parsePairing(text: string): DevPairing {
@@ -37,21 +42,40 @@ function saveFile(file: string, text: string): void {
   fs.renameSync(temporary, file);
 }
 
-export function loadPairing(dir: string): DevPairing | null {
+export function loadPreviewServer(dir: string): PreviewServer | null {
   const path = `${dir}/dev-pairing.json`;
-  return fs.accessSync(path) ? parsePairing(fs.readTextSync(path)) : null;
+  if (!fs.accessSync(path)) return SHARED_PREVIEW;
+  const selection = fs.readTextSync(path);
+  return selection === 'bundled' ? null : parsePairing(selection);
 }
 
-export function removePairing(dir: string): void {
+export type PreviewChoice = 'shared' | 'bundled';
+
+export function selectPreview(dir: string, source: PreviewChoice): void {
   const path = `${dir}/dev-pairing.json`;
-  if (fs.accessSync(path)) fs.unlinkSync(path);
+  if (source === 'bundled') {
+    saveFile(path, 'bundled');
+  } else if (fs.accessSync(path)) {
+    fs.unlinkSync(path);
+  }
 }
 
-export function authority(pair: DevPairing): string {
+export function authority(pair: PreviewServer): string {
   return `${pair.ip}:${pair.port}`;
 }
 
-export function certificateFile(dir: string, pair: DevPairing): string {
+export function hotHeaders(server: PreviewServer): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (server.accessToken) {
+    headers['X-Qdl-Dev'] = server.accessToken;
+  } else {
+    // Match the pinned desktop origin, never one supplied by the WebView.
+    headers['Origin'] = `https://${authority(server)}`;
+  }
+  return headers;
+}
+
+export function certificateFile(dir: string, pair: PreviewServer): string {
   const path = `${dir}/dev-${pair.pin.replace(/\//g, '_')}.pem`;
   const lines = pair.ca.match(/.{1,64}/g);
   if (!lines) throw new Error('Missing certificate');
@@ -61,14 +85,16 @@ export function certificateFile(dir: string, pair: DevPairing): string {
 
 // Both the HTTP client and the /hot socket use this app-private trust anchor.
 // Never expose a URL-taking network bridge or the token to the renderer.
-export async function fetchPreview(pair: DevPairing, caFile: string, path: string, document: boolean): Promise<ArrayBuffer> {
+export async function fetchPreview(pair: PreviewServer, caFile: string, path: string, document: boolean): Promise<ArrayBuffer> {
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || /[\r\n]/.test(path)) {
     throw new Error('Invalid preview path');
   }
   const client = http.createHttp();
   try {
+    const header: Record<string, string> = { 'Accept': document ? 'text/html' : '*/*' };
+    if (pair.accessToken) header['X-Qdl-Dev'] = pair.accessToken;
     const result = await client.request(`https://${authority(pair)}${path}`, {
-      header: { 'X-Qdl-Dev': pair.accessToken, 'Accept': document ? 'text/html' : '*/*' },
+      header: header,
       caPath: caFile,
       certificatePinning: { publicKeyHash: pair.pin, hashAlgorithm: 'SHA-256' },
       maxRedirects: 0,

@@ -1,3 +1,4 @@
+import { createHash, X509Certificate } from "node:crypto";
 import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { prepareScanner } from "./prepare-scanner.mjs";
@@ -77,11 +78,34 @@ async function setDevLabel(root, key) {
   await writeFile(file, `${JSON.stringify(strings, null, 2)}\n`);
 }
 
+// ArkTS needs the public trust anchor for WSS and the SPKI pin for HTTP.
+// Bind both to the desktop endpoint at build time, including offline DevEco exports.
+export async function sharedPreviewSource() {
+  const { ip, port, certificateSha256 } = JSON.parse(
+    await readFile(path.join(REPO_ROOT, "packages/desktop/src/features/dev-assets.json"), "utf8"),
+  );
+  const cert = new X509Certificate(await readFile(path.join(HARMONY_DIR, "dev/shared-assets.crt")));
+  if (
+    cert.checkIP(ip) !== ip ||
+    cert.fingerprint256.replaceAll(":", "").toLowerCase() !== certificateSha256
+  ) {
+    throw new Error("Harmony Dev certificate does not match the shared desktop endpoint");
+  }
+  const pin = createHash("sha256")
+    .update(cert.publicKey.export({ type: "spki", format: "der" }))
+    .digest("base64");
+  const profile = { ip, port, ca: cert.raw.toString("base64"), pin };
+  return `import type { PreviewServer } from './dev-pairing';
+export const SHARED_PREVIEW: PreviewServer = ${JSON.stringify(profile, null, 2)};
+`;
+}
+
 async function configureDev(projectDir) {
   const main = path.join(projectDir, MAIN);
   // Keep Dev code outside the release module. The portal runs assembleApp
   // directly from entry/ after harmony:web, without staging a project.
   await cp(path.join(HARMONY_DIR, "dev/ets"), path.join(main, "ets"), { recursive: true });
+  await writeFile(path.join(main, "ets/web/shared-preview.ets"), await sharedPreviewSource());
   const buildProfile = path.join(projectDir, "build-profile.json5");
   const profile = await readFile(buildProfile, "utf8");
   await writeFile(

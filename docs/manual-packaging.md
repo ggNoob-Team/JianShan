@@ -44,7 +44,7 @@ To reuse a prior local signing configuration on first upload, an operator can pr
 
 Before enabling the manager, provision `/etc/qdl-release/harmony.key` once with 32 random bytes (binary, root-owned, mode `0600`). Systemd passes the key as a credential. Back it up separately from the encrypted SQLite settings. Replacing it prevents the manager from reading existing credentials. Hosts with an existing `agc-private.json` and `harmony.json` in that directory retain file-managed, read-only configuration.
 
-Run `node scripts/release-console/mcp.mjs` as a local stdio MCP server from a checkout with dependencies installed. The workspace account’s private socket supports `release_list`, `release_check`, `release_status`, `release_logs`, `release_create` and `release_retry`. Create and retry produce pending plans, never a publish or restart. Load a plan in the portal, review it and approve there. Do not give the MCP process a portal password.
+Run the [release MCP](../mcp/release/README.md) from a trusted checkout on the portal host. Agents can propose work through the workspace account’s private socket. Approve it in the portal. For local development packages, use the [Dev MCP](../mcp/dev/README.md).
 
 The portal vhost includes `portal.nginx.conf` behind HTTPS. The manager uses systemd credentials for GitHub Actions and Contents access. Back up the private SQLite ledger with SQLite’s backup API. For first setup only, pipe a random password of at least 20 characters into `node server.mjs init` as the service user with `STATE_DIRECTORY` set. Sign in as `release-admin` and change the password. Upgrade only when the queue is idle; restarting `qdl-release.service` invalidates browser sessions. Do not restart Paseo to update the portal.
 

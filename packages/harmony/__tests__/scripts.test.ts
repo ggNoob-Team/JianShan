@@ -1,8 +1,13 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { createHash, X509Certificate } from "node:crypto";
+import fs from "node:fs";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { sharedPreviewSource } from "../scripts/harmony-project.mjs";
 import { afterEach, describe, expect, it } from "vitest";
 
 interface ScriptResult {
@@ -12,6 +17,14 @@ interface ScriptResult {
 }
 
 const HARMONY_DIR = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+
+// Exercise the same ArkTS used by DevEco, with Node's real filesystem behind the native API.
+function loadArkModule(source: string, imports: Record<string, unknown> = {}) {
+  const code = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  return runInNewContext(`${code}\nexports`, { exports: {}, require: (id: string) => imports[id] });
+}
 
 async function runHarmonyScript(
   scriptName: string,
@@ -50,6 +63,70 @@ describe("Harmony packaging script boundaries", () => {
     await Promise.all(
       toolHomes.splice(0).map((toolHome) => rm(toolHome, { recursive: true, force: true })),
     );
+  });
+
+  it("uses the desktop trust anchor by default, keeps private pairings and remembers offline mode", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "paseo-harmony-preview-"));
+    toolHomes.push(dir);
+    const desktop = JSON.parse(
+      await readFile(path.join(HARMONY_DIR, "../desktop/src/features/dev-assets.json"), "utf8"),
+    );
+    const shared = loadArkModule(await sharedPreviewSource());
+    const source = await readFile(path.join(HARMONY_DIR, "dev/ets/web/dev-pairing.ets"), "utf8");
+    const preview = loadArkModule(source, {
+      "./shared-preview": shared,
+      "@ohos.file.fs": {
+        default: {
+          accessSync: fs.existsSync,
+          readTextSync: (file: string) => fs.readFileSync(file, "utf8"),
+          OpenMode: {
+            WRITE_ONLY: fs.constants.O_WRONLY,
+            CREATE: fs.constants.O_CREAT,
+            TRUNC: fs.constants.O_TRUNC,
+          },
+          openSync: (file: string, flags: number) => ({ fd: fs.openSync(file, flags) }),
+          writeSync: fs.writeSync,
+          closeSync: ({ fd }: { fd: number }) => fs.closeSync(fd),
+          renameSync: fs.renameSync,
+          unlinkSync: fs.unlinkSync,
+        },
+      },
+    });
+    const profile = preview.loadPreviewServer(dir);
+    const certificate = new X509Certificate(Buffer.from(profile.ca, "base64"));
+    expect(certificate.fingerprint256.replaceAll(":", "").toLowerCase()).toBe(
+      desktop.certificateSha256,
+    );
+    expect(profile.pin).toBe(
+      createHash("sha256")
+        .update(certificate.publicKey.export({ type: "spki", format: "der" }))
+        .digest("base64"),
+    );
+    expect(preview.hotHeaders(profile)).toEqual({
+      Origin: `https://${desktop.ip}:${desktop.port}`,
+    });
+    expect(profile).not.toHaveProperty("accessToken");
+
+    const file = path.join(dir, "dev-pairing.json");
+    const custom = {
+      ...profile,
+      ip: "192.0.2.4",
+      port: 18444,
+      kind: "qdl-harmony-dev-v1",
+      accessToken: "f".repeat(64),
+    };
+    await writeFile(file, JSON.stringify(custom));
+    expect(preview.loadPreviewServer(dir)).toEqual(custom);
+    expect(preview.hotHeaders(preview.loadPreviewServer(dir))).toEqual({
+      "X-Qdl-Dev": custom.accessToken,
+    });
+    preview.selectPreview(dir, "bundled");
+    expect(preview.loadPreviewServer(dir)).toBeNull();
+    expect(await readFile(file, "utf8")).not.toContain(custom.accessToken);
+    preview.selectPreview(dir, "shared");
+    expect(preview.loadPreviewServer(dir)).toEqual(profile);
+    await writeFile(file, JSON.stringify({ ...custom, accessToken: undefined }));
+    expect(() => preview.loadPreviewServer(dir)).toThrow("Invalid pairing");
   });
 
   it("rejects an unknown build option before touching the tool home", async () => {

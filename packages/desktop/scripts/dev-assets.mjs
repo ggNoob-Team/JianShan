@@ -49,7 +49,7 @@ export function liveExpoEnv(env, label = "Dev-Live") {
     EXPO_OFFLINE: "1",
     EXPO_NO_TELEMETRY: "1",
     EXPO_NO_DOTENV: "1",
-    PASEO_WEB_PLATFORM: "electron",
+    PASEO_WEB_PLATFORM: "shared",
     PASEO_SHARED_DEV_ASSETS: "1",
     EXPO_PUBLIC_PASEO_DEV_BUILD_LABEL: label,
     EXPO_PUBLIC_PASEO_DEV_COMMIT: env.QDL_DEV_COMMIT ?? "",
