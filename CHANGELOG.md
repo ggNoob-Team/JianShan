@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.13 - 2026-12-31
+
+- fix(release): validate desktop plugins and recover draft releases
+
 ## 0.15.12 - 2026-12-31
 
 - 132e0ffb7 Merge origin/main into main to reconcile local Dev and remote branding changes

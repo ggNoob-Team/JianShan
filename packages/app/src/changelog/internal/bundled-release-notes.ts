@@ -1,4 +1,8 @@
-const ENGLISH_RELEASE_NOTES = `## 0.15.12 - 2026-12-31
+const ENGLISH_RELEASE_NOTES = `## 0.15.13 - 2026-12-31
+
+- fix(release): validate desktop plugins and recover draft releases
+
+## 0.15.12 - 2026-12-31
 
 - 132e0ffb7 Merge origin/main into main to reconcile local Dev and remote branding changes
 - b81efd8b5 Merge Dev About version display fix
@@ -269,7 +273,11 @@ JianShan branding, QR pairing on HarmonyOS, workspace link tabs, faster startup,
 - Fixed the app sometimes remaining on the splash screen when settings or workspace hydration stalled.
 `;
 
-const CHINESE_RELEASE_NOTES = `## 0.15.12 - 2026-12-31
+const CHINESE_RELEASE_NOTES = `## 0.15.13 - 2026-12-31
+
+- fix(release): validate desktop plugins and recover draft releases
+
+## 0.15.12 - 2026-12-31
 
 - 132e0ffb7 Merge origin/main into main to reconcile local Dev and remote branding changes
 - b81efd8b5 Merge Dev About version display fix
