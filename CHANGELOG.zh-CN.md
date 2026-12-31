@@ -1,5 +1,33 @@
 # 更新日志
 
+## 0.15.12 - 2026-12-31
+
+- 132e0ffb7 Merge origin/main into main to reconcile local Dev and remote branding changes
+- b81efd8b5 Merge Dev About version display fix
+- e784f59bf Merge DEV004 live status and macOS development publishing into local main
+- 0aa52fda8 Merge hardcoded Dev static-asset server, macOS Dev signing fixes, and model picker fallback into main
+- 339bf2d4c feat(desktop): hardcode 1.14.71.109 Dev static-asset server and fix macOS Dev signing
+- d05f135ef Merge sidebar shortcuts and session history restoration from origin/main
+- a34fa43fd Merge chat provider picker navigation fix from origin/main
+- 8546e090f Merge in-place model switching and grouped session history from origin/main
+- 2b5480d8e Merge commit 'c20985561bc5de47741a44e4fca872e03fe3bf5c'
+- 77851fed9 test: align terminal replay, local jobs and timeline fixtures with current APIs
+- cec46fbda Merge TDD coverage tests from design-full-repo-tdd-coverage
+- aa48a117e a
+- Merge 千岛湖 branding and restored settings menus into main
+- feat: unify 千岛湖 branding and restore dedicated app and host settings menus
+- docs(portal): point the macOS development download to verified 0.14.11-DEV004
+- fix(dev): cache the packaged shell identity without breaking the About page
+- Integrate main sidebar updates and the Dev desktop signing and WebSocket fixes for DEV004
+- fix(app): restore configurable sidebar shortcuts and searchable session history
+- feat(dev): publish isolated macOS Dev builds with pinned live UI and visible renderer status
+- fix(app): restore provider navigation from an existing chat model picker
+- feat: switch models in-place with grouped session history and workspace continuity
+- feat(dev): add isolated Mac and HarmonyOS builds with paired Metro hot reload
+- fix(release): disable store self-check for HarmonyOS invitation tests
+- docs(portal): update macOS development downloads to 0.14.8-DEV002
+- fix(release): validate and resume HarmonyOS invitation drafts before review
+
 ## 0.14.11 - 2026-12-30
 
 - feat(release): manage Harmony signing uploads and private unsigned HAP builds
