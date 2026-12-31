@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import pino from "pino";
+import { validateDesktopPlugins } from "./validate-desktop-plugins.mjs";
 import {
   builtinPlugins,
   resolveBuiltinPluginsRoot,
@@ -23,6 +24,31 @@ async function findEntry(directory, names) {
   }
   return null;
 }
+
+test("desktop preflight reports every incompatible built-in and accepts the fixed fork range", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "desktop-plugin-requirements-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const ids = ["alpha-provider", "beta-provider"];
+  async function writeManifests(paseo) {
+    for (const id of ids) {
+      await mkdir(path.join(root, id), { recursive: true });
+      await writeFile(
+        path.join(root, id, "paseo-plugin.json"),
+        JSON.stringify({ id, requirements: { paseo } }),
+      );
+    }
+  }
+  await writeManifests("^0.14.10 || >=0.17.6");
+  await assert.rejects(
+    validateDesktopPlugins(root, ids, "0.15.12"),
+    /alpha-provider.*beta-provider/s,
+  );
+  await writeManifests("^0.14.10 || ^0.15.12 || >=0.17.6");
+  for (const version of ["0.14.11", "0.15.12", "0.15.13", "0.15.13-beta.1", "0.17.6"]) {
+    await validateDesktopPlugins(root, ids, version);
+  }
+  await assert.rejects(validateDesktopPlugins(root, ids, "0.16.0"), /requires Paseo/);
+});
 
 test("built output compiles and starts every listed built-in", async () => {
   assert.equal(resolveBuiltinPluginsRoot(), packagedRoot);

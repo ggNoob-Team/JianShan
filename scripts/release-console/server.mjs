@@ -142,6 +142,13 @@ export function application(db, gh) {
       db.dismiss(input.id);
       return send(200, { ok: true });
     }
+    if (["/apk/review", "/apk/finish", "/notes/recheck"].includes(path)) {
+      if (!Number.isSafeInteger(input.id)) throw new InputError("无效的发布记录");
+      if (path === "/notes/recheck") return send(200, await db.recheckNotes(input.id));
+      if (path === "/apk/review") return send(200, await db.reviewApk(input.id));
+      db.finishApk(input);
+      return send(202, { ok: true });
+    }
     if (path === "/decide") {
       db.decide(input);
       void db.tick();

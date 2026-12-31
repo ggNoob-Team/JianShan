@@ -98,6 +98,8 @@ export function store(path, github, dependencies, harmonyOptions) {
       if (row.state === "queued") update(row, "cancelled", "该发布项已下线，未派发");
       else update(row, "unknown", "该发布项已下线，请在 Actions 核对之前的任务");
     } else if (row.state === "approved") update(row, "approval", "后台重启，请重新确认主服务操作");
+    else if (row.target === "apk" && row.state === "checking" && receiptFor(row.id)?.assetId)
+      update(row, "pending", "处理 APK 时服务中断，请重新核对 GitHub 公开状态及门户下载。");
     else if (
       ["dispatching", "checking"].includes(row.state) ||
       (row.state === "running" && !row.runId)
@@ -305,6 +307,106 @@ export function store(path, github, dependencies, harmonyOptions) {
     update(row, "success", detail);
     return;
   }
+  function pendingNotes(row, draft) {
+    put("draft:" + row.id, JSON.stringify({ draft }));
+    update(row, "pending", `说明已写入 GitHub 草稿 #${draft}，待公开，无需重跑发布说明。`);
+  }
+  function batchApk(batch) {
+    return db.prepare("SELECT * FROM ledger WHERE batch=? AND target='apk'").get(batch);
+  }
+  function receiptFor(id) {
+    return JSON.parse(get("draft:" + id) ?? "null");
+  }
+  // Re-read the original run and body. This path must never dispatch, edit or publish a release.
+  async function recheckNotes(id) {
+    const row = db
+      .prepare("SELECT * FROM ledger WHERE id=? AND target='notes' AND batch!='manual'")
+      .get(id);
+    if (
+      !row?.runId ||
+      !(row.state === "pending" || (row.state === "failure" && row.detail === "没有公开的 Release"))
+    )
+      throw new InputError("该记录不能重新核对");
+    const task = taskFor(row, options(row.batch));
+    task.releaseId ??= receiptFor(row.id)?.draft;
+    if (!checkRun(task, await github.run(row.runId))) throw new InputError("Actions 尚未结束");
+    const current = await github.readNotes(task);
+    if (
+      !db
+        .prepare("SELECT 1 FROM ledger WHERE id=? AND state=? AND updated=?")
+        .get(row.id, row.state, row.updated)
+    )
+      throw new InputError("记录已更新，请刷新");
+    if (current.draft) pendingNotes(row, current.id);
+    else update(row, "success", `已核对 GitHub Release #${current.id} · 发布说明已公开`);
+    return { state: row.state, detail: row.detail };
+  }
+  function apkContext(id) {
+    const row = db
+      .prepare(
+        "SELECT * FROM ledger WHERE id=? AND target='apk' AND state='pending' AND batch!='manual'",
+      )
+      .get(id);
+    const receipt = row && receiptFor(id);
+    if (!receipt?.draft || !receipt.assetId)
+      throw new InputError("未找到待处理的 APK 上传回执，请核对发布日志");
+    const spec = options(row.batch);
+    const task = taskFor(row, spec);
+    if (task.releaseId && task.releaseId !== receipt.draft)
+      throw new InputError("草稿编号与原计划不符");
+    task.releaseId = receipt.draft;
+    task.requireNotes = spec.selected.includes("notes");
+    return { row, task, receipt };
+  }
+  async function reviewApk(id) {
+    const { row, task, receipt } = apkContext(id);
+    const desktopFailed = !!db
+      .prepare(
+        "SELECT 1 FROM ledger WHERE batch=? AND target IN ('desktop','macos','windows') AND state='failure'",
+      )
+      .get(row.batch);
+    return { ...(await github.reviewApk(task, receipt)), desktopFailed };
+  }
+  function finishApk({ id, confirm, proof }) {
+    const { row, task, receipt } = apkContext(id);
+    if (confirm !== row.tag || typeof proof !== "string" || !/^[a-f0-9]{64}$/.test(proof))
+      throw new InputError(`请输入 ${row.tag} 确认，并核对附件`);
+    if (active().length || inFlight.has(id)) throw new InputError("已有任务执行中，请等待结束");
+    // Reserve the existing row synchronously. tick() must not start a second local build.
+    const progress = (detail) => update(row, "checking", detail);
+    progress(`已确认仅处理 Android · 核对 GitHub #${receipt.draft} 与门户`);
+    inFlight.add(id);
+    void completeApk(row, task, receipt, proof, progress).finally(() => inFlight.delete(id));
+  }
+  async function completeApk(row, task, receipt, proof, progress) {
+    let isPublic = false;
+    const onPublic = (matchedNotes) => {
+      isPublic = true;
+      const notes = db
+        .prepare("SELECT * FROM ledger WHERE batch=? AND target='notes' AND state='pending'")
+        .get(row.batch);
+      if (matchedNotes && notes && receiptFor(notes.id)?.draft === receipt.draft)
+        update(notes, "success", `已核对 GitHub Release #${receipt.draft} · 发布说明已公开`);
+    };
+    try {
+      await github.finishApk(task, receipt, proof, progress, onPublic);
+      publishLink("apk", row.tag);
+      update(
+        row,
+        "success",
+        `已公开 GitHub Release #${receipt.draft} · 复用原 APK，门户摘要核对通过`,
+      );
+    } catch (error) {
+      const reason =
+        error instanceof InputError ? error.message : "无法完成核验，请检查网络及门户同步状态";
+      const status = isPublic ? "已公开，门户待同步" : "待重新核对";
+      update(
+        row,
+        "pending",
+        `GitHub #${receipt.draft} ${status} · ${reason}。可重新核对，不会重复公开。`,
+      );
+    }
+  }
   async function runBuild(row, task) {
     const { target: key, tag } = row;
     update(row, "running", "正在创建隔离工作区");
@@ -314,10 +416,11 @@ export function store(path, github, dependencies, harmonyOptions) {
       () => waitForDesktop(row),
     );
     if (receipt?.draft) {
+      put("draft:" + row.id, JSON.stringify(receipt));
       update(
         row,
         "pending",
-        `已核对附件，仍在 GitHub 草稿 #${receipt.draft}，未公开或替换门户下载。`,
+        `APK 已验签并上传至草稿 #${receipt.draft}。等待确认公开，门户下载未更新。`,
       );
       return;
     }
@@ -350,7 +453,8 @@ export function store(path, github, dependencies, harmonyOptions) {
       overwrite: spec.overwrite,
       existing: spec.existing,
       group: spec.group,
-      releaseId: spec.releaseId,
+      releaseId:
+        spec.releaseId ?? (key === "notes" ? receiptFor(batchApk(row.batch)?.id)?.draft : null),
       publishDraft: spec.publishDraft,
       desktopSelected: spec.selected.some((target) => target === "windows" || target === "macos"),
     });
@@ -398,7 +502,7 @@ export function store(path, github, dependencies, harmonyOptions) {
       update(row, "checking", "Actions 成功，正在核对发布结果");
       const detail = await github.verify(task);
       if (detail?.draft) {
-        update(row, "pending", `说明已写入 GitHub 草稿 #${detail.draft}，尚未公开。`);
+        pendingNotes(row, detail.draft);
         return;
       }
       if (spec.portal) publishLink(key, tag);
@@ -428,6 +532,9 @@ export function store(path, github, dependencies, harmonyOptions) {
     inspect: ops.inspect,
     users: ops.users,
     decide,
+    recheckNotes,
+    reviewApk,
+    finishApk,
     propose,
     drafts,
     dismiss,

@@ -1,4 +1,5 @@
 import {
+  github,
   assertReleaseVersion,
   ReleaseVersionError,
   selectRelease,
@@ -7,7 +8,7 @@ import {
 import { call, localServer, sendProgress } from "./release-console/transport.mjs";
 import { installDependencies, buildStage } from "./release-console/build.mjs";
 import { InputError } from "./release-console/plan.mjs";
-import satisfies from "semver/functions/satisfies.js";
+import { installGlobal } from "./release-console/npm-install.mjs";
 import { readPackages, publishMissing, verifyPackages } from "./publish-github-daemon-packages.mjs";
 import { agentRequest } from "./release-console/requests.mjs";
 import { compareBuildSources } from "./release-console/git.mjs";
@@ -877,6 +878,14 @@ test("Windows units and integration run independently with complete routed cover
     assert.equal(selected(unitCondition, outputs, true), false);
     assert.equal(selected(integrationCondition, outputs, true), false);
   }
+});
+
+test("desktop packaging validates the built plugin manifests before exporting the renderer", () => {
+  const { scripts } = JSON.parse(readFileSync(new URL("package.json", repoRoot), "utf8"));
+  const build = scripts["build:desktop"];
+  const server = build.indexOf("build:clean --workspace=@getpaseo/server");
+  const check = build.indexOf("node scripts/validate-desktop-plugins.mjs &&");
+  assert.ok(server >= 0 && server < check && check < build.indexOf("expo export"));
 });
 
 test("desktop release creates release-manifests before entering it and uses the xcrun retry script", () => {
@@ -1850,6 +1859,8 @@ test("release console requires login, same origin and confirmation, revokes old 
   }
   assert.equal((await request("/state")).status, 401);
   assert.equal((await request("/publish", {})).status, 401);
+  for (const path of ["/apk/review", "/apk/finish", "/notes/recheck"])
+    assert.equal((await request(path, { id: 1 })).status, 401);
   assert.equal(
     (await request("/login", { username: "release-admin", password: "wrong" })).status,
     401,
@@ -2216,6 +2227,79 @@ test("local APK and HarmonyOS skip Actions; submission stays in review until AGC
   assert.equal(reviewResult(1)[0], "failure");
   assert.equal(reviewResult(0)[0], "success");
 });
+test("global npm refreshes stale ETARGET metadata once without switching registry, files or prefix", async () => {
+  const opts = {
+    user: "agent",
+    npm: "/opt/node/bin/npm",
+    prefix: "/opt/node",
+    dir: "/temp",
+    files: ["/temp/server.tgz", "/temp/cli.tgz"],
+    env: { PATH: "/opt/node/bin" },
+  };
+  const calls = [];
+  const missing = Object.assign(new Error("private stderr"), {
+    code: 1,
+    stderr:
+      "npm error code ETARGET\nnpm error notarget No matching version found for @anthropic-ai/claude-agent-sdk@0.3.354.\nnpm error more private stderr",
+  });
+  await installGlobal(opts, async (bin, args, options) => {
+    calls.push(args);
+    assert.equal(bin, opts.npm);
+    assert.equal(options.cwd, opts.dir);
+    assert.equal(options.env, opts.env);
+    if (calls.length === 1) throw missing;
+  });
+  assert.equal(calls.length, 2);
+  for (const args of calls) {
+    assert.deepEqual(args.slice(0, 4), ["install", "-g", "--prefix", opts.prefix]);
+    assert.deepEqual(args.slice(-2), opts.files);
+    assert.equal(
+      args.some((a) => a.startsWith("--registry")),
+      false,
+    );
+  }
+  assert(calls[1].includes("--prefer-online"));
+  assert(!calls[1].includes("--prefer-offline"));
+  let retries = 0;
+  await assert.rejects(
+    installGlobal(opts, async () => {
+      retries++;
+      throw missing;
+    }),
+    (e) =>
+      e instanceof InputError &&
+      e.message.includes("ETARGET") &&
+      e.message.includes("@anthropic-ai/claude-agent-sdk@0.3.354") &&
+      !e.message.includes("private"),
+  );
+  assert.equal(retries, 2);
+});
+
+test("global npm does not replay unrelated failures or print private logs", async () => {
+  const opts = {
+    user: "agent",
+    npm: "/node/npm",
+    prefix: "/node",
+    dir: "/tmp",
+    files: ["file.tgz"],
+    env: {},
+  };
+  for (const code of ["EACCES", "ENOSPC", "E401", "EINTEGRITY", "ECONNRESET"]) {
+    let attempts = 0;
+    await assert.rejects(
+      installGlobal(opts, async () => {
+        attempts++;
+        throw Object.assign(new Error("secret"), {
+          code: 1,
+          stderr: `npm error code ${code}\nnpm error https://secret@invalid/`,
+        });
+      }),
+      (e) => e instanceof InputError && e.message.includes(code) && !e.message.includes("secret"),
+    );
+    assert.equal(attempts, 1);
+  }
+});
+
 test("npm installation verifies the run, applies other users first and separately gates the primary daemon", async (t) => {
   const applied = [];
   const ops = {
@@ -2266,16 +2350,6 @@ test("npm installation verifies the run, applies other users first and separatel
     [23, "primary", true],
   ]);
   assert.equal(db.history()[0].state, "success");
-});
-
-test("all shipped plugin requirements admit this fork release", () => {
-  const version = JSON.parse(readFileSync(new URL("package.json", repoRoot))).version;
-  for (const name of readdirSync(new URL("plugins/", repoRoot))) {
-    const path = new URL(`plugins/${name}/paseo-plugin.json`, repoRoot);
-    if (!existsSync(path)) continue;
-    const manifest = JSON.parse(readFileSync(path));
-    assert.equal(satisfies(version, manifest.requirements.paseo), true, manifest.id);
-  }
 });
 
 test("local builds report their own stages and run while desktop is pending", async (t) => {
@@ -2401,7 +2475,17 @@ test("APK retries reuse only the exact automated draft and never auto-publish un
     assets: [],
     author: { login: "github-actions[bot]" },
   };
-  assert.equal(selectRelease([{ ...draft, tag_name: "untagged-dupe" }, draft], tag, sha), draft);
+  const temporary = { ...draft, tag_name: "untagged-dupe" };
+  assert.equal(selectRelease([temporary, draft], tag, sha), draft);
+  assert.equal(selectRelease([temporary], tag, sha), temporary);
+  assert.equal(selectRelease([{ ...temporary, draft: false }], tag, sha), null);
+  assert.equal(selectRelease([{ ...temporary, name: `Other ${tag}` }], tag, sha), null);
+  assert.throws(() => selectRelease([temporary, temporary], tag, sha), /多个/);
+  assert.throws(() => selectRelease([{ ...temporary, prerelease: true }], tag, sha), /预发布/);
+  assert.throws(
+    () => selectRelease([{ ...temporary, author: { login: "other" } }], tag, sha),
+    /草稿/,
+  );
   assert.throws(() => selectRelease([draft, draft], tag, sha), /多个/);
   assert.throws(
     () => selectRelease([{ ...draft, target_commitish: "unrelated" }], tag, sha),
@@ -2425,6 +2509,214 @@ test("APK retries reuse only the exact automated draft and never auto-publish un
     canPublishApkDraft(task, { ...staged, assets: [apk, { name: "partial.exe" }] }),
     false,
   );
+});
+
+test("the console verifies notes on an untagged draft and reuses only the reviewed APK, never republishing after a portal failure", async (t) => {
+  const tag = "v1.0.0";
+  const sha = "a".repeat(40);
+  const bytes = Buffer.alloc(1024 * 1024, 7);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const asset = {
+    name: "paseo-1.0.0-arm64.apk",
+    id: 9,
+    state: "uploaded",
+    size: bytes.length,
+    digest: `sha256:${sha256}`,
+  };
+  const draft = {
+    id: 42,
+    tag_name: "untagged-abc",
+    name: `QianDaoLake ${tag}`,
+    target_commitish: "main",
+    draft: true,
+    prerelease: false,
+    author: { login: "github-actions[bot]" },
+    assets: [asset],
+    body: "## 1.0.0 - 2026-12-31\n\n- feature",
+    html_url: "https://github.com/ggNoob-Team/JianShan/releases/tag/untagged-abc",
+  };
+  const dir = mkdtempSync(join(tmpdir(), "qdl-draft-"));
+  const original = process.env.APK_DIR;
+  process.env.APK_DIR = dir;
+  t.after(() => {
+    if (original === undefined) delete process.env.APK_DIR;
+    else process.env.APK_DIR = original;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  writeFileSync(join(dir, "history.json"), "[]");
+  writeFileSync(join(dir, "latest.json"), JSON.stringify({ version: "0.1.0" }));
+  const apk = join(dir, "build.apk");
+  writeFileSync(apk, bytes);
+  let stale = true;
+  let changeDuringDownload = false;
+  let corrupt = false;
+  let revision = sha;
+  const writes = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const path = new URL(url).pathname.split("/JianShan").at(-1);
+    if (options.method === "PATCH") {
+      assert.equal(path, "/releases/42");
+      const payload = JSON.parse(options.body);
+      writes.push(payload);
+      Object.assign(draft, payload);
+      return Response.json(draft);
+    }
+    assert.equal(options.method ?? "GET", "GET");
+    if (path === "/commits/main" || path === `/commits/${tag}`)
+      return Response.json({ sha: revision });
+    if (path === `/git/ref/tags/${tag}`) return Response.json({ object: { type: "commit", sha } });
+    if (path === "/releases") return Response.json([draft]);
+    if (path === "/releases/42" || path === `/releases/tags/${tag}`) return Response.json(draft);
+    if (path === "/releases/assets/9") {
+      assert.equal(options.headers.Accept, "application/octet-stream");
+      if (changeDuringDownload) draft.body += "\n- changed";
+      return new Response(corrupt ? Buffer.alloc(bytes.length) : bytes);
+    }
+    if (path === "/apk/latest.json") return Response.json({ sha256: stale ? "stale" : sha256 });
+    throw new Error(`Unexpected call: ${path}`);
+  });
+  const api = github("test");
+  const task = {
+    id: 3,
+    key: "apk",
+    sha,
+    tag,
+    releaseId: 42,
+    desktopSelected: true,
+    requireNotes: true,
+  };
+  const notes = { ...task, key: "notes" };
+  assert.deepEqual(await api.verify(notes), { draft: 42 });
+  await assert.rejects(api.verify({ ...notes, releaseId: 43 }), /更换/);
+  const receipt = await api.upload(task, [[asset.name, apk]]);
+  assert.deepEqual(receipt, { draft: 42, assetId: 9, size: bytes.length, sha256 });
+  const review = () => api.reviewApk(task, receipt);
+  const published = [];
+  const finish = (proof) =>
+    api.finishApk(
+      task,
+      receipt,
+      proof,
+      () => {},
+      (matched) => published.push(matched),
+    );
+  const before = await review();
+  assert.equal(before.slug, "untagged-abc");
+  assert.equal(before.blocked, "");
+  draft.assets.push({ name: "partial.exe" });
+  await assert.rejects(finish(before.proof), /其他附件/);
+  draft.assets.pop();
+  revision = "b".repeat(40);
+  await assert.rejects(finish(before.proof), /main/);
+  revision = sha;
+  asset.id++;
+  await assert.rejects(finish(before.proof), /回执/);
+  asset.id--;
+  corrupt = true;
+  await assert.rejects(finish(before.proof), /摘要/);
+  corrupt = false;
+  changeDuringDownload = true;
+  await assert.rejects(finish(before.proof), /已变化/);
+  changeDuringDownload = false;
+  assert.deepEqual(writes, []);
+  assert.equal(existsSync(join(dir, "paseo-latest.apk")), false);
+  await assert.rejects(finish((await review()).proof), /门户 APK/);
+  assert.equal((await review()).draft, false);
+  stale = false;
+  assert.deepEqual(published, [true]);
+  await finish((await review()).proof);
+  assert.deepEqual(published, [true, true]);
+  assert.deepEqual(writes, [{ draft: false, tag_name: tag, make_latest: "false" }]);
+  assert.deepEqual(readFileSync(join(dir, "paseo-latest.apk")), bytes);
+  assert.equal(JSON.parse(readFileSync(join(dir, "history.json"))).length, 1);
+});
+
+test("correcting a false notes failure preserves the audit trail; APK approval neither rebuilds nor redispatches", async (t) => {
+  const tag = "v1.0.0";
+  const proof = "f".repeat(64);
+  const run = {
+    id: 8,
+    head_sha: "a".repeat(40),
+    path: ".github/workflows/release-notes-sync.yml",
+    event: "workflow_dispatch",
+    status: "completed",
+    conclusion: "success",
+  };
+  let dispatches = 0;
+  let builds = 0;
+  let complete;
+  const db = store(
+    ":memory:",
+    {
+      dispatch: async () => {
+        dispatches++;
+        return run.id;
+      },
+      run: async () => run,
+      verify: async () => {
+        throw new Error("没有公开的 Release");
+      },
+      readNotes: async (task) => {
+        assert.equal(task.releaseId, 42);
+        return { id: 42, draft: true };
+      },
+      reviewApk: async () => ({ proof }),
+      finishApk: async (_task, _receipt, _proof, _progress, onPublic) =>
+        new Promise((resolve) => {
+          complete = () => {
+            onPublic(true);
+            resolve();
+          };
+        }),
+    },
+    {
+      ...simulated(),
+      build: async () => {
+        builds++;
+        return { draft: 42, assetId: 9 };
+      },
+    },
+  );
+  t.after(() => db.close());
+  await db.enqueue({
+    ...reviewed,
+    tag,
+    confirm: tag,
+    selected: ["apk", "notes"],
+    batch: randomUUID(),
+    notes: "feature",
+  });
+  for (let n = 0; n < 5; n++) await db.tick();
+  const [notes, apk] = db.history();
+  assert.equal(notes.state, "failure");
+  run.conclusion = "failure";
+  await assert.rejects(db.recheckNotes(notes.id), /Actions/);
+  run.conclusion = "success";
+  assert.equal((await db.recheckNotes(notes.id)).state, "pending");
+  assert.deepEqual(
+    db
+      .events(notes.id)
+      .slice(-2)
+      .map((x) => x.state),
+    ["failure", "pending"],
+  );
+  assert.equal((await db.reviewApk(apk.id)).proof, proof);
+  const approval = { id: apk.id, confirm: tag, proof };
+  assert.throws(() => db.finishApk({ ...approval, confirm: "" }), /确认/);
+  assert.throws(() => db.finishApk({ ...approval, id: notes.id }), /回执/);
+  db.finishApk(approval);
+  assert.throws(() => db.finishApk(approval));
+  await db.tick();
+  assert.deepEqual(db.downloads(), {});
+  complete();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(
+    db.history().map((row) => row.state),
+    ["success", "success", "success"],
+  );
+  assert.deepEqual(db.downloads(), { apk: tag });
+  assert.equal(dispatches, 1);
+  assert.equal(builds, 1);
 });
 
 test("signing uploads are encrypted independently, revision checked and never returned to the client", async () => {

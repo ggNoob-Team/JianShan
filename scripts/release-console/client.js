@@ -81,8 +81,16 @@ function group(state) {
   if (["built", "review", "pending", "action_required"].includes(state)) return "review";
   return state === "success" ? "success" : "other";
 }
-function badge(state) {
-  return `<span class="status ${group(state)}">${escapeText(label[state] ?? state)}</span>`;
+function taskLabel(row) {
+  if (row.state === "pending" && row.batch !== "manual") {
+    if (row.target === "notes") return "已写入 · 待公开";
+    if (row.target === "apk")
+      return row.detail.includes("已公开，门户待同步") ? "待同步门户" : "待核对草稿";
+  }
+  return label[row.state] ?? row.state;
+}
+function badge(state, text = label[state] ?? state) {
+  return `<span class="status ${group(state)}">${escapeText(text)}</span>`;
 }
 function error(message) {
   $($("dialog")?.open ? "modalError" : "error").textContent = message;
@@ -253,7 +261,7 @@ function logs() {
     visible
       .map(
         (r, i) =>
-          `<tr><td>${time(r.time).slice(5)}</td><td><button data-log="${i}">${escapeText(r.name)}</button><br><small>${{ manual: "手动登记", github: "Actions", console: "本后台" }[r.kind]} ${r.runId ? "#" + r.runId : ""}</small></td><td><div class="ellipsis" title="${escapeText(r.tag)}">${escapeText(r.tag.slice(0, 22))}</div><code>${short(r.sha)}</code></td><td>${badge(r.state)}</td><td><button data-log="${i}">详情 ›</button></td></tr>`,
+          `<tr><td>${time(r.time).slice(5)}</td><td><button data-log="${i}">${escapeText(r.name)}</button><br><small>${{ manual: "手动登记", github: "Actions", console: "本后台" }[r.kind]} ${r.runId ? "#" + r.runId : ""}</small></td><td><div class="ellipsis" title="${escapeText(r.tag)}">${escapeText(r.tag.slice(0, 22))}</div><code>${short(r.sha)}</code></td><td>${badge(r.state, taskLabel(r))}</td><td><button data-log="${i}">详情 ›</button></td></tr>`,
       )
       .join("") || '<tr><td class="empty" colspan="5">没有符合条件的记录</td></tr>';
 }
@@ -264,12 +272,77 @@ function hapLink(row) {
     ? `<a class="settings-link" href="harmony/hap/${row.id}" download>下载未签名 HAP ↓</a>`
     : "<small>HAP 已过保留期</small>";
 }
+function draftActions(row) {
+  if (row.batch === "manual") return "";
+  if (row.target === "apk" && row.state === "pending")
+    return `<button class="primary" data-apk="${row.id}">处理草稿</button>`;
+  if (
+    row.target === "notes" &&
+    (row.state === "pending" || (row.state === "failure" && row.detail === "没有公开的 Release"))
+  )
+    return `<button data-notes="${row.id}">重新核对说明</button>`;
+  return "";
+}
+async function showApk(id) {
+  modal(
+    "处理 Android 草稿",
+    `<p id="checkingDraft">正在核对原上传回执、GitHub 草稿与门户下载…</p>`,
+  );
+  const view = $("checkingDraft");
+  let check;
+  try {
+    check = await api("apk/review", { id });
+  } catch (e) {
+    if (view.isConnected && $("dialog").open)
+      modal(
+        "无法处理草稿",
+        `<p class="warn">${escapeText(e.message)}</p>${link(gitUrl + "/releases", "在 GitHub 核对草稿 ↗")}`,
+      );
+    return;
+  }
+  if (!view.isConnected || !$("dialog").open) return;
+  const { tag, draft, releaseId, proof, slug } = check;
+  const title = `Android · ${tag} · ${draft ? "待公开" : "已公开，待同步"}`;
+  const draftInfo = `<p>${link(slug ? releaseUrl(slug) : gitUrl + "/releases", `GitHub ${draft ? "草稿" : "Release"} #${releaseId} ↗`)} · 提交 <code>${short(check.sha)}</code></p>
+    ${draft && check.desktopFailed ? '<p class="warn">同批桌面发布失败，草稿未公开。可以保留草稿等桌面补齐，也可以先发布 Android。</p>' : ""}
+    <p><strong>${escapeText(check.name)}</strong> · ${(check.size / 1048576).toFixed(2)} MiB<br>SHA-256 <code>${escapeText(check.sha256)}</code></p>
+    ${check.notes ? `<details><summary>发布说明 · ${draft ? "已写入，待公开" : "已公开"}（查看正文）</summary><pre>${escapeText(check.notes)}</pre></details>` : "<p>此版本没有发布说明。</p>"}`;
+  if (check.blocked) {
+    modal(title, draftInfo + `<p class="warn">${escapeText(check.blocked)}</p>`);
+    return;
+  }
+  const action = draft ? "公开 Android 并同步门户" : "仅同步门户下载";
+  formDialog(
+    title,
+    `${draftInfo}
+    <p>${draft ? `将公开原 APK${check.notes ? "和上面的发布说明" : ""}，不设为 GitHub 最新版本。` : "不会重复公开 Release。"}门户 Android 下载将从 v${escapeText(check.portalVersion)} 更新为 ${escapeText(tag)}。不重新打包，不更新桌面端或其他渠道。</p>
+    <label>输入 ${escapeText(tag)} 确认<input name="confirm" required autocomplete="off" placeholder="${escapeText(tag)}"></label>
+    <button type="button" id="keepDraft">${draft ? "保留草稿" : "暂不同步"}</button> `,
+    action,
+    async ({ confirm }) => {
+      await api("apk/finish", { id, confirm, proof });
+      $("dialog").close();
+      $("notice").textContent = "已开始核对原 APK，请在 Android 日志查看进度与最终结果。";
+      await load();
+    },
+  );
+  $("keepDraft").addEventListener("click", () => $("dialog").close());
+}
+async function draftClick(event) {
+  const { apk, notes } = event.target.dataset;
+  if (apk) return showApk(Number(apk));
+  if (!notes) return;
+  const result = await api("notes/recheck", { id: Number(notes) });
+  $("notice").textContent = result.detail;
+  $("dialog").close();
+  await load();
+}
 async function detail(r, view) {
   const events = r.kind === "github" ? [] : await api(`events/${r.id}`);
   if (view && (!view.isConnected || !$("dialog").open)) return;
   modal(
     `${r.name} · ${r.tag}`,
-    `${r.kind === "console" && group(r.state) === "active" ? `<div id="liveJob" data-id="${r.id}">${localProgress(r)}</div>` : ""}${badge(r.state)} <small>${{ github: "GitHub Actions · 任务结果不代表全部端均已上线", manual: "人工登记 · 未经自动核验", console: "发布日志 · " + escapeText(r.batch) }[r.kind]}</small><p>${time(r.time)} → ${time(r.updated)}</p>${r.sha ? link(`${gitUrl}/commit/${r.sha}`, r.sha) : ""}<p>${escapeText(r.detail)}</p>${hapLink(r)}${events.map((e) => `<div class="row"><small>${time(e.time).slice(5)}</small>${badge(e.state)}<div>${escapeText(e.detail)}</div></div>`).join("")}<p>${r.runId ? link(runUrl(r.runId), "查看 Actions 日志 ↗") : ""} ${data.remote?.releases.some((x) => x.tag === r.tag) ? link(releaseUrl(r.tag), "查看 Release ↗") : ""}</p>`,
+    `${r.kind === "console" && group(r.state) === "active" ? `<div id="liveJob" data-id="${r.id}">${localProgress(r)}</div>` : ""}${badge(r.state, taskLabel(r))} <small>${{ github: "GitHub Actions · 任务结果不代表全部端均已上线", manual: "人工登记 · 未经自动核验", console: "发布日志 · " + escapeText(r.batch) }[r.kind]}</small><p>${time(r.time)} → ${time(r.updated)}</p>${r.sha ? link(`${gitUrl}/commit/${r.sha}`, r.sha) : ""}<p>${escapeText(r.detail)}</p>${draftActions(r)}${hapLink(r)}${events.map((e) => `<div class="row"><small>${time(e.time).slice(5)}</small>${badge(e.state)}<div>${escapeText(e.detail)}</div></div>`).join("")}<p>${r.runId ? link(runUrl(r.runId), "查看 Actions 日志 ↗") : ""} ${data.remote?.releases.some((x) => !x.draft && x.tag === r.tag) ? link(releaseUrl(r.tag), "查看 Release ↗") : ""}</p>`,
   );
 }
 function matrix(remote) {
@@ -434,14 +507,14 @@ function batchStatus() {
     )
     .map(
       (row) =>
-        `<p class="${row.state === "failure" ? "bad" : "warn"}"><strong>${escapeText(titleOf(row.target))} · ${label[row.state]}</strong>：${escapeText(row.detail)} ${row.runId ? link(runUrl(row.runId), "查看 Actions 日志 ↗") : ""} ${row.state === "approval" ? `<button data-approve="${row.id}">确认重启 / 跳过</button>` : ""}</p>`,
+        `<p class="${row.state === "failure" ? "bad" : "warn"}"><strong>${escapeText(titleOf(row.target))} · ${escapeText(taskLabel(row))}</strong>：${escapeText(row.detail)} ${draftActions(row)} ${row.runId ? link(runUrl(row.runId), "查看 Actions 日志 ↗") : ""} ${row.state === "approval" ? `<button data-approve="${row.id}">确认重启 / 跳过</button>` : ""}</p>`,
     )
     .join("");
   const content = `<strong>${escapeText(latest.tag)} · ${text}</strong> <span>${done} / ${batch.length} 项通过</span><div>${batch
     .toReversed()
     .map(
       (row) =>
-        `<button class="status ${group(row.state)}" data-job="${row.id}">${escapeText(titleOf(row.target))} · ${escapeText(label[row.state])}</button>`,
+        `<button class="status ${group(row.state)}" data-job="${row.id}">${escapeText(titleOf(row.target))} · ${escapeText(taskLabel(row))}</button>`,
     )
     .join(
       "",
@@ -457,7 +530,7 @@ function showVersion(tag) {
   );
   modal(
     `${tag} · 发布依据`,
-    `<p>${time(release.time)} · ${link(releaseUrl(tag), "查看 GitHub Release ↗")}</p><h2>关联记录 · ${logsForVersion.length}</h2>${logsForVersion.map((r) => `<div class="row"><span>${escapeText(r.name)}</span><small>${time(r.time)}</small>${badge(r.state)} ${r.runId ? link(runUrl(r.runId), "日志 ↗") : ""}</div>`).join("")}<h2>附件 · ${assets.length}</h2>${assets.join("")}`,
+    `<p>${time(release.time)} · ${link(releaseUrl(tag), "查看 GitHub Release ↗")}</p><h2>关联记录 · ${logsForVersion.length}</h2>${logsForVersion.map((r) => `<div class="row"><span>${escapeText(r.name)}</span><small>${time(r.time)}</small>${badge(r.state, taskLabel(r))} ${r.runId ? link(runUrl(r.runId), "日志 ↗") : ""}</div>`).join("")}<h2>附件 · ${assets.length}</h2>${assets.join("")}`,
   );
 }
 function render() {
@@ -864,6 +937,8 @@ async function load() {
   render();
 }
 function start() {
+  $("batch").addEventListener("click", draftClick);
+  $("content").addEventListener("click", draftClick);
   $("matrix").addEventListener("click", (e) => {
     if (e.target.dataset.version) showVersion(e.target.dataset.version);
   });

@@ -7,6 +7,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { localServer } from "./transport.mjs";
 import { InputError, versionCode } from "./plan.mjs";
 import { command } from "./git.mjs";
+import { installGlobal } from "./npm-install.mjs";
 const user = userInfo().username;
 const config = JSON.parse(await readFile("/etc/qdl-release/users.json", "utf8"))[user];
 const prefix = join(homedir(), config.prefix),
@@ -70,22 +71,14 @@ localServer(async (op, req) => {
     if (contents.length !== 7 || names.some((n) => !contents.includes(n)))
       throw new InputError("构建归档不匹配 7 个版本包");
     await command(dir, "unzip", ["-q", zip, ...names], "解压已校验安装包");
-    await command(
+    await installGlobal({
+      user,
+      npm: join(bin, "npm"),
+      prefix,
       dir,
-      join(bin, "npm"),
-      [
-        "install",
-        "-g",
-        "--prefix",
-        prefix,
-        "--no-fund",
-        "--no-audit",
-        "--prefer-offline",
-        ...names.map((n) => join(dir, n)),
-      ],
-      `${user} npm 全局安装`,
-      { env, timeout: 900000 },
-    );
+      files: names.map((n) => join(dir, n)),
+      env,
+    });
     for (const suffix of packages) {
       const pkg = JSON.parse(
         await readFile(

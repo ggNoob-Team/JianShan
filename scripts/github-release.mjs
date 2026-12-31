@@ -1,3 +1,4 @@
+import { findTaggedDraft } from "./release-console/release-match.mjs";
 import { execFileSync as nodeExecFileSync } from "node:child_process";
 import { isMainModule } from "./is-main-module.mjs";
 
@@ -7,13 +8,6 @@ function parseJson(output) {
 
 function isNotFoundError(error) {
   return String(error?.stderr ?? "").includes("HTTP 404");
-}
-
-function findTaggedDraft(drafts, tag) {
-  const tagged = drafts.filter((r) => r.tag_name === tag);
-  if (tagged.length) return tagged;
-  const names = new Set([`QianDaoLake ${tag}`, `Paseo ${tag}`]);
-  return drafts.filter((r) => r.tag_name?.startsWith("untagged-") && names.has(r.name));
 }
 
 export function getGitHubRelease(repo, tag, execFileSync = nodeExecFileSync) {
