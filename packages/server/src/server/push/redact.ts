@@ -4,7 +4,7 @@ import type { NotificationKind } from "@getpaseo/protocol/notification-preferenc
 import { terminalAttentionTitle } from "../terminal-attention.js";
 import type { PushPayload } from "./push-service.js";
 
-const REDACTED_PUSH_BODY = "Open Paseo to view.";
+const REDACTED_PUSH_BODY = "Open QianDaoLake to view.";
 
 function readNonEmptyString(
   record: Record<string, unknown> | undefined,

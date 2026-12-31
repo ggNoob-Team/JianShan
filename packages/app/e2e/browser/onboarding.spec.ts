@@ -58,7 +58,7 @@ test("a new user is walked through setup once", async ({ page }, testInfo) => {
     await openAppAsNewUser(page, host);
 
     await test.step("setup opens on Appearance and a theme applies at once", async () => {
-      await expectSetupStep(page, "Welcome to Paseo");
+      await expectSetupStep(page, "Welcome to QianDaoLake");
       await pickTheme(page, "Midnight");
       await expect(
         setupModal(page).getByText("Let's start by picking a look", { exact: true }),
@@ -123,10 +123,10 @@ test("a new user is walked through setup once", async ({ page }, testInfo) => {
 
     await test.step("Orchestration starts with its switches on", async () => {
       await continueSetup(page);
-      await expectSetupStep(page, "Let agents use Paseo");
+      await expectSetupStep(page, "Let agents use QianDaoLake");
       await expect(paseoToolsSwitch(setupModal(page))).toBeChecked();
       await expect(
-        setupModal(page).getByRole("switch", { name: "Paseo skills", exact: true }),
+        setupModal(page).getByRole("switch", { name: "QianDaoLake skills", exact: true }),
       ).toBeChecked();
       await page.screenshot({ path: testInfo.outputPath("4-orchestration.png") });
     });
@@ -153,7 +153,7 @@ test("a new user goes from the loading screen straight into setup", async ({ pag
   try {
     await recordFirstLaunch(page);
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
 
     const launch = await readFirstLaunch(page);
     expect(launch.appBeforeSetup).toBe(false);
@@ -171,7 +171,7 @@ test("with reduced motion, setup appears without fading in", async ({ page }) =>
     await page.emulateMedia({ reducedMotion: "reduce" });
     await recordFirstLaunch(page);
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
 
     expect((await readFirstLaunch(page)).setupOpacityOnArrival).toBe(1);
   } finally {
@@ -184,17 +184,17 @@ test("changing the theme keeps the setup window in place on every step", async (
 
   try {
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
     const setupWindow = await setupModal(page).elementHandle();
 
     for (const title of [
-      "Welcome to Paseo",
+      "Welcome to QianDaoLake",
       "Your providers",
       "Add your projects",
-      "Let agents use Paseo",
+      "Let agents use QianDaoLake",
       "Take your agents with you",
     ]) {
-      if (title !== "Welcome to Paseo") await continueSetup(page);
+      if (title !== "Welcome to QianDaoLake") await continueSetup(page);
       await expectSetupStep(page, title);
       const heading = setupModal(page).getByRole("heading", { name: title });
       const headingNode = await heading.elementHandle();
@@ -229,7 +229,7 @@ test("the loading screen stays up while the setup host loads its workspaces", as
     await expect(emptyHome(page)).toHaveCount(0);
 
     gate.releaseHeldClientRequest();
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
     expect((await readFirstLaunch(page)).appBeforeSetup).toBe(false);
   } finally {
     await host.close();
@@ -249,7 +249,7 @@ test("a setup host that never loads its workspaces still lands on the home", asy
 
     // Setup still opens once the host answers.
     gate.releaseHeldClientRequest();
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
   } finally {
     await host.close();
   }
@@ -296,7 +296,7 @@ test("setup suggests the repos the user already ran agents in", async ({ page },
 
   try {
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
     await goToSetupStep(page, "Projects");
     await expectSetupStep(page, "Add your projects");
 
@@ -342,7 +342,7 @@ test("setup suggests the repos the user already ran agents in", async ({ page },
     await test.step("with nothing checked, Continue moves on without adding", async () => {
       await projectSuggestion(page, scratchName).click();
       await setupPrimaryButton(page, "Continue").click();
-      await expectSetupStep(page, "Let agents use Paseo");
+      await expectSetupStep(page, "Let agents use QianDaoLake");
       await expect(
         page.locator('[data-testid^="sidebar-project-row-"]').filter({ hasText: repoName }),
       ).toBeVisible({ timeout: 60_000 });
@@ -370,7 +370,7 @@ test("an existing user only sees setup when they ask for it", async ({ page }) =
     await expect(setupModal(page)).toHaveCount(0);
 
     await showSetupAgainFromSettings(page);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
     await expect(setupModal(page).getByRole("tab", { name: "Appearance" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -388,11 +388,11 @@ test("setup choices carry over to Settings and the phone step pairs over relay",
 
   try {
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
 
     await test.step("Paseo tools start on in setup and Continue turns them on", async () => {
       await goToSetupStep(page, "Orchestration");
-      await expectSetupStep(page, "Let agents use Paseo");
+      await expectSetupStep(page, "Let agents use QianDaoLake");
       await expect(paseoToolsSwitch(setupModal(page))).toBeChecked();
       await continueSetup(page);
     });
@@ -426,9 +426,9 @@ test("setup offers only Enable tools and keeps the host's tool groups", async ({
   try {
     await setHostTools(host, { groups: { schedules: false, browser: true } });
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
     await goToSetupStep(page, "Orchestration");
-    await expectSetupStep(page, "Let agents use Paseo");
+    await expectSetupStep(page, "Let agents use QianDaoLake");
     await expect(paseoToolsSwitch(setupModal(page))).toBeChecked();
     // Setup offers only the main switch; tool groups live in Settings.
     await expect(
@@ -449,15 +449,15 @@ test("with no skills picked, skills read as off and Continue moves on", async ({
 
   try {
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to QianDaoLake");
     await goToSetupStep(page, "Orchestration");
-    await expectSetupStep(page, "Let agents use Paseo");
+    await expectSetupStep(page, "Let agents use QianDaoLake");
 
     await openSkillSelection(page);
     await chooseCustomSkills(page, []);
     await saveSkillSelection(page);
     const skillsSwitch = setupModal(page).getByRole("switch", {
-      name: "Paseo skills",
+      name: "QianDaoLake skills",
       exact: true,
     });
     await expect(skillsSwitch).not.toBeChecked();
@@ -483,7 +483,7 @@ test("in the compact layout, Finish on Orchestration applies its switches", asyn
   try {
     await setHostTools(host, { enabled: false });
     await openAppAsNewUser(page, host);
-    await step("Welcome to Paseo");
+    await step("Welcome to QianDaoLake");
     await primary("Continue").click();
     await step("Your providers");
     await primary("Continue").click();
@@ -492,10 +492,10 @@ test("in the compact layout, Finish on Orchestration applies its switches", asyn
 
     // The host has tools off; the setup switch still starts on.
     expect(await hostGivesAgentsPaseoTools(host)).toBe(false);
-    await step("Let agents use Paseo");
+    await step("Let agents use QianDaoLake");
     await expect(paseoToolsSwitch(page)).toBeChecked();
     // Skills are not installed, so leaving them off has nothing to apply.
-    const skillsSwitch = page.getByRole("switch", { name: "Paseo skills", exact: true });
+    const skillsSwitch = page.getByRole("switch", { name: "QianDaoLake skills", exact: true });
     await skillsSwitch.click();
     await expect(skillsSwitch).not.toBeChecked();
     gate.holdNextClientRequest("set_daemon_config_request");
@@ -508,7 +508,7 @@ test("in the compact layout, Finish on Orchestration applies its switches", asyn
     gate.releaseHeldClientRequest();
 
     await expect.poll(() => hostGivesAgentsPaseoTools(host), { timeout: 30_000 }).toBe(true);
-    await expect(page.getByRole("heading", { name: "Let agents use Paseo" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Let agents use QianDaoLake" })).toHaveCount(0);
   } finally {
     await host.close();
   }

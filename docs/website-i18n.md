@@ -43,7 +43,7 @@ When you rename an English heading, change the `{#id}` in the translation to the
 
 ## Chinese style
 
-- Keep code, commands, file paths, IDs, brand and product names, and command output in English.
+- Use 千岛湖 for QianDaoLake. Keep upstream Paseo attributions, other brand names, code, commands, file paths, IDs, and command output in English.
 - Keep these terms in English: Agent, worktree, daemon, Provider, PR, diff, Composer, Hub, workflow, heartbeat, slug.
 - Translate these: workspace 工作区, host 主机, relay 中继, plugin 插件, skill 技能, review 审查, schedule 定时任务, orchestration 编排, configuration 配置, prompt 提示词, subagent 子 Agent.
 - Quote app UI labels with the app's Chinese wording from `packages/app/src/i18n/resources/zh-CN.ts`, such as **设置 → 插件**. Labels the app has not translated stay in English, as do labels in Hub, GitHub, Slack and Discord. Add the English label in parentheses only where readers search for it, such as an error message.

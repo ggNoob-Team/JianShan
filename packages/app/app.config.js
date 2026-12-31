@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const pkg = require("./package.json");
+const lake = require("../../assets/brand/lake.json");
 const withAndroidAsyncStorageSize = require("./plugins/with-android-async-storage-size");
 const withAndroidDisableViewPreallocation = require("./plugins/with-android-disable-view-preallocation");
 const withAndroidIgnoreBoldText = require("./plugins/with-android-ignore-bold-text");
@@ -74,7 +75,7 @@ function resolveBuildProfile(isFdroidBuild) {
         "expo-notifications",
         {
           icon: "./assets/images/notification-icon.png",
-          color: "#20744A",
+          color: "#007866",
         },
       ],
     ],
@@ -85,6 +86,7 @@ function resolveVariant(appVariant, isAndroidNightly) {
   if (isAndroidNightly) {
     return {
       name: "QianDaoLake Nightly",
+      chineseName: "千岛湖 Nightly",
       packageId: "sh.paseo.nightly",
       googleServicesFile: resolveSecretFile({
         envKey: "GOOGLE_SERVICES_FILE_NIGHTLY",
@@ -97,6 +99,7 @@ function resolveVariant(appVariant, isAndroidNightly) {
   const variants = {
     production: {
       name: "QianDaoLake",
+      chineseName: "千岛湖",
       packageId: "sh.paseo",
       googleServicesFile: resolveSecretFile({
         envKey: "GOOGLE_SERVICES_FILE_PROD",
@@ -109,6 +112,7 @@ function resolveVariant(appVariant, isAndroidNightly) {
     },
     development: {
       name: "QianDaoLake Debug",
+      chineseName: "千岛湖 Debug",
       packageId: "sh.paseo.debug",
       googleServicesFile: resolveSecretFile({
         envKey: "GOOGLE_SERVICES_FILE_DEBUG",
@@ -146,7 +150,20 @@ module.exports = ({ config } = {}) => {
   });
 
   return {
+    // Keep the native project name stable. The launcher uses the device's language.
     name: variant.name,
+    locales: {
+      "zh-Hans": {
+        android: { app_name: variant.chineseName },
+        ios: {
+          CFBundleDisplayName: variant.chineseName,
+          CFBundleName: variant.chineseName,
+          NSCameraUsageDescription: "千岛湖使用相机扫描配对二维码。",
+          NSMicrophoneUsageDescription: "千岛湖使用麦克风输入语音指令。",
+          NSPhotoLibraryUsageDescription: "允许千岛湖访问照片，以便在消息中附加图片。",
+        },
+      },
+    },
     slug: "voice-mobile",
     version: appConfigVersion.version,
     orientation: "default",
@@ -171,7 +188,7 @@ module.exports = ({ config } = {}) => {
     },
     android: {
       adaptiveIcon: {
-        backgroundColor: "#061A12",
+        backgroundColor: lake.background,
         foregroundImage: "./assets/images/android-icon-foreground.png",
         monochromeImage: "./assets/images/android-icon-monochrome.png",
       },

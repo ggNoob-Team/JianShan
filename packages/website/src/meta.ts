@@ -1,4 +1,11 @@
-import { LOCALES, type Locale, languageAlternates, localizePath, OPEN_GRAPH_LOCALES } from "~/i18n";
+import {
+  getTranslator,
+  LOCALES,
+  type Locale,
+  languageAlternates,
+  localizePath,
+  OPEN_GRAPH_LOCALES,
+} from "~/i18n";
 
 export const SITE_ORIGIN = "https://paseo.sh";
 
@@ -22,10 +29,13 @@ export function siteUrl(path: string, locale: Locale): string {
  */
 export function pageMeta({ title, description, path, locale, image }: PageMetaInput) {
   const url = siteUrl(path, locale);
+  const socialImage =
+    image ?? `${SITE_ORIGIN}/${locale === "zh-CN" ? "og-image.zh-CN.png" : "og-image.png"}`;
   return {
     meta: [
       { title },
       { name: "description", content: description },
+      { property: "og:site_name", content: getTranslator(locale)("common.appName") },
       { property: "og:title", content: title },
       { property: "og:description", content: description },
       { property: "og:url", content: url },
@@ -34,12 +44,8 @@ export function pageMeta({ title, description, path, locale, image }: PageMetaIn
         property: "og:locale:alternate",
         content: OPEN_GRAPH_LOCALES[other],
       })),
-      ...(image
-        ? [
-            { property: "og:image", content: image },
-            { name: "twitter:image", content: image },
-          ]
-        : []),
+      { property: "og:image", content: socialImage },
+      { name: "twitter:image", content: socialImage },
       { name: "twitter:title", content: title },
       { name: "twitter:description", content: description },
     ],

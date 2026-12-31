@@ -130,7 +130,7 @@ function attachDaemonSubcommands(daemon: Command, commands: readonly Command[]):
 }
 
 export async function createDaemonCommandForArgv(subArgv: readonly string[]): Promise<Command> {
-  const daemon = new Command("daemon").description("Manage the Paseo daemon");
+  const daemon = new Command("daemon").description("Manage the QianDaoLake daemon");
   daemon.configureHelp({
     subcommandTerm(cmd) {
       const hasOptions = cmd.options.length > 0 || SUBCOMMANDS_WITH_OPTIONS.has(cmd.name());
@@ -151,7 +151,7 @@ export async function createDaemonCommandForArgv(subArgv: readonly string[]): Pr
 }
 
 export async function createDaemonCommand(): Promise<Command> {
-  const daemon = new Command("daemon").description("Manage the Paseo daemon");
+  const daemon = new Command("daemon").description("Manage the QianDaoLake daemon");
   const commands = await Promise.all(DAEMON_SUBCOMMAND_MANIFEST.map((entry) => entry.load()));
   attachDaemonSubcommands(daemon, commands);
   return daemon;

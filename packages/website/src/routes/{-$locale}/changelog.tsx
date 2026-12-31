@@ -95,12 +95,13 @@ function PatchRelease({ release }: { release: ChangelogRelease }) {
 }
 
 function Release({ group }: { group: ChangelogReleaseGroup }) {
+  const { t } = useTranslation();
   return (
     <article className="changelog-release">
       <div id={releaseAnchor(group.version)} className="changelog-release-heading">
         <HeadingAnchor version={group.version} />
         <h2 className="changelog-release-title">
-          Paseo <span>{group.version}</span>
+          {t("common.appName")} <span>{group.version}</span>
         </h2>
       </div>
       <div className="changelog-patches">

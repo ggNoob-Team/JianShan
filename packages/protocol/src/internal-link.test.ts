@@ -65,6 +65,16 @@ describe("internal Paseo links", () => {
     }
   });
 
+  it.each(["terminal", "browser", "editor", "files", "integrations", "permissions", "diagnostics"])(
+    "opens the dedicated %s settings page",
+    (section) => {
+      expect(parseInternalLink(`paseo://settings/${section}`)).toEqual({
+        kind: "route",
+        route: `/settings/${section}`,
+      });
+    },
+  );
+
   it("normalizes uppercase scheme, host, trailing slashes, and settings section casing", () => {
     expect(parseInternalLink("PASEO://SETTINGS/GENERAL/")).toEqual({
       kind: "route",

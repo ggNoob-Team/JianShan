@@ -1355,7 +1355,7 @@ const zhCN: McpServerStrings = {
   server: {
     section: "服务器",
     enable: "启用 MCP 服务器",
-    enableHint: "在此主机的 /mcp 路径通过 HTTP 提供见山工具",
+    enableHint: "在此主机的 /mcp 路径通过 HTTP 提供千岛湖工具",
     statusListening: "监听中",
     statusStopped: "已停止",
     saveFailed: "无法保存：{{message}}",
@@ -1438,12 +1438,12 @@ const zhCN: McpServerStrings = {
     name: "名称",
     namePlaceholder: "我的应用",
     create: "创建令牌",
-    copyNow: "请立即复制此令牌。见山只保留其指纹，无法再次显示。",
+    copyNow: "请立即复制此令牌。千岛湖只保留其指纹，无法再次显示。",
     failed: "无法创建令牌：{{message}}",
   },
   approval: {
     title: "批准登录",
-    description: "{{app}} 想在 {{host}} 上使用见山工具。",
+    description: "{{app}} 想在 {{host}} 上使用千岛湖工具。",
     returnsTo: "返回至",
     codeHint: "仅在登录页面显示相同代码时批准。",
     approve: "批准",
@@ -1471,7 +1471,7 @@ const zhCN: McpServerStrings = {
     tokenSteps: {
       hermes:
         "在下方创建令牌。\n将下方配置添加到 ~/.hermes/config.yaml。\n在 Hermes 中运行 /reload mcp，或开始新会话。",
-      openclaw: "在下方创建令牌。\n运行下方命令，带令牌保存见山。",
+      openclaw: "在下方创建令牌。\n运行下方命令，带令牌保存千岛湖。",
       "claude-code": "在下方创建令牌。\n在终端中运行下方命令。",
       codex:
         "在下方创建令牌。\n在终端中运行下方命令。\nCodex 启动时从 PASEO_MCP_TOKEN 读取令牌，因此也请在 shell 配置文件中设置该变量。",
@@ -1481,24 +1481,24 @@ const zhCN: McpServerStrings = {
     },
     signInSteps: {
       hermes:
-        "将下方配置添加到 ~/.hermes/config.yaml。\n在终端运行 hermes mcp login paseo，然后在见山中批准登录。\n在 Hermes 中运行 /reload mcp，或开始新会话。",
-      claude: "选择“打开 Claude”，然后选择 Add。\n选择 Connect，然后在见山中批准登录。",
+        "将下方配置添加到 ~/.hermes/config.yaml。\n在终端运行 hermes mcp login paseo，然后在千岛湖中批准登录。\n在 Hermes 中运行 /reload mcp，或开始新会话。",
+      claude: "选择“打开 Claude”，然后选择 Add。\n选择 Connect，然后在千岛湖中批准登录。",
       chatgpt:
-        "复制 MCP URL，然后选择“打开 ChatGPT”。\n选择 +，然后选择 Add custom MCP server。粘贴 URL 并选择 OAuth。\n将其创建为插件并安装，然后在见山中批准登录。",
-      poke: "选择“打开 Poke”，然后添加集成。\n在见山中批准登录。",
-      grok: "复制消息，然后选择“打开 Grok Bot”。\n将消息发送给任意一个 Grok Bot，然后在见山中批准登录。\n你的所有 Grok Bot 共享此连接。",
+        "复制 MCP URL，然后选择“打开 ChatGPT”。\n选择 +，然后选择 Add custom MCP server。粘贴 URL 并选择 OAuth。\n将其创建为插件并安装，然后在千岛湖中批准登录。",
+      poke: "选择“打开 Poke”，然后添加集成。\n在千岛湖中批准登录。",
+      grok: "复制消息，然后选择“打开 Grok Bot”。\n将消息发送给任意一个 Grok Bot，然后在千岛湖中批准登录。\n你的所有 Grok Bot 共享此连接。",
       "claude-code":
-        "在终端中运行下方命令。\n在 Claude Code 中运行 /mcp，选择 paseo 并登录。\n在见山中批准登录。",
+        "在终端中运行下方命令。\n在 Claude Code 中运行 /mcp，选择 paseo 并登录。\n在千岛湖中批准登录。",
       cursor:
-        "将下方配置添加到 ~/.cursor/mcp.json。\n在 Cursor 的 MCP 设置中登录 paseo。\n在见山中批准登录。",
-      openclaw: "在运行 OpenClaw 的地方运行这些命令。\n登录打开后，在见山中批准登录。",
-      codex: "在终端中运行下方命令。\nlogin 命令会打开浏览器。在那里登录，然后在见山中批准登录。",
-      other: "使用 MCP URL 添加远程 MCP 服务器。\n在应用提示时登录，然后在见山中批准登录。",
+        "将下方配置添加到 ~/.cursor/mcp.json。\n在 Cursor 的 MCP 设置中登录 paseo。\n在千岛湖中批准登录。",
+      openclaw: "在运行 OpenClaw 的地方运行这些命令。\n登录打开后，在千岛湖中批准登录。",
+      codex: "在终端中运行下方命令。\nlogin 命令会打开浏览器。在那里登录，然后在千岛湖中批准登录。",
+      other: "使用 MCP URL 添加远程 MCP 服务器。\n在应用提示时登录，然后在千岛湖中批准登录。",
     },
     noAuthSteps: {
       hermes:
         "将下方配置添加到 ~/.hermes/config.yaml。\n在 Hermes 中运行 /reload mcp，或开始新会话。",
-      openclaw: "运行下方命令保存见山。",
+      openclaw: "运行下方命令保存千岛湖。",
       "claude-code": "在终端中运行下方命令。",
       codex: "在终端中运行下方命令。",
       cursor: "将下方配置添加到 ~/.cursor/mcp.json。",

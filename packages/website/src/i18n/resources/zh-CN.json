@@ -1,9 +1,10 @@
 {
   "common": {
+    "appName": "千岛湖",
     "breadcrumb": "面包屑导航",
     "untranslated": "此页面尚未翻译成你的语言，因此以英文显示。",
     "notFound": "页面不存在。",
-    "notFoundTitle": "页面不存在 - Paseo",
+    "notFoundTitle": "页面不存在 - 千岛湖",
     "more": "还有 {{count}} 个",
     "copy": "复制",
     "copied": "已复制",
@@ -77,15 +78,15 @@
     "browseDocs": "文档导航",
     "closeDocsMenu": "关闭文档导航",
     "notFound": "文档不存在。",
-    "notFoundTitle": "页面不存在 - Paseo 文档",
-    "pageTitle": "{{title}} - Paseo 文档",
+    "notFoundTitle": "页面不存在 - 千岛湖文档",
+    "pageTitle": "{{title}} - 千岛湖文档",
     "copyPage": "复制页面",
     "copyOptions": "更多复制选项",
     "productSwitcher": "产品：{{product}}",
     "productMenu": "产品",
     "products": {
       "core": {
-        "name": "Paseo",
+        "name": "千岛湖",
         "description": "应用、daemon、CLI、SDK 和插件"
       },
       "hub": {
@@ -155,7 +156,7 @@
       "title": "Antigravity 的开源应用",
       "subtitle": "在你的机器上运行已安装的 Antigravity CLI，从手机或桌面端操控。",
       "metaTitle": "Antigravity 开源移动端与桌面端应用",
-      "metaDescription": "通过 Paseo 运行你已安装的 Antigravity CLI。在手机或桌面端观察 Agent 工作并审查改动。自托管，代码留在你的机器上。"
+      "metaDescription": "通过千岛湖运行你已安装的 Antigravity CLI。在手机或桌面端观察 Agent 工作并审查改动。自托管，代码留在你的机器上。"
     },
     "fx": {
       "title": "fx 的开源应用",
@@ -309,12 +310,12 @@
     },
     "mistral-vibe": {
       "title": "Mistral Vibe 的开源应用",
-      "subtitle": "Mistral 的编程 Agent，Paseo 内置支持。在你的机器上运行 Vibe，从手机或桌面端操控。",
+      "subtitle": "Mistral 的编程 Agent，千岛湖内置支持。在你的机器上运行 Vibe，从手机或桌面端操控。",
       "metaTitle": "Mistral Vibe 开源移动端与桌面端应用",
-      "metaDescription": "Mistral Vibe 的开源移动端与桌面端应用。Paseo 内置支持：在自己的机器上运行 Vibe，随时随地回答它的提问、恢复会话。",
+      "metaDescription": "Mistral Vibe 的开源移动端与桌面端应用。千岛湖内置支持：在自己的机器上运行 Vibe，随时随地回答它的提问、恢复会话。",
       "docsLink": "Mistral Vibe 设置指南",
       "details": {
-        "title": "Paseo 内置支持",
+        "title": "千岛湖内置支持",
         "description": "Mistral Vibe 默认启用，无需添加插件。在 daemon 主机上安装 Vibe 3.2.5 或更高版本并登录，启动 Agent 时选择它即可。",
         "signInTitle": "沿用你的登录与模型",
         "signInDescription": "运行 vibe --setup、设置 MISTRAL_API_KEY，或配置 OpenRouter 等其他模型提供方。",
@@ -325,9 +326,9 @@
         "commandsTitle": "斜杠命令与技能",
         "commandsDescription": "你的 Vibe 命令和技能会出现在斜杠命令菜单中。",
         "sessionsTitle": "导入与恢复",
-        "sessionsDescription": "将 Vibe 会话导入 Paseo 并继续。",
+        "sessionsDescription": "将 Vibe 会话导入千岛湖并继续。",
         "usageTitle": "套餐用量",
-        "usageDescription": "当 Paseo 找到你的 Mistral API 密钥时，可在「用量」中查看每月的 Vibe 与 API 额度。"
+        "usageDescription": "当千岛湖找到你的 Mistral API 密钥时，可在「用量」中查看每月的 Vibe 与 API 额度。"
       }
     },
     "nova": {
@@ -386,20 +387,20 @@
     }
   },
   "home": {
-    "metaTitle": "Paseo – 随时随地运行 Claude Code、Codex、Copilot、OpenCode",
+    "metaTitle": "千岛湖 – 随时随地运行 Claude Code、Codex、Copilot、OpenCode",
     "metaDescription": "面向 Claude Code、Codex、OpenCode、Pi 以及另外 30 多个编程 Agent 的开源应用。在你自己的机器上并行运行多个 Agent。编辑器、终端、diff、拉取请求和浏览器集于一个窗口。桌面端一次下载即可使用，iOS 和 Android 上提供完整应用。",
     "title": "面向 Agent 的<br/>开发环境",
     "subtitle": "同时运行多个编程 Agent，<mobileBreak/>在任何机器上。<br/>在桌前，也在手机上。"
   },
   "agents": {
-    "metaTitle": "支持的 Agent – Paseo 可运行的所有编程 Agent",
+    "metaTitle": "支持的 Agent – 千岛湖可运行的所有编程 Agent",
     "metaDescription": "在手机上运行 Claude Code、Codex、OpenCode、Pi、OMP、Cursor、Muse Code、Antigravity、Mistral Vibe 以及数十个其他编程 Agent。自托管，代码留在你的机器上。",
     "title": "支持的 Agent",
-    "intro": "Paseo 原生支持许多 Agent，还可以运行任何 <acp>ACP Agent</acp>，你也可以通过<plugins>插件</plugins>添加新的 Provider。"
+    "intro": "千岛湖原生支持许多 Agent，还可以运行任何 <acp>ACP Agent</acp>，你也可以通过<plugins>插件</plugins>添加新的 Provider。"
   },
   "landing": {
     "hubEyebrow": {
-      "product": "Paseo Hub",
+      "product": "千岛湖 Hub",
       "label": "在你自己的机器上自动化运行"
     },
     "eyebrows": {
@@ -408,12 +409,12 @@
       "openSource": "开源理念"
     },
     "closingCta": {
-      "title": "开始使用 Paseo",
+      "title": "开始使用千岛湖",
       "description": "下载桌面应用，或在任意机器上运行 daemon。基于 Apache 2.0 开源。"
     },
     "socialProof": {
       "title": "深受开发者喜爱",
-      "description": "看看开发者们怎么评价 Paseo",
+      "description": "看看开发者们怎么评价上游项目 Paseo",
       "readPost": "阅读 {{name}} 的原帖"
     },
     "providers": {
@@ -422,30 +423,30 @@
     },
     "runAnywhere": {
       "title": "随处运行",
-      "description": "在本机、在另一台机器上，或与团队一起使用 Paseo",
+      "description": "在本机、在另一台机器上，或与团队一起使用千岛湖",
       "desktopTitle": "桌面应用",
       "desktopDescription": "一键体验，下载应用即可使用，无需服务器",
       "mobileTitle": "移动端",
       "mobileDescription": "功能完整的原生客户端，不是 WebView",
       "mobileCta": "下载",
       "remoteTitle": "远程机器",
-      "remoteDescription": "在家庭实验室或云主机上运行 Paseo",
+      "remoteDescription": "在家庭实验室或云主机上运行千岛湖",
       "remoteCta": "文档",
       "teamsTitle": "团队与触发器",
-      "teamsDescription": "通过 Paseo Hub 与团队共享 daemon 并自动化运行 Agent",
-      "teamsCta": "Paseo Hub"
+      "teamsDescription": "通过千岛湖 Hub 与团队共享 daemon 并自动化运行 Agent",
+      "teamsCta": "千岛湖 Hub"
     },
     "hubSection": {
       "description": "通过 GitHub、Linear、Slack、Discord、定时任务或 webhook 在你的机器上运行 Agent。",
       "flowTriggers": "触发来源",
       "flowDaemons": "已连接的 daemon",
-      "flowOpenSession": "在 Paseo 中打开实时会话",
-      "exploreCta": "了解 Paseo Hub",
+      "flowOpenSession": "在千岛湖中打开实时会话",
+      "exploreCta": "了解千岛湖 Hub",
       "docsCta": "自托管文档"
     },
     "automation": {
       "title": "为自动化而生",
-      "description": "使用 MCP、CLI 或 TypeScript SDK 自动化 Paseo",
+      "description": "使用 MCP、CLI 或 TypeScript SDK 自动化千岛湖",
       "mcpCaption": "由另一个 Agent 调用",
       "cliCaption": "在终端中使用",
       "sdkCaption": "在代码中使用",
@@ -458,7 +459,7 @@
       "otherHostComment": "# 指定另一台主机"
     },
     "plugins": {
-      "title": "让 Paseo 修改 Paseo",
+      "title": "让智能体为千岛湖开发插件",
       "description": "插件只需在你的服务器上构建或安装一次，即可在 <desktop>桌面端</desktop>、<web>Web 端</web>和 <mobile>原生移动端</mobile>运行，无需重启。",
       "request": "在侧边栏加一个面板，列出等待我审查的 PR。",
       "plan": "我会把它做成本地插件并安装。",
@@ -470,16 +471,16 @@
       "libraryDescription": "开发者用的是和你的 Agent 相同的插件 API",
       "browse": "浏览插件",
       "docs": "插件文档",
-      "license": "Paseo 采用 Apache 2.0 许可证。",
+      "license": "千岛湖采用 Apache 2.0 许可证。",
       "fork": "Fork 仓库"
     },
     "philosophy": {
       "title": "理念",
-      "description": "Paseo 的立场，也是每项功能的基础",
+      "description": "千岛湖的立场，也是每项功能的基础",
       "privateTitle": "私密",
       "privateDescription": "没有遥测、没有追踪、不强制登录。代码留在你的机器上。",
       "independentTitle": "独立",
-      "independentDescription": "Paseo 不对投资人负责，由用户决定开发什么。",
+      "independentDescription": "千岛湖不对投资人负责，由用户决定开发什么。",
       "polishedTitle": "精致",
       "polishedDescription": "安装应用即可开始工作，不需要知道 daemon 是什么。",
       "unifiedTitle": "统一",
@@ -487,7 +488,7 @@
       "composableTitle": "可组合",
       "composableDescription": "在笔记本或服务器上运行 Agent，从任何设备连接。",
       "extensibleTitle": "可扩展",
-      "extensibleDescription": "如果 Paseo 不符合你的工作方式，用插件或 fork 来改变它。"
+      "extensibleDescription": "如果千岛湖不符合你的工作方式，用插件或 fork 来改变它。"
     },
     "getStarted": {
       "supports": "支持",
@@ -496,15 +497,15 @@
       "desktopApp": "桌面应用",
       "serverInstallLabel": "在远程机器上安装 daemon",
       "serverInstallTitle": "在远程机器上运行 Agent",
-      "serverInstallDescription": "适用于你想从 Paseo 应用连接的无界面机器。桌面应用已内置 daemon",
+      "serverInstallDescription": "适用于你想从千岛湖应用连接的无界面机器。桌面应用已内置 daemon",
       "serverInstallFootnote": "需要 Node.js 18+。运行 <code>paseo</code> 启动 daemon。"
     },
     "showcase": {
       "heading": "想离开桌前时，随时都可以。",
       "subheading": "原生移动应用的功能与桌面端完全一致。",
-      "sidebarLabel": "Paseo 工作区抽屉",
-      "chatLabel": "Paseo Agent 对话",
-      "diffLabel": "Paseo diff 视图"
+      "sidebarLabel": "千岛湖工作区抽屉",
+      "chatLabel": "千岛湖 Agent 对话",
+      "diffLabel": "千岛湖 diff 视图"
     },
     "trustStrip": {
       "noTelemetry": "无遥测",
@@ -514,29 +515,29 @@
     },
     "faq": {
       "title": "常见问题",
-      "freeQuestion": "Paseo 免费吗？",
-      "freeAnswer": "是的。Paseo 免费且开源。你需要安装 AgentProvider 并使用自己的凭据。语音默认在本地处理，配置后也可以选择使用云端语音服务。",
+      "freeQuestion": "千岛湖免费吗？",
+      "freeAnswer": "是的。千岛湖免费且开源。你需要安装 AgentProvider 并使用自己的凭据。语音默认在本地处理，配置后也可以选择使用云端语音服务。",
       "codeQuestion": "我的代码会离开我的机器吗？",
-      "codeAnswer": "Paseo 不会把你的代码发送到任何地方。Agent 在本地运行，像平常一样调用各自的 API。远程访问时，你可以使用可选的<relay>端到端加密中继</relay>，也可以通过局域网直连，或使用你自己的隧道。",
+      "codeAnswer": "千岛湖不会把你的代码发送到任何地方。Agent 在本地运行，像平常一样调用各自的 API。远程访问时，你可以使用可选的<relay>端到端加密中继</relay>，也可以通过局域网直连，或使用你自己的隧道。",
       "agentsQuestion": "支持哪些 Agent？",
-      "agentsAnswer": "Paseo 支持很多 Provider。它为 Claude、Codex、OpenCode、Pi、OMP、Antigravity、Mistral Vibe 和 Muse Code 提供了专门的实现，并通过 ACP 支持更多 Agent。完整列表见：<agents>所有支持的 Provider</agents>。另见 <muse>Muse Code 的设置与限制</muse>。",
-      "providersQuestion": "Paseo 如何运行 Provider？",
-      "providersAnswer": "Paseo 按你平常的方式运行你机器上已安装的 Provider，不会修改或改变它们的行为。",
+      "agentsAnswer": "千岛湖支持很多 Provider。它为 Claude、Codex、OpenCode、Pi、OMP、Antigravity、Mistral Vibe 和 Muse Code 提供了专门的实现，并通过 ACP 支持更多 Agent。完整列表见：<agents>所有支持的 Provider</agents>。另见 <muse>Muse Code 的设置与限制</muse>。",
+      "providersQuestion": "千岛湖如何运行 Provider？",
+      "providersAnswer": "千岛湖按你平常的方式运行你机器上已安装的 Provider，不会修改或改变它们的行为。",
       "desktopQuestion": "我需要桌面应用吗？",
       "desktopAnswer": "不需要。你可以无界面运行 daemon，并用任意客户端连接。桌面应用只是把 daemon 和界面打包在一起。",
       "voiceQuestion": "语音功能如何工作？",
       "voiceAnswer": "语音默认在你的设备本地运行。你说话，应用转写后以文本形式发送给 Agent。你也可以配置 OpenAI 语音服务，获得更高质量的转写和语音合成。详见<voice>语音文档</voice>。",
       "networkQuestion": "可以从外部网络连接吗？",
-      "networkAnswer": "可以。你可以使用托管中继（端到端加密，Paseo 无法读取你的流量），搭建自己的隧道（Tailscale、Cloudflare Tunnel 等），或直接暴露 daemon 端口。详见<connectivity>连接</connectivity>。",
+      "networkAnswer": "可以。你可以使用托管中继（端到端加密，千岛湖无法读取你的流量），搭建自己的隧道（Tailscale、Cloudflare Tunnel 等），或直接暴露 daemon 端口。详见<connectivity>连接</connectivity>。",
       "gitQuestion": "我需要 git 或 GitHub 吗？",
-      "gitAnswer": "不需要。Paseo 可在任意目录中工作。worktree 是可选的，只在使用 git 时才相关。你可以在平常工作的任何地方运行 Agent。",
-      "banQuestion": "使用 Paseo 会被封号吗？",
-      "banAnswer": "Paseo 的设计是使用各 Provider 官方支持的集成方式，不会试图绕过其服务条款。它不会提取令牌，也不会直接调用推理 API。",
+      "gitAnswer": "不需要。千岛湖可在任意目录中工作。worktree 是可选的，只在使用 git 时才相关。你可以在平常工作的任何地方运行 Agent。",
+      "banQuestion": "使用千岛湖会被封号吗？",
+      "banAnswer": "千岛湖的设计是使用各 Provider 官方支持的集成方式，不会试图绕过其服务条款。它不会提取令牌，也不会直接调用推理 API。",
       "worktreesQuestion": "worktree 如何工作？",
-      "worktreesAnswer": "当你使用 worktree 选项启动 Agent 时（无论从应用、桌面端还是 CLI），Paseo 会创建一个 git worktree 并在其中运行 Agent。Agent 在隔离的分支上工作，不会影响你的主工作目录。详见<worktrees>worktree 文档</worktrees>。"
+      "worktreesAnswer": "当你使用 worktree 选项启动 Agent 时（无论从应用、桌面端还是 CLI），千岛湖会创建一个 git worktree 并在其中运行 Agent。Agent 在隔离的分支上工作，不会影响你的主工作目录。详见<worktrees>worktree 文档</worktrees>。"
     },
     "mockup": {
-      "alt": "Paseo 桌面应用，并排打开了编程 Agent、一段对话和一份代码 diff",
+      "alt": "千岛湖桌面应用，并排打开了编程 Agent、一段对话和一份代码 diff",
       "orchestrate": "编排",
       "remote": "远程",
       "review": "代码审查",
@@ -594,9 +595,9 @@
     }
   },
   "sponsor": {
-    "metaTitle": "赞助 Paseo",
+    "metaTitle": "赞助上游项目 Paseo",
     "metaDescription": "Paseo 是一个独立项目，每天有数万名开发者在使用。它只有一位维护者，由社区共同塑造，没有投资人。你可以通过 GitHub Sponsors、Open Collective 或 Buy Me a Coffee 支持这项工作，也可以以公司身份赞助。",
-    "title": "支持 Paseo",
+    "title": "支持上游项目 Paseo",
     "sponsors": "赞助商",
     "becomeSponsor": "成为赞助商",
     "maintainer": "维护者 <maintainer>Mo</maintainer>",
@@ -650,8 +651,8 @@
     }
   },
   "download": {
-    "metaTitle": "下载适用于 macOS、Windows、Linux、iOS 和 Android 的 Paseo",
-    "metaDescription": "在所有平台上安装 Paseo。提供 macOS、Windows 和 Linux 原生桌面应用，以及 iOS 和 Android 移动应用。自托管、开源、免费下载。",
+    "metaTitle": "下载适用于 macOS、Windows、Linux、iOS 和 Android 的千岛湖",
+    "metaDescription": "在所有平台上安装千岛湖。提供 macOS、Windows 和 Linux 原生桌面应用，以及 iOS 和 Android 移动应用。自托管、开源、免费下载。",
     "title": "下载",
     "whatsNew": "更新内容",
     "desktop": "桌面端",
@@ -664,23 +665,23 @@
     "webApp": "网页应用",
     "open": "打开",
     "server": "服务器",
-    "serverDescription": "在任何地方运行 Paseo 服务器，从任意客户端连接",
+    "serverDescription": "在任何地方运行千岛湖服务器，从任意客户端连接",
     "allReleases": "所有版本都可以在 <github>GitHub</github> 上获取。",
     "releaseChannel": "发布通道",
     "stable": "稳定版",
     "nightly": "Nightly",
-    "nightlyWarning": "main 有更改的日子会构建新的 Nightly，可能会出问题。如果你日常工作依赖 Paseo，请选择稳定版。",
+    "nightlyWarning": "main 有更改的日子会构建新的 Nightly，可能会出问题。如果你日常工作依赖千岛湖，请选择稳定版。",
     "nightlySettings": "已经在使用桌面应用？前往 <setting>设置 → 关于 → 发布通道 → Nightly</setting>。何时安装 Nightly 仍由你的自动更新设置决定。",
     "nightlyUnavailable": "暂无 Nightly",
-    "nightlyAndroidNote": "作为 Paseo Nightly 并行安装",
-    "nightlyIosNote": "会覆盖 App Store 版 Paseo。可随时从 App Store 重新安装以切回稳定版。",
+    "nightlyAndroidNote": "作为千岛湖 Nightly 并行安装",
+    "nightlyIosNote": "会覆盖 App Store 版千岛湖。可随时从 App Store 重新安装以切回稳定版。",
     "reportIssue": "报告问题",
     "viewChanges": "查看更改"
   },
   "thanks": {
-    "metaTitle": "感谢下载 Paseo",
-    "metaDescription": "你的 Paseo 下载即将开始。欢迎加入 Discord、GitHub 和 Reddit 社区，或赞助 Paseo。",
-    "title": "感谢下载 Paseo",
+    "metaTitle": "感谢下载千岛湖",
+    "metaDescription": "你的千岛湖下载即将开始。欢迎加入 Discord、GitHub 和 Reddit 社区，或赞助上游项目 Paseo。",
+    "title": "感谢下载千岛湖",
     "intro": "获取帮助、分享反馈、关注最新动态。",
     "didNotStart": "下载没有开始？",
     "tryAgain": "重试",
@@ -689,9 +690,9 @@
     "reddit": "工作流与问答。"
   },
   "hub": {
-    "metaTitle": "Paseo Hub - 在你的机器上自动化运行 Agent",
-    "metaDescription": "通过 GitHub、Linear、Slack、Discord、定时任务和 webhook，在你的 Paseo daemon 上自动运行 Agent。你可以自托管 Hub 或使用托管服务。",
-    "title": "Paseo Hub",
+    "metaTitle": "千岛湖 Hub - 在你的机器上自动化运行 Agent",
+    "metaDescription": "通过 GitHub、Linear、Slack、Discord、定时任务和 webhook，在你的千岛湖 daemon 上自动运行 Agent。你可以自托管 Hub 或使用托管服务。",
+    "title": "千岛湖 Hub",
     "intro": "自动化运行编程 Agent，并与团队共享 daemon。每次运行都在你自己的机器上执行。",
     "runIt": "可基于 Apache 2.0 自托管运行，也可以使用托管服务。",
     "hero": {
@@ -735,14 +736,14 @@
     "demo": {
       "shared": {
         "tablistLabel": "自动化来源预览",
-        "openInPaseo": "在 Paseo 中打开",
+        "openInPaseo": "在千岛湖中打开",
         "testsPassed": "测试通过",
         "appBadge": "APP",
         "docsLink": "阅读 {{source}} 文档"
       },
       "slack": {
         "alt": "#engineering 中的 Slack 讨论串，展示 mo 提及 @paseo-bot 查看 P0 issue 并创建 PR",
-        "searchPlaceholder": "搜索 Paseo",
+        "searchPlaceholder": "搜索千岛湖",
         "channels": "频道",
         "apps": "应用",
         "channelTopic": "核心 daemon、移动端与 Hub",
@@ -754,7 +755,7 @@
         "createPr": "<mention/> 为第一个创建一个 PR",
         "ranOn": "已在 <host>macbook-pro</host> 上继续运行。已创建 <pr>getpaseo/paseo#1234</pr>，修复了终端写入问题。",
         "filesChanged": "3 个文件已更改",
-        "caption": "在同一讨论串中回复即可继续引导 Agent，或随时在 Paseo 中打开会话。"
+        "caption": "在同一讨论串中回复即可继续引导 Agent，或随时在千岛湖中打开会话。"
       },
       "github": {
         "alt": "GitHub issue #2811，展示 mo 添加标签后 paseo-bot 创建 PR #2819 并通过全部检查",
@@ -861,7 +862,7 @@
       "sameRpcs": "与应用和 CLI 相同的 RPC",
       "daemonsRow": "已连接的 daemon",
       "directOrRelay": "直连或端到端加密中继",
-      "appsRow": "Paseo 客户端",
+      "appsRow": "千岛湖客户端",
       "desktop": "桌面端",
       "web": "网页端",
       "mobile": "移动端",
@@ -877,7 +878,7 @@
     },
     "agents": {
       "title": "运行你已有的 Agent",
-      "description": "Hub 会发现每个已连接的 Paseo daemon 上的 Provider。你可以运行 Claude Code、Codex、OpenCode、Pi 和自定义 Provider，包括插件提供的 Provider。"
+      "description": "Hub 会发现每个已连接的千岛湖 daemon 上的 Provider。你可以运行 Claude Code、Codex、OpenCode、Pi 和自定义 Provider，包括插件提供的 Provider。"
     },
     "pricing": {
       "title": "自托管或托管",
@@ -906,23 +907,23 @@
     },
     "faq": {
       "title": "常见问题",
-      "whatQuestion": "Paseo Hub 是什么？",
-      "whatAnswer": "Paseo Hub 是位于你的 Paseo daemon 之上的独立服务。连接一个或多个 daemon 后，可以通过 GitHub、Linear、Slack、Discord、定时任务和 webhook 自动化运行 Agent，并与团队共享。没有 Hub，Paseo 也能独立工作。",
+      "whatQuestion": "千岛湖 Hub 是什么？",
+      "whatAnswer": "千岛湖 Hub 是位于你的千岛湖 daemon 之上的独立服务。连接一个或多个 daemon 后，可以通过 GitHub、Linear、Slack、Discord、定时任务和 webhook 自动化运行 Agent，并与团队共享。没有 Hub，千岛湖也能独立工作。",
       "separateQuestion": "为什么 Hub 是独立服务，而不是 daemon 的一部分？",
-      "separateAnswer1": "daemon 保持为单台机器上的单一进程。Hub 通过与应用和 CLI 相同的 RPC 与 daemon 通信，所以任何人都可以基于 Paseo 构建自己的服务。",
+      "separateAnswer1": "daemon 保持为单台机器上的单一进程。Hub 通过与应用和 CLI 相同的 RPC 与 daemon 通信，所以任何人都可以基于千岛湖构建自己的服务。",
       "separateAnswer2": "Hub 的职责也不同。它接收公网 webhook、管理团队访问并以多租户方式运行，这些都不属于单机 daemon。",
       "selfHostQuestion": "我可以自己运行吗？",
       "selfHostAnswer": "可以。运行 <code>npx @getpaseo/hub</code> 或使用 Docker Compose 启动，然后在浏览器中完成设置。Apache 2.0 源代码在 <github>GitHub</github> 上，生产部署请参阅<guide>自托管指南</guide>。",
       "needQuestion": "运行它需要什么？",
-      "needAnswer": "需要 Node.js 或 Docker，以及一个正在运行的 Paseo daemon。Hub 会引导你连接 daemon 和 Provider 应用。",
+      "needAnswer": "需要 Node.js 或 Docker，以及一个正在运行的千岛湖 daemon。Hub 会引导你连接 daemon 和 Provider 应用。",
       "hostedQuestion": "有托管版本吗？",
       "hostedAnswer": "有。<hosted>托管服务</hosted>运行的就是你可以自托管的同一套开源 Hub 软件。Hub 仪表盘成员和待接受的邀请都计入席位。",
       "codeQuestion": "Hub 能在我的机器上运行代码吗？",
       "codeAnswer": "只能在授予了 <code>hub.execute</code> 权限的 daemon 上运行。注册 daemon 默认不会开启执行权限，你可以随时在本机撤销该权限。",
       "moveQuestion": "我需要把团队迁移到新工具吗？",
-      "moveAnswer": "不需要。Hub 通过 GitHub、Linear、Slack、Discord、定时任务和 webhook 在你已有的 daemon 上运行。需要直接查看或引导运行时，在桌面端或移动端的 Paseo 中打开实时会话即可。",
+      "moveAnswer": "不需要。Hub 通过 GitHub、Linear、Slack、Discord、定时任务和 webhook 在你已有的 daemon 上运行。需要直接查看或引导运行时，在桌面端或移动端的千岛湖中打开实时会话即可。",
       "agentsQuestion": "它运行哪些 Agent？",
-      "agentsAnswer": "Hub 运行已连接的 Paseo daemon 上配置的 Provider，包括插件提供的自定义 Provider。Agent 使用这些机器上的订阅、模型和技能。",
+      "agentsAnswer": "Hub 运行已连接的千岛湖 daemon 上配置的 Provider，包括插件提供的自定义 Provider。Agent 使用这些机器上的订阅、模型和技能。",
       "plannedQuestion": "还计划了什么？",
       "plannedIntro": "以下能力尚未实现，列出来是为了让你了解 Hub 的方向。",
       "plannedProvisioning": "为团队预配远程 daemon",
@@ -933,19 +934,19 @@
     }
   },
   "changelog": {
-    "metaTitle": "更新日志 - Paseo",
-    "metaDescription": "每个 Paseo 版本发布的产品更新、问题修复和改进。了解新的 Agent Provider、移动端功能和 daemon 变化。",
+    "metaTitle": "更新日志 - 千岛湖",
+    "metaDescription": "每个千岛湖版本发布的产品更新、问题修复和改进。了解新的 Agent Provider、移动端功能和 daemon 变化。",
     "title": "更新日志",
-    "linkTo": "链接到 Paseo {{version}}",
+    "linkTo": "链接到千岛湖 {{version}}",
     "showAllChanges": "显示全部变更",
     "hideAllChanges": "收起全部变更",
     "untranslatedRelease": "此版本的发布说明尚未翻译，因此以英文显示。"
   },
   "blog": {
-    "metaTitle": "博客 – 来自 Paseo 团队的更新与公告",
-    "metaDescription": "来自 Paseo 团队的产品更新、技术文章和公告。记录如何打造一个可在手机上使用的自托管多 Agent 开发环境。",
-    "postTitle": "{{title}} - Paseo",
-    "notFoundTitle": "未找到 - Paseo",
+    "metaTitle": "博客 – 来自千岛湖团队的更新与公告",
+    "metaDescription": "来自千岛湖团队的产品更新、技术文章和公告。记录如何打造一个可在手机上使用的自托管多 Agent 开发环境。",
+    "postTitle": "{{title}} - 千岛湖",
+    "notFoundTitle": "未找到 - 千岛湖",
     "notFound": "未找到文章。",
     "draft": "草稿",
     "showingDrafts": "正在显示草稿文章",
@@ -956,30 +957,30 @@
   },
   "plugins": {
     "meta": {
-      "indexTitle": "插件 – 用社区插件扩展 Paseo",
-      "indexDescription": "由 Paseo 社区构建的主题、Provider、面板和自动化。每一个都只需一条命令即可安装。",
-      "allTitle": "全部插件 – Paseo 插件",
-      "allDescription": "Paseo 的全部社区插件，可按安装量或最新排序。",
-      "categoryTitle": "{{category}} – Paseo 插件",
-      "authorTitle": "{{author}} – Paseo 插件",
-      "authorDescription": "{{author}} 发布的 Paseo 插件。",
-      "pluginTitle": "{{name}} – Paseo 插件",
-      "authorNotFoundTitle": "未找到作者 – Paseo",
+      "indexTitle": "插件 – 用社区插件扩展千岛湖",
+      "indexDescription": "由千岛湖社区构建的主题、Provider、面板和自动化。每一个都只需一条命令即可安装。",
+      "allTitle": "全部插件 – 千岛湖插件",
+      "allDescription": "千岛湖的全部社区插件，可按安装量或最新排序。",
+      "categoryTitle": "{{category}} – 千岛湖插件",
+      "authorTitle": "{{author}} – 千岛湖插件",
+      "authorDescription": "{{author}} 发布的千岛湖插件。",
+      "pluginTitle": "{{name}} – 千岛湖插件",
+      "authorNotFoundTitle": "未找到作者 – 千岛湖",
       "authorNotFoundDescription": "未找到作者。",
-      "pluginNotFoundTitle": "未找到插件 – Paseo",
+      "pluginNotFoundTitle": "未找到插件 – 千岛湖",
       "pluginNotFoundDescription": "未找到插件。",
-      "categoryNotFoundTitle": "未找到分类 – Paseo",
+      "categoryNotFoundTitle": "未找到分类 – 千岛湖",
       "categoryNotFoundDescription": "未找到分类。"
     },
     "title": "插件",
     "pluginCount_other": "{{count}} 个插件",
     "authorCount_other": "{{count}} 位作者",
     "counts": "{{authors}}，共 {{plugins}}",
-    "lead": "浏览社区插件，为 Paseo 添加新功能。",
+    "lead": "浏览社区插件，为千岛湖添加新功能。",
     "readDocs": "阅读文档",
     "submit": "提交插件",
     "buildTitle": "构建你自己的插件",
-    "buildDescription": "插件可以为 Paseo 添加主题、工作区面板、斜杠命令和 Agent 钩子。参照插件文档编写一个插件，然后提交，即可在这里上架。",
+    "buildDescription": "插件可以为千岛湖添加主题、工作区面板、斜杠命令和 Agent 钩子。参照插件文档编写一个插件，然后提交，即可在这里上架。",
     "featured": "精选",
     "featuredDescription": "人工挑选的插件",
     "seeAll": "查看全部",

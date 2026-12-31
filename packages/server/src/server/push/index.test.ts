@@ -211,7 +211,7 @@ describe("push notifications", () => {
       tokens: ["ExponentPushToken[private]"],
       payload: {
         title: "Agent needs permission",
-        body: "Open Paseo to view.",
+        body: "Open QianDaoLake to view.",
         data: { serverId: "host-a", agentId: "agent-c" },
       },
     });
@@ -286,6 +286,6 @@ describe("push notifications", () => {
 
     await pushNotifications.send({ title: "secret-title", body: "secret-body", data }, kind);
 
-    expect(delivered).toEqual([{ ...expected, body: "Open Paseo to view." }]);
+    expect(delivered).toEqual([{ ...expected, body: "Open QianDaoLake to view." }]);
   });
 });

@@ -85,7 +85,7 @@ const WORKING_ROWS: WorkspaceRow[] = [
 const READY_TO_REVIEW_ROWS: WorkspaceRow[] = [
   {
     id: "lineage",
-    title: "Paseo homepage",
+    title: "Rebuild homepage",
     avatar: PASEO,
     host: "devbox",
     pr: "3981",

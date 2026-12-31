@@ -72,7 +72,7 @@ export type SettingsView =
   | { kind: "provider"; serverId: string; providerId: string };
 
 export function openHostOverview(serverId: string): void {
-  router.push(buildSettingsHostSectionRoute(serverId, "daemon"));
+  router.push(buildSettingsHostSectionRoute(serverId, "host"));
 }
 
 export function openClientHostSettings(serverId: string): void {

@@ -248,7 +248,7 @@ function SidebarDetailsCard({
               {t("plugins.detail.details.compatibility")}
             </dt>
             <dd className="truncate font-mono text-foreground">
-              Paseo {plugin.requirements.paseo}
+              {t("common.appName")} {plugin.requirements.paseo}
             </dd>
           </div>
         ) : null}

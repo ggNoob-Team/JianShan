@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/png" sizes="48x48" href="/webview/assets/favicon.png" />
-    <title>目录与文件职责索引 · 见山</title>
+    <title>目录与文件职责索引 · 千岛湖</title>
     <style>
       * {
         box-sizing: border-box;
@@ -22,6 +22,10 @@
         max-width: 1080px;
         margin: auto;
         padding: 32px 5% 80px;
+      }
+      a img {
+        vertical-align: middle;
+        margin-right: 8px;
       }
       a,
       code {
@@ -109,7 +113,9 @@
   </head>
   <body>
     <main>
-      <a href="index.html">← 见山门户</a>
+      <a href="index.html"
+        ><img src="/webview/assets/lake.svg" alt="" width="26" height="26" />← 千岛湖门户</a
+      >
       <h1>系统目录树</h1>
       <p>12 个软件包与核心文件 · 绿色注释为职责说明</p>
       <input
@@ -148,7 +154,7 @@
           "packages/server/src/server/agent/agent-timeline-store.ts":
             "存取会话时间线，供历史消息回看。",
           "packages/server/src/server/agent/mcp-server.ts":
-            "向 Agent 暴露可调用的 Paseo MCP 工具。",
+            "向 Agent 暴露可调用的千岛湖 MCP 工具。",
           "packages/server/src/server/workspace-registry.ts":
             "维护工作区登记信息，按标识查找工作区。",
           "packages/server/src/server/worktree/": "处理 Git 工作树相关操作。",
@@ -192,7 +198,7 @@
           "docs/architecture.md": "系统架构、组件关系与通信流程。",
           "docs/development.md": "本地开发环境、启动命令与调试方法。",
           "public-docs/": "面向产品用户的使用指南。",
-          "docs/webview/index.html": "见山门户首页，维护需求看板与下载入口。",
+          "docs/webview/index.html": "千岛湖门户首页，维护需求看板与下载入口。",
           "docs/webview/code-map.html": "本页。移动目录或拆分模块后，在这里更新职责索引。",
         },
       };
@@ -245,7 +251,7 @@
           }
         }
         if (count) {
-          results.append("Paseo/");
+          results.append("千岛湖/");
           draw(root, "");
         }
         document.querySelector("output").textContent = count

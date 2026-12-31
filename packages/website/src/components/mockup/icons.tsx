@@ -3,7 +3,7 @@
 import { OpenCodeIcon as OpenCodeBrandIcon, PiIcon as PiBrandIcon } from "../agent-icons";
 import { PaseoMark as CanonicalPaseoMark } from "../paseo-brand";
 
-/** The Paseo butterfly mark, drawn as a small sidebar avatar or tool-call mark. */
+/** The island and wave mark, drawn as a small sidebar avatar or tool-call mark. */
 export function PaseoMark({ size = 13, className }: { size?: number; className?: string }) {
   return <CanonicalPaseoMark width={size} height={size} className={className} />;
 }

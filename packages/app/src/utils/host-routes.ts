@@ -528,51 +528,35 @@ export const SETTINGS_SECTION_SLUGS = [...INTERNAL_SETTINGS_SECTION_SLUGS, "admi
 
 export type SettingsSectionSlug = (typeof SETTINGS_SECTION_SLUGS)[number];
 
-const LEGACY_SETTINGS_SECTION_SLUGS: Record<string, SettingsSectionSlug> = {
-  terminal: "chat",
-  browser: "chat",
-  editor: "chat",
-  files: "chat",
-  integrations: "general",
-  permissions: "notifications",
-  diagnostics: "about",
-};
-
 export function isSettingsSectionSlug(value: string): value is SettingsSectionSlug {
   return (SETTINGS_SECTION_SLUGS as readonly string[]).includes(value);
 }
 
 export function normalizeSettingsSectionSlug(value: string): SettingsSectionSlug | null {
-  if (isSettingsSectionSlug(value)) {
-    return value;
-  }
-  return LEGACY_SETTINGS_SECTION_SLUGS[value] ?? null;
+  return isSettingsSectionSlug(value) ? value : null;
 }
 
 export const HOST_SECTION_SLUGS = [
+  "host",
+  "projects",
+  "connections",
+  "pair-device",
+  "devices",
+  "agents",
+  "metadata",
   "providers",
   "agent-profiles",
   "tools",
-  "projects",
   "workspaces",
   "voice",
   "usage",
   "terminals",
   "plugins",
-  "devices",
   "mcp-server",
   "daemon",
 ] as const;
 
 export type HostSectionSlug = (typeof HOST_SECTION_SLUGS)[number];
-
-const LEGACY_HOST_SECTION_SLUGS: Record<string, HostSectionSlug> = {
-  "pair-device": "devices",
-  agents: "tools",
-  orchestration: "tools",
-  metadata: "workspaces",
-  host: "daemon",
-};
 
 export function isHostSectionSlug(value: string): value is HostSectionSlug {
   return (HOST_SECTION_SLUGS as readonly string[]).includes(value);
@@ -582,7 +566,7 @@ export function normalizeHostSectionSlug(value: string): HostSectionSlug | null 
   if (isHostSectionSlug(value)) {
     return value;
   }
-  return LEGACY_HOST_SECTION_SLUGS[value] ?? null;
+  return value === "orchestration" ? "tools" : null;
 }
 
 export function buildSettingsRoute() {

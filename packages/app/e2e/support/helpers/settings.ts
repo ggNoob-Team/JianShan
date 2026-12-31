@@ -57,6 +57,13 @@ const SECTION_LABELS = {
   appearance: "Appearance",
   sidebar: "Sidebar",
   chat: "Chat & panes",
+  terminal: "Terminal",
+  browser: "Browser",
+  editor: "Editor",
+  files: "Files",
+  integrations: "Integrations",
+  permissions: "Permissions",
+  diagnostics: "Diagnostics",
   shortcuts: "Shortcuts",
   notifications: "Notifications",
   about: "About",
@@ -65,6 +72,11 @@ const SECTION_LABELS = {
 export type SettingsSection = keyof typeof SECTION_LABELS;
 
 type HostSection =
+  | "host"
+  | "connections"
+  | "pair-device"
+  | "agents"
+  | "metadata"
   | "providers"
   | "agent-profiles"
   | "tools"
@@ -782,29 +794,49 @@ export async function expectHostNoDaemonLifecycleRow(page: Page): Promise<void> 
   await expect(page.getByTestId("host-page-daemon-lifecycle-card")).toHaveCount(0);
 }
 
-export async function expectRetiredSidebarSectionsAbsent(page: Page): Promise<void> {
+export async function expectSettingsMenuEntries(page: Page): Promise<void> {
   const sidebar = page.getByTestId("settings-sidebar");
   await expect(sidebar).toBeVisible();
-
-  // App group ("This device") rows remain top-level.
-  await expect(sidebar.getByRole("button", { name: "General", exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: "Hosts", exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: "About", exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: "Diagnostics", exact: true })).toHaveCount(0);
-
-  // Host group rows are daemon-scoped flat top-level sections.
-  await expect(sidebar.getByTestId("settings-host-section-providers")).toBeVisible();
-  await expect(sidebar.getByTestId("settings-host-section-agent-profiles")).toBeVisible();
-  await expect(sidebar.getByTestId("settings-host-section-tools")).toBeVisible();
-  await expect(sidebar.getByTestId("settings-host-section-projects")).toBeVisible();
-  await expect(sidebar.getByTestId("settings-host-section-workspaces")).toBeVisible();
-  await expect(sidebar.getByTestId("settings-host-section-usage")).toBeVisible();
-  await expect(sidebar.getByTestId("settings-host-section-daemon")).toBeVisible();
-
-  // Retired host rows and old per-host entry rows are absent.
-  await expect(sidebar.getByTestId("settings-host-section-connections")).toHaveCount(0);
-  await expect(sidebar.getByTestId("settings-host-section-agents")).toHaveCount(0);
-  await expect(sidebar.getByTestId("settings-host-section-metadata")).toHaveCount(0);
+  for (const section of [
+    "general",
+    "hosts",
+    "appearance",
+    "sidebar",
+    "chat",
+    "terminal",
+    "editor",
+    "files",
+    "shortcuts",
+    "notifications",
+    "diagnostics",
+    "about",
+  ]) {
+    await expect(sidebar.getByTestId(`settings-section-${section}`)).toBeVisible();
+  }
+  // The web app has no bridge for Electron-only settings.
+  for (const section of ["browser", "integrations", "permissions", "admin"]) {
+    await expect(sidebar.getByTestId(`settings-section-${section}`)).toHaveCount(0);
+  }
+  for (const section of [
+    "host",
+    "projects",
+    "connections",
+    "pair-device",
+    "devices",
+    "agents",
+    "metadata",
+    "providers",
+    "agent-profiles",
+    "tools",
+    "workspaces",
+    "voice",
+    "usage",
+    "terminals",
+    "plugins",
+    "daemon",
+  ]) {
+    await expect(sidebar.getByTestId(`settings-host-section-${section}`)).toBeVisible();
+  }
   await expect(sidebar.locator('[data-testid^="settings-host-entry-"]')).toHaveCount(0);
 }
 

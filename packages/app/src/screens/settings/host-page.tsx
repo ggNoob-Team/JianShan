@@ -23,7 +23,12 @@ import { AgentProfilesPage, type AgentProfilesBeforeLeaveGuard } from "@/agent-p
 import { AgentSkillsSection } from "@/agent-skills";
 import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
 import { PageLayout } from "@/components/page-layout";
-import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
+import {
+  SettingsCard,
+  SettingsDetailRow,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/settings";
 import { FormTextInput } from "@/components/ui/form-field";
 import { Alert as InlineAlert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -35,7 +40,7 @@ import {
 } from "@/screens/settings/terminal-profile-edit-modal";
 import { LocalDaemonSection } from "@/desktop/components/desktop-updates-section";
 import { PairLinkModal } from "@/hosts/add-host/internal/pair-link-modal";
-import { ConnectedDevicesView } from "@/devices";
+import { ConnectedDevicesView, WaysToConnect } from "@/devices";
 import { useActiveRefusalHost } from "@/hosts/host-refusal-sheet-state";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useIsLocalDaemon, useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
@@ -162,7 +167,7 @@ function useHostProfile(serverId: string): HostProfile | null {
   return daemons.find((entry) => entry.serverId === serverId) ?? null;
 }
 
-function HostNotFound() {
+export function HostNotFound() {
   const { t } = useTranslation();
   return (
     <View>
@@ -283,6 +288,17 @@ export function HostConnectionError({ serverId }: { serverId: string }) {
   );
 }
 
+export function HostPairDevicePage({ serverId }: { serverId: string }) {
+  const host = useHostProfile(serverId);
+  if (!host) return <HostNotFound />;
+  return (
+    <View>
+      <HostConnectionError serverId={serverId} />
+      <WaysToConnect serverId={serverId} />
+    </View>
+  );
+}
+
 export function HostDevicesPage({ serverId }: { serverId: string }) {
   const host = useHostProfile(serverId);
 
@@ -299,7 +315,13 @@ export function HostDevicesPage({ serverId }: { serverId: string }) {
   );
 }
 
-export function HostToolsPage({ serverId }: { serverId: string }) {
+export function HostToolsPage({
+  serverId,
+  onOpenProfiles,
+}: {
+  serverId: string;
+  onOpenProfiles?: () => void;
+}) {
   const { t } = useTranslation();
   const host = useHostProfile(serverId);
   const isConnected = useHostRuntimeIsConnected(serverId);
@@ -310,6 +332,17 @@ export function HostToolsPage({ serverId }: { serverId: string }) {
 
   return (
     <View>
+      {onOpenProfiles ? (
+        <SettingsSection title={t("settings.hostSections.agents")}>
+          <SettingsCard>
+            <SettingsDetailRow
+              label={t("settings.hostSections.agentProfiles")}
+              onPress={onOpenProfiles}
+              testID="host-agents-open-profiles"
+            />
+          </SettingsCard>
+        </SettingsSection>
+      ) : null}
       {isConnected ? (
         <>
           <SettingsSection title={t("settings.host.tools.instructionsTitle")}>
@@ -366,7 +399,13 @@ export function HostAgentProfilesPage({
   );
 }
 
-export function HostWorkspacesPage({ serverId }: { serverId: string }) {
+export function HostWorkspacesPage({
+  serverId,
+  metadataOnly = false,
+}: {
+  serverId: string;
+  metadataOnly?: boolean;
+}) {
   const { t } = useTranslation();
   const host = useHostProfile(serverId);
   const isConnected = useHostRuntimeIsConnected(serverId);
@@ -380,9 +419,11 @@ export function HostWorkspacesPage({ serverId }: { serverId: string }) {
       <HostConnectionError serverId={serverId} />
       {isConnected ? (
         <>
-          <SettingsSection title={t("settings.hostSections.workspaces")}>
-            <AutoArchiveMergedWorkspacesCard serverId={serverId} />
-          </SettingsSection>
+          {!metadataOnly ? (
+            <SettingsSection title={t("settings.hostSections.workspaces")}>
+              <AutoArchiveMergedWorkspacesCard serverId={serverId} />
+            </SettingsSection>
+          ) : null}
           <MetadataGenerationPage serverId={serverId} />
         </>
       ) : (
@@ -447,17 +488,16 @@ function HostAgentRuntimeSection({ serverId }: { serverId: string }) {
   );
 }
 
-export function HostDaemonPage({ serverId }: { serverId: string }) {
-  const { t } = useTranslation();
-  const host = useHostProfile(serverId);
-  const isLocalDaemon = useIsLocalDaemon(serverId);
-
-  if (!host) {
-    return <HostNotFound />;
-  }
-
+export function HostOverviewSection({
+  host,
+  isLocalDaemon,
+}: {
+  host: HostProfile;
+  isLocalDaemon: boolean;
+}) {
+  const { serverId } = host;
   return (
-    <View>
+    <>
       <HostStatusBadges serverId={serverId} />
       <HostConnectionError serverId={serverId} />
 
@@ -473,7 +513,22 @@ export function HostDaemonPage({ serverId }: { serverId: string }) {
       ) : null}
 
       {!isLocalDaemon ? <UpdateDaemonCard key={host.serverId} host={host} /> : null}
+    </>
+  );
+}
 
+export function HostDaemonPage({ serverId }: { serverId: string }) {
+  const { t } = useTranslation();
+  const host = useHostProfile(serverId);
+  const isLocalDaemon = useIsLocalDaemon(serverId);
+
+  if (!host) {
+    return <HostNotFound />;
+  }
+
+  return (
+    <View>
+      <HostOverviewSection host={host} isLocalDaemon={isLocalDaemon} />
       <HostAgentRuntimeSection serverId={serverId} />
 
       <SettingsSection title={t("settings.host.daemon.dangerZone")}>

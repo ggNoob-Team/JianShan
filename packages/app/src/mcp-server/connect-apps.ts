@@ -45,15 +45,14 @@ export interface ConnectApp {
   /** A product name, the same in every language. Null for "Other", which is translated. */
   name: string | null;
   reach: "internet" | "local";
-  /** An HTTPS page that opens the app, with Paseo filled in when the app supports it. */
-  open?(url: string): string;
+  /** An HTTPS page that opens the app, with the localized product name filled in when the app supports it. */
+  open?(url: string, displayName: string): string;
   snippet?: ConnectSnippet;
   /** The app's own documentation for adding an MCP server. */
   docsUrl?: string;
 }
 
 const SERVER_NAME = "paseo";
-const DISPLAY_NAME = "Paseo";
 const CODEX_TOKEN_VARIABLE = "PASEO_MCP_TOKEN";
 const TOKEN_PLACEHOLDER = "<token>";
 
@@ -89,8 +88,8 @@ export const CONNECT_APPS: readonly ConnectApp[] = [
     docsUrl:
       "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp",
     reach: "internet",
-    open: (url) =>
-      `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encoded(DISPLAY_NAME)}&connectorUrl=${encoded(url)}`,
+    open: (url, displayName) =>
+      `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encoded(displayName)}&connectorUrl=${encoded(url)}`,
   },
   {
     id: "chatgpt",
@@ -104,8 +103,8 @@ export const CONNECT_APPS: readonly ConnectApp[] = [
     name: "Poke",
     docsUrl: "https://poke.com/docs/mcp-servers",
     reach: "internet",
-    open: (url) =>
-      `https://poke.com/integrations/new?name=${encoded(DISPLAY_NAME)}&url=${encoded(url)}`,
+    open: (url, displayName) =>
+      `https://poke.com/integrations/new?name=${encoded(displayName)}&url=${encoded(url)}`,
   },
   {
     id: "grok",

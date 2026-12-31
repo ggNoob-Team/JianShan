@@ -195,13 +195,13 @@ describe("setup snippets", () => {
     expect(app("other").docsUrl).toBeUndefined();
   });
 
-  it("opens Claude and Poke with Paseo filled in, and gives Grok a message to send", () => {
+  it("opens Claude and Poke with the localized name filled in, and gives Grok a message to send", () => {
     const tunnelUrl = "https://abc.tunnel.example/mcp";
-    expect(app("claude").open?.(tunnelUrl)).toBe(
-      "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Paseo&connectorUrl=https%3A%2F%2Fabc.tunnel.example%2Fmcp",
+    expect(app("claude").open?.(tunnelUrl, "千岛湖")).toBe(
+      "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=%E5%8D%83%E5%B2%9B%E6%B9%96&connectorUrl=https%3A%2F%2Fabc.tunnel.example%2Fmcp",
     );
-    expect(app("poke").open?.(tunnelUrl)).toBe(
-      "https://poke.com/integrations/new?name=Paseo&url=https%3A%2F%2Fabc.tunnel.example%2Fmcp",
+    expect(app("poke").open?.(tunnelUrl, "QianDaoLake")).toBe(
+      "https://poke.com/integrations/new?name=QianDaoLake&url=https%3A%2F%2Fabc.tunnel.example%2Fmcp",
     );
     expect(snippetText(app("grok"), { url: tunnelUrl, mode: signIn, token: null })).toBe(
       `Add the MCP server ${tunnelUrl} and connect it.`,

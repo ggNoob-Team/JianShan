@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
     <link rel="icon" type="image/png" sizes="48x48" href="/webview/assets/favicon.png" />
-    <title>见山 · 未完成需求索引</title>
+    <title>千岛湖 · 未完成需求索引</title>
     <style>
       :root {
         --bg: #070b14;
@@ -50,6 +50,12 @@
         font-size: 26px;
         font-weight: 600;
         letter-spacing: 0.04em;
+      }
+      h1 img {
+        width: 1.35em;
+        height: 1.35em;
+        vertical-align: -0.3em;
+        margin-right: 0.4em;
       }
       h1 small {
         display: block;
@@ -612,7 +618,8 @@
   <body>
     <div class="wrap">
       <h1>
-        见山 · 未完成需求<small>JIANSHAN · OPEN REQUIREMENTS</small
+        <img src="/webview/assets/lake.svg" alt="" />千岛湖 · 未完成需求<small
+          >QIANDAOLAKE · OPEN REQUIREMENTS</small
         ><span class="build-stamp">线上版本 · 2026-12-28 21:54 CST</span>
       </h1>
 
@@ -679,85 +686,33 @@
           <div class="grid">
             <div class="card req" data-tag="release">
               <div class="t">
-                品牌改名：Paseo → 见山（Jianshan）<span class="tag g-release">品牌发布</span
-                ><span class="badge b-plan">计划中</span><span class="badge b-live">部分已做</span
+                品牌统一：千岛湖（QianDaoLake）<span class="tag g-release">品牌发布</span
+                ><span class="badge b-live">部分已做</span
                 ><span class="badge b-p0">P0 · 最高优先级</span>
               </div>
               <div class="d">
-                将产品品牌从 Paseo 统一改为「见山 /
-                Jianshan」。当前系统正在运行，必须采用“品牌名先换、技术身份后迁”的方式推进，不能直接全局替换，
-                也不能让旧安装、旧二维码、旧链接、旧配置和当前会话失效。
+                简体中文界面使用「千岛湖」，其他语言使用「QianDaoLake」。显示名和安装身份分开处理。
               </div>
               <div class="rq">
-                <span class="k">已做</span>
+                <span class="k">显示层</span>
                 <div class="v">
-                  App 显示名与调试名改为「见山 / 见山
-                  Debug」，中英文及全部语言资源的用户可见品牌词已替换；桌面端产品名和执行名改为
-                  JianShan，HarmonyOS 应用名与权限说明改为见山，启动标识和 HarmonyOS
-                  图标也已替换；部分下载与更新地址已指向 JianShan。
+                  核对手机桌面、侧栏、设置、通知、Web
+                  安装入口、管理台和门户下载页。开发版和夜间版保留版本标记，方便区分并排安装的应用。
                 </div>
               </div>
               <div class="rq">
-                <span class="k">未完成</span>
+                <span class="k">保留兼容</span>
                 <div class="v">
-                  门户与部分文档仍混用 Paseo；CLI、URL scheme、环境变量、App ID、包名、npm
-                  scope、数据目录、安装包文件名和自动更新兼容层尚未迁移；兼容别名与全平台升级验证尚未完成。
+                  保留 <code>sh.paseo*</code>、<code>@getpaseo/*</code>、<code>paseo://</code>、
+                  <code>paseo</code>
+                  命令、<code>PASEO_HOME</code>、<code>paseo.json</code>、数据目录、旧域名、二维码和发布附件名。下载与自动更新依赖现有地址和文件名。
                 </div>
               </div>
               <div class="rq">
-                <span class="k">第一批范围</span>
+                <span class="k">待验证</span>
                 <div class="v">
-                  <ul>
-                    <li>
-                      App、桌面端、HarmonyOS 的应用显示名、窗口标题、通知标题、欢迎页、About
-                      和系统文案统一改为「见山」。
-                    </li>
-                    <li>
-                      门户、下载页、README、产品介绍、图标、启动页、分享图和新截图使用「见山 /
-                      Jianshan」。
-                    </li>
-                    <li>
-                      中英文 i18n 的 <code>appName</code> 与用户可见 Paseo
-                      品牌词统一替换；技术说明中确需保留的兼容名称单独标注。
-                    </li>
-                    <li>
-                      第一批不改 App ID、包名、npm scope、协议、数据目录、环境变量、CLI
-                      命令和发布附件名。
-                    </li>
-                  </ul>
-                </div>
-              </div>
-              <div class="rq">
-                <span class="k">暂时冻结</span>
-                <div class="v">
-                  <code>sh.paseo*</code
-                  >、<code>@getpaseo/*</code>、<code>paseo://</code>、<code>PASEO_HOME</code>、
-                  <code>~/.paseo</code
-                  >、<code>.dev/paseo-home</code>、<code>paseo.json</code>、旧域名、旧二维码、
-                  旧发布附件名和当前仓库目录全部保留。它们属于安装身份、状态或兼容契约，不是简单文案。
-                </div>
-              </div>
-              <div class="rq">
-                <span class="k">兼容迁移</span>
-                <div class="v">
-                  第二阶段新增 <code>jianshan</code> CLI、<code>jianshan://</code> scheme 和
-                  <code>JIANSHAN_HOME</code>
-                  等别名，同时保留旧入口；新域名与旧域名并行，旧二维码继续可用。 App ID、包名、npm
-                  scope、数据目录和发布链路迁移必须单独做迁移版本，不与普通功能开发混在一起。
-                </div>
-              </div>
-              <div class="rq">
-                <span class="k">验收</span>
-                <div class="v">
-                  旧安装可继续启动和升级；会话、配置、登录态、笔记和主机配对不丢失；旧二维码与旧链接仍可用；通知和所有主要界面显示「见山」；
-                  Android、iOS、HarmonyOS、Web、Windows、macOS 均完成首次安装与升级验证；旧
-                  <code>paseo</code> CLI 和配置继续工作。
-                </div>
-              </div>
-              <div class="rq">
-                <span class="k">建议顺序</span>
-                <div class="v">
-                  用户可见名称 → 兼容别名 → 技术和安装身份迁移 → 旧名称清理。每一步都要可回滚。
+                  在 Android、iOS、HarmonyOS、Web、Windows、macOS 和 Linux
+                  上验证首次安装和升级。旧链接与配对码仍可用，会话、配置、登录态、笔记和主机配对不丢失。技术标识如需迁移，单独规划兼容别名和回滚方案。
                 </div>
               </div>
             </div>
@@ -862,7 +817,7 @@
                 ><span class="badge b-live">部分基础</span>
               </div>
               <div class="d">
-                手机 / 平板只是输入和控制终端，Paseo 与核心 Agent
+                手机 / 平板只是输入和控制终端，千岛湖与核心 Agent
                 跑在服务器；但有些自动化必须使用本地电脑上的
                 Codex、终端、文件和桌面环境。目标是让服务器 Agent
                 能把指定步骤委派给已配对电脑上的本地
@@ -1060,7 +1015,7 @@
               <div class="rq">
                 <span class="k">开放问题</span>
                 <div class="v">
-                  主会话最终存在服务器还是本地；本地执行者是 Paseo Agent、Codex
+                  主会话最终存在服务器还是本地；本地执行者是千岛湖 Agent、Codex
                   子进程还是两者组合；多台电脑如何选择；
                   离线任务是否排队；服务器与本地之间哪些内容需要端到端加密。
                 </div>
@@ -1489,7 +1444,7 @@
                 ><span class="badge b-plan">探索</span><span class="badge b-todo">P2</span>
               </div>
               <div class="d">
-                Paseo 的长期形态：电脑是 Agent 计算中心，手机 / 平板只是入口；Agent
+                千岛湖的长期形态：电脑是 Agent 计算中心，手机 / 平板只是入口；Agent
                 具备查数据、网络搜索、定时任务等实际能力。
               </div>
               <div class="rq">
@@ -1509,7 +1464,7 @@
               </div>
               <div class="d">
                 探索把 AI
-                手套作为手机、平板和电脑之外的穿戴式入口，通过手势、触控、语音与触觉反馈操作见山及
+                手套作为手机、平板和电脑之外的穿戴式入口，通过手势、触控、语音与触觉反馈操作千岛湖及
                 Agent。
               </div>
               <div class="rq">
@@ -1523,7 +1478,7 @@
                 <div class="v">
                   <ul>
                     <li>手势与触控输入，语音输入，以及震动 / 触觉反馈。</li>
-                    <li>与见山的设备上下文、会话和 Agent 能力协同，形成新的操作入口。</li>
+                    <li>与千岛湖的设备上下文、会话和 Agent 能力协同，形成新的操作入口。</li>
                   </ul>
                 </div>
               </div>
@@ -1794,7 +1749,7 @@
           <div class="grid">
             <div class="card">
               <div class="t">Windows 安装包<span class="badge b-live">EXE</span></div>
-              <div class="d">Paseo-Setup-0.14.8.exe · Windows 10/11（x64 + arm64 通用安装器）</div>
+              <div class="d">千岛湖 v0.14.8 · Windows 10/11（x64 + arm64 通用安装器）</div>
               <div class="card-actions">
                 <a
                   class="primary-button"
@@ -1824,7 +1779,7 @@
             </div>
             <div class="card">
               <div class="t">macOS 安装包<span class="badge b-live">DMG</span></div>
-              <div class="d">Paseo-0.14.8-arm64.dmg · Apple Silicon（M 系列芯片）</div>
+              <div class="d">千岛湖 v0.14.8 · Apple Silicon（M 系列芯片）</div>
               <div class="card-actions">
                 <a
                   class="primary-button"
@@ -1833,28 +1788,27 @@
                 >
               </div>
               <div class="src">
-                macOS v0.14.8 · 需要 macOS 13.0 或更高版本。打开 DMG 后，将 QianDaoLake
-                拖入「应用程序」。
+                macOS v0.14.8 · 需要 macOS 13.0 或更高版本。打开 DMG 后，将千岛湖拖入「应用程序」。
               </div>
             </div>
             <div class="card" id="mac-dev">
-              <div class="t">macOS 开发版<span class="badge b-wip">DEV003 · DMG</span></div>
+              <div class="t">macOS 开发版<span class="badge b-wip">DEV004 · DMG</span></div>
               <div class="d">
-                QianDaoLake Dev 0.14.8-DEV003 · Apple Silicon（M 系列芯片）· macOS 13+
+                千岛湖开发版 0.14.11-DEV004 · Apple Silicon（M 系列芯片）· macOS 13+
               </div>
               <div class="card-actions">
                 <a
                   class="primary-button"
-                  href="/desktop/dev/QianDaoLake-Dev-0.14.8-DEV003-arm64.dmg"
+                  href="/desktop/dev/QianDaoLake-Dev-0.14.11-DEV004-arm64.dmg"
                   download
-                  >下载 macOS 开发版 DEV003（189 MiB）</a
+                  >下载 macOS 开发版 DEV004（199 MiB）</a
                 >
               </div>
               <div class="src">
                 可与正式版并存，使用独立配置。默认直连开发静态资源热更新服务，无需导入配对文件。<br />
                 临时签名，未经 Apple 公证，系统可能阻止打开。
                 <a
-                  href="/desktop/dev/QianDaoLake-Dev-0.14.8-DEV003-arm64.dmg.sha256"
+                  href="/desktop/dev/QianDaoLake-Dev-0.14.11-DEV004-arm64.dmg.sha256"
                   style="color: var(--todo)"
                   download
                   >SHA-256 校验文件</a
@@ -1865,10 +1819,7 @@
               <div class="t">
                 Linux 安装包<span class="badge b-live">APPIMAGE · DEB · RPM</span>
               </div>
-              <div class="d">
-                Paseo-x86_64.AppImage · 约 161 MB · x86_64（Linux 最新 v0.13.8，也提供 deb / rpm /
-                tar.gz）
-              </div>
+              <div class="d">千岛湖 v0.13.8 · 约 161 MB · x86_64（另提供 deb / rpm / tar.gz）</div>
               <div class="card-actions">
                 <a
                   class="primary-button"
@@ -1903,7 +1854,7 @@
           <h2>HarmonyOS <span class="n">APPGALLERY · 邀请测试</span></h2>
           <div class="grid">
             <div class="card">
-              <div class="t">鸿蒙安装包<span class="badge b-live">HARMONYOS</span></div>
+              <div class="t">千岛湖鸿蒙版<span class="badge b-live">HARMONYOS</span></div>
               <div class="d">
                 通过华为 AppGallery
                 邀请测试安装。请在鸿蒙设备上登录华为账号，按邀请页提示加入测试并安装。
@@ -1925,7 +1876,7 @@
           <h2>Android <span class="n">APK · GITHUB RELEASE 直链</span></h2>
           <div class="grid">
             <div class="card">
-              <div class="t">下载最新 Android 安装包<span class="badge b-live">APK</span></div>
+              <div class="t">千岛湖 Android 版<span class="badge b-live">APK</span></div>
               <div class="d" id="apk-meta">正在读取最新版本信息…</div>
               <div class="card-actions">
                 <a
@@ -2019,8 +1970,8 @@
         P1「团队共用一台 daemon」；计划中仍 21，P0 4 → 5，P1 9 → 8。参考源码路径
         <code>/home/agent/myagent</code> 当前不可读，列为开发前置条件。<br />
         更新于 <code>2026-11-08 15:45 CST</code> · Android APK 用最新代码重打
-        <code>0.13.24</code>（<code>90c317f6…</code>）：应用名改为「见山」，launcher
-        图标换成见山山形 logo；门户固定直链 <code>/apk/paseo-latest.apk</code> 与 GitHub Release
+        <code>0.13.24</code>（<code>90c317f6…</code>）：更新应用名和山形启动图标；门户固定直链
+        <code>/apk/paseo-latest.apk</code> 与 GitHub Release
         <code>v0.13.5</code> 均已更新为这个包。<br />
         更新于 <code>2026-11-07 19:49 CST</code> · 笔记工作台 P0
         范围补充：笔记列表支持上下拖动排序，排序结果持久化；标题、正文和备注可编辑。未新增需求项，计划中
@@ -2047,8 +1998,8 @@
         <code>64bdf55a9</code>）重打并发布 <code>v0.13.5</code>：通用安装器
         <code>Paseo-Setup-0.13.5.exe</code>（x64 + arm64）以及 x64 / arm64 单独安装器与 zip 已上传
         GitHub Release；下载页 Windows 链接同步到 v0.13.5，macOS 仍为 v0.13.4，APK 改为固定直链。<br />
-        更新于 <code>2026-11-05 16:41 CST</code> · 新增最高优先级 P0「品牌改名：Paseo →
-        见山（Jianshan）」。采用“品牌名先换、技术身份后迁”：先改用户可见名称，再提供 CLI / scheme /
+        更新于 <code>2026-11-05 16:41 CST</code> · 新增最高优先级
+        P0「品牌改名」。采用“品牌名先换、技术身份后迁”：先改用户可见名称，再提供 CLI / scheme /
         环境变量兼容别名，最后单独迁移 App ID、包名、npm
         scope、数据目录和发布链路；旧安装、旧二维码、旧链接、旧配置和旧 CLI 必须保持可用。计划中 /
         未开发 20 → 21，P0 4 → 5。<br />
@@ -2074,7 +2025,7 @@
         暂缓重新分层；合并重复笔记需求、团队任务需求和个人知识需求；
         把“需求地图”扩展为“代码与需求可视化工作台”；已实现 15 项按主题重新归组；Bug 数修正为 1
         项待复现。<br />
-        角色口径已定：不同角色看到同一套 Paseo
+        角色口径已定：不同角色看到同一套千岛湖
         内容，二维码只标识当前操作角色，不做会话隔离；会话可转让，工作量按操作时的角色分段统计。<br />
         当前统计：P0 5 · P1 8 · P2 7 · 暂缓 2 · 待复现 Bug 1 · 痛点 1 · 已实现 18。
         <details>

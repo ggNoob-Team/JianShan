@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
+  <img src="packages/website/public/logo.svg" width="64" height="64" alt="千岛湖标志">
 </p>
 
-<h1 align="center">Paseo</h1>
+<h1 align="center">千岛湖</h1>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -32,11 +32,11 @@
 <p align="center">Claude Code、Codex、Copilot、OpenCode 和 Pi agents 的统一界面。</p>
 
 <p align="center">
-  <img src="https://paseo.sh/hero-mockup.png" alt="Paseo app screenshot" width="100%">
+  <img src="https://paseo.sh/hero-mockup.png" alt="千岛湖应用截图" width="100%">
 </p>
 
 <p align="center">
-  <img src="https://paseo.sh/mobile-mockup.png" alt="Paseo mobile app" width="100%">
+  <img src="https://paseo.sh/mobile-mockup.png" alt="千岛湖移动版" width="100%">
 </p>
 
 > [!NOTE]
@@ -69,7 +69,7 @@
 
 ## 快速开始
 
-Paseo 会运行一个名为 daemon 的本地服务，用来管理你的 coding agents。桌面 app、移动 app、Web app 和 CLI 等客户端都会连接到它。
+千岛湖会运行一个名为 daemon 的本地服务，用来管理你的 coding agents。桌面 app、移动 app、Web app 和 CLI 等客户端都会连接到它。
 
 ### 前置条件
 
@@ -89,14 +89,14 @@ Paseo 会运行一个名为 daemon 的本地服务，用来管理你的 coding a
 
 ### CLI / 无头模式
 
-安装 CLI 并启动 Paseo：
+安装 CLI 并启动千岛湖：
 
 ```bash
 npm install -g @getpaseo/cli
 paseo
 ```
 
-Paseo 启动后会询问是否启用端到端加密中继以进行设备配对。如果拒绝，可以通过 TCP、Tailscale 或其他 VPN 直接连接。这个方式适合服务器和远程机器。
+千岛湖启动后会询问是否启用端到端加密中继以进行设备配对。如果拒绝，可以通过 TCP、Tailscale 或其他 VPN 直接连接。这个方式适合服务器和远程机器。
 
 完整安装和配置见：
 
@@ -123,7 +123,7 @@ paseo --host workstation.local:6767 run "run the full test suite"
 
 ## Skills
 
-Skills 会教你的 agent 使用 Paseo 来编排其他 agents。
+Skills 会教你的 agent 使用千岛湖来编排其他 agents。
 
 ```bash
 npx skills add getpaseo/paseo
@@ -139,7 +139,7 @@ npx skills add getpaseo/paseo
 
 Monorepo 包结构速览：
 
-- `packages/server`：Paseo daemon（agent 进程编排、WebSocket API、MCP server）
+- `packages/server`：千岛湖 daemon（agent 进程编排、WebSocket API、MCP server）
 - `packages/app`：Expo 客户端（iOS、Android、Web）
 - `packages/cli`：用于 daemon 和 agent 工作流的 `paseo` CLI
 - `packages/desktop`：Electron 桌面 app
@@ -165,7 +165,7 @@ npm run build:server
 npm run typecheck
 ```
 
-## 支持 Paseo
+## 支持上游项目 Paseo
 
 Paseo 由一个人开发，靠使用它的人来资助。你可以通过 [GitHub Sponsors](https://github.com/sponsors/boudra) 支持这项工作。公司也可以按月[赞助 Paseo](https://paseo.sh/zh-CN/sponsor#spot)，logo 会展示在本 README 顶部，以及 paseo.sh 的首页和文档中。
 

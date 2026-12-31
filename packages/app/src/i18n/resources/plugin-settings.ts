@@ -644,7 +644,7 @@ export const pluginSettings = {
     clientExecution: {
       promptTitle: "允许在此应用中运行此插件？",
       promptDescription:
-        "此插件会在见山中以无隔离方式运行代码，并可访问你已连接的主机。仅允许你信任的插件。",
+        "此插件会在千岛湖中以无隔离方式运行代码，并可访问你已连接的主机。仅允许你信任的插件。",
       pluginLabel: "插件",
       hostLabel: "主机",
       queueProgress: "{{step}} / {{total}}",

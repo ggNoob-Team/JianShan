@@ -164,7 +164,7 @@ function ReadySteps({
   const { t } = useTranslation();
   const [token, setToken] = useState<string | null>(null);
   const snippet = snippetText(app, { url, mode, token });
-  const openLink = app.open ? app.open(url) : null;
+  const openLink = app.open ? app.open(url, t("sidebar.help.appName")) : null;
   const open = useCallback(() => {
     if (openLink) void openExternalUrl(openLink);
   }, [openLink]);

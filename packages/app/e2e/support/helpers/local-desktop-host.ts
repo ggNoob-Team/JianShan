@@ -42,6 +42,9 @@ export async function installLocalDesktopHost(
         platform: "linux",
         editor,
         invoke: async (command: string) => {
+          if (command === "desktop_daemon_logs") return { logPath: "", contents: "" };
+          if (command === "check_app_update") return { hasUpdate: false, readyToInstall: false };
+          if (command === "get_cli_install_status") return { installed: false };
           if (command === "desktop_daemon_status" || command === "start_desktop_daemon") {
             return {
               serverId: localHost.serverId,

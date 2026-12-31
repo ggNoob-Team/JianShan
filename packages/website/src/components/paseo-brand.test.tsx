@@ -2,72 +2,89 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { getTranslator } from "~/i18n";
 import { HubLockup, PaseoHubLockup, PaseoHubMark, PaseoLockup, PaseoMark } from "./paseo-brand";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const BRAND_ROOT = path.join(REPO_ROOT, "assets/brand");
 const WEBSITE_PUBLIC = path.join(REPO_ROOT, "packages/website/public");
 
 function extractPathData(svg: string): string[] {
   return [...svg.matchAll(/\bd="([^"]+)"/g)].map((m) => m[1]);
 }
 
-describe("paseo brand assets", () => {
-  it("renders canonical Paseo and Paseo Hub marks with currentColor", () => {
-    const paseoHtml = renderToStaticMarkup(<PaseoMark className="h-6 w-6" />);
-    const hubHtml = renderToStaticMarkup(<PaseoHubMark className="h-6 w-6" />);
-    const canonicalPaseo = readFileSync(path.join(BRAND_ROOT, "marks/paseo-white.svg"), "utf8");
-    const canonicalHub = readFileSync(path.join(BRAND_ROOT, "marks/paseo-hub-white.svg"), "utf8");
+const lakeIcon = readFileSync(
+  path.join(REPO_ROOT, "packages/app/assets/images/QianDaoLake.icon/Assets/lake.svg"),
+  "utf8",
+);
 
-    expect(paseoHtml).toContain('viewBox="0 0 700 700"');
-    expect(paseoHtml).toContain('stroke="currentColor"');
-    expect(paseoHtml).toContain('stroke-width="50"');
-    expect(extractPathData(paseoHtml)).toEqual(extractPathData(canonicalPaseo));
-
-    expect(hubHtml).toContain('viewBox="0 0 700 700"');
-    expect(hubHtml).toContain('stroke="currentColor"');
-    expect(hubHtml).toContain('stroke-width="50"');
-    expect(extractPathData(hubHtml)).toEqual(extractPathData(canonicalHub));
-  });
-
-  it("renders canonical Paseo, Paseo Hub, and Hub lockups at shared 144-unit height", () => {
-    const cases = [
-      { Component: PaseoLockup, file: "lockups/paseo-white.svg", width: 580 },
-      { Component: PaseoHubLockup, file: "lockups/paseo-hub-white.svg", width: 842 },
-      { Component: HubLockup, file: "lockups/hub-white.svg", width: 461 },
-    ];
-
-    for (const { Component, file, width } of cases) {
-      const html = renderToStaticMarkup(<Component className="h-6 w-auto" />);
-      const canonical = readFileSync(path.join(BRAND_ROOT, file), "utf8");
-
-      expect(html).toContain(`viewBox="0 0 ${width} 144"`);
-      expect(html).toContain(`width="${width}"`);
-      expect(html).toContain('height="144"');
-      expect(html).toContain('stroke="currentColor"');
-      expect(html).toContain('fill="currentColor"');
-      expect(extractPathData(html)).toEqual(extractPathData(canonical));
+describe("product branding", () => {
+  it("uses the app island and wave mark on the website and in public assets", () => {
+    const html = renderToStaticMarkup(<PaseoMark className="h-6 w-6" />);
+    expect(html).toContain('fill="currentColor"');
+    const layers = extractPathData(lakeIcon);
+    expect(layers).toHaveLength(4);
+    expect(extractPathData(html)).toEqual(layers);
+    for (const svg of [
+      readFileSync(path.join(REPO_ROOT, "assets/brand/qiandaolake.svg"), "utf8"),
+      readFileSync(path.join(WEBSITE_PUBLIC, "logo.svg"), "utf8"),
+      readFileSync(path.join(WEBSITE_PUBLIC, "favicon.svg"), "utf8"),
+      readFileSync(path.join(REPO_ROOT, "docs/webview/assets/lake.svg"), "utf8"),
+      readFileSync(path.join(REPO_ROOT, "packages/server/src/server/admin/ui/lake.svg"), "utf8"),
+      readFileSync(
+        path.join(REPO_ROOT, "packages/desktop/assets/icon.icon/Assets/lake.svg"),
+        "utf8",
+      ),
+    ]) {
+      expect(svg).toContain('viewBox="0 0 700 700"');
+      // Standalone tiles also have a background path, unlike the transparent OS layers.
+      expect(extractPathData(svg)).toEqual(expect.arrayContaining(layers));
     }
   });
 
-  it("tightens symbol-to-wordmark spacing for display-scale lockups while keeping canonical paths", () => {
-    const html = renderToStaticMarkup(<PaseoHubLockup size="display" className="h-12 w-auto" />);
-    const canonical = readFileSync(path.join(BRAND_ROOT, "lockups/paseo-hub-white.svg"), "utf8");
-
-    expect(html).toContain('viewBox="0 0 798 144"');
-    expect(html).toContain('width="798"');
-    expect(html).toContain('transform="translate(-44 0)"');
-    expect(extractPathData(html)).toEqual(extractPathData(canonical));
+  it.each([
+    ["zh-CN", "千岛湖"],
+    ["en", "QianDaoLake"],
+  ] as const)("renders the %s product and Hub names", (locale, name) => {
+    const t = getTranslator(locale);
+    expect(renderToStaticMarkup(<PaseoLockup name={t("common.appName")} />)).toContain(
+      `${name}</span>`,
+    );
+    expect(renderToStaticMarkup(<PaseoHubLockup name={t("hub.title")} />)).toContain(
+      `${name} Hub</span>`,
+    );
+    expect(t("home.metaTitle")).toContain(name);
+    expect(t("docs.products.core.name")).toBe(name);
   });
 
-  it("keeps public/logo.svg and public/favicon.svg aligned with assets/brand", () => {
-    const canonicalPaseo = readFileSync(path.join(BRAND_ROOT, "marks/paseo-white.svg"), "utf8");
-    const publicLogo = readFileSync(path.join(WEBSITE_PUBLIC, "logo.svg"), "utf8");
-    const publicFavicon = readFileSync(path.join(WEBSITE_PUBLIC, "favicon.svg"), "utf8");
+  it("uses the lake mark for the Hub symbol and compact header", () => {
+    expect(extractPathData(renderToStaticMarkup(<PaseoHubMark />))).toEqual(
+      extractPathData(lakeIcon),
+    );
+    expect(renderToStaticMarkup(<HubLockup />)).toContain("Hub</span>");
+  });
 
-    expect(publicLogo).toBe(canonicalPaseo);
-    expect(publicFavicon).toContain('<rect width="700" height="700" rx="156" fill="#000000"');
-    expect(extractPathData(publicFavicon)).toEqual(extractPathData(canonicalPaseo));
+  it("keeps the lake and its Q tail inside the adaptive launcher mask", async () => {
+    const { default: sharp } = await import("sharp");
+    const layer = async (name: string) =>
+      sharp(path.join(REPO_ROOT, `packages/app/assets/images/android-icon-${name}.png`))
+        .extractChannel("alpha")
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+    const {
+      data,
+      info: { width, height },
+    } = await layer("foreground");
+    expect(width).toBe(height);
+    expect(data.equals((await layer("monochrome")).data)).toBe(true);
+    let radius = 0;
+    for (let i = 0; i < data.length; i++) {
+      if (!data[i]) continue;
+      const dx = (i % width) + 0.5 - width / 2;
+      const dy = Math.floor(i / width) + 0.5 - height / 2;
+      radius = Math.max(radius, Math.hypot(dx, dy));
+    }
+    expect(radius).toBeGreaterThan(width / 4);
+    expect(radius).toBeLessThanOrEqual((width * 33) / 108);
   });
 
   it("ships a multi-size favicon.ico with 48, 32, and 16px entries", () => {

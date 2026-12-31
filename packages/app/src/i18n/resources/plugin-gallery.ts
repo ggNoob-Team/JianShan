@@ -1265,7 +1265,7 @@ export const pluginGallery = {
         updatesCount: "更新记录 · {{count}}",
         details: "详情",
       },
-      updateHostRequired: "更新见山主机以查看插件评分卡和更新记录。",
+      updateHostRequired: "更新千岛湖主机以查看插件评分卡和更新记录。",
       scorecard: {
         notice: "版本 {{version}} 经过自动化与 AI 辅助审核。通过审核不代表安全担保。",
         reviewPolicy: "审核政策",

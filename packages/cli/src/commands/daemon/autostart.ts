@@ -29,7 +29,7 @@ export function daemonAutostartCommand(): Command {
       .action(
         withOutput(async (options: CommandOptions, _command: Command) => {
           if (options.daemonTarget.kind !== "instance") {
-            throw new Error("Autostart requires a local Paseo home.");
+            throw new Error("Autostart requires a local QianDaoLake home.");
           }
           if (action !== "status") await initializeDefaultPaseoHome(options.daemonTarget.home);
           const state = await runAutostart(

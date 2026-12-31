@@ -1,93 +1,24 @@
-# Brand assets
+# 千岛湖 / QianDaoLake
 
-Canonical marks, lockups, and wordmark font for **Paseo** and **Paseo Hub**. These are the source assets for the icons across the app, desktop client, website, docs, and Hub.
+<img src="./qiandaolake.svg" alt="千岛湖" width="128" height="128">
 
-## Brand architecture
+## 设计理念
 
-- **Paseo** (butterfly mark): the local client, daemon, CLI, SDK, and small account features (sign-in, share links, tunnels).
-- **Paseo Hub** (flower mark): the software factory, team features, hosted service, and paid plans (`Hub Free`, `Hub Solo`, `Hub Team`).
-- **Hub** (flower mark + `Hub`): used only where Paseo is already on screen, such as inside the Hub dashboard header.
+千岛湖的标志取意于「一湖连千岛」。湖面上的岛屿各自独立，又由同一片水域相连。它对应着千岛湖的工作方式：多个 AI 智能体可以在各自的工作区里独立运行，也可以通过同一个工作台协作。
 
-## Specifications
+- **青绿群岛**：两座岛屿前后错落，用简洁的轮廓表现千岛湖群山叠翠的景色，也象征各有专长的智能体。
+- **蓝色湖浪**：流动的水面连接群岛，象征设备、工作区与智能体之间的信息流动。浪尾向右下方延伸，勾出英文名 QianDaoLake 首字母 **Q** 的尾笔。
+- **金色朝阳**：一轮暖阳从群岛上方升起，象征创造力和新的可能。
+- **深蓝底色**：取自深邃的湖水，衬托明亮的岛屿与朝阳，让自然景观带有科技感。
 
-### Marks
+岛屿、湖浪与朝阳之间的留白如同蜿蜒的水道。即使缩小到浏览器标签页，或在通知栏中以单色显示，仍能辨认出群岛与湖浪的轮廓。
 
-Both marks are single-line stroked paths on a `700 × 700` viewBox with `stroke-width="50"`, `stroke-linecap="round"`, and `stroke-linejoin="round"`. Both are optically centered to a `527`-unit ink footprint:
+## Brand assets
 
-- **Paseo (`marks/paseo-*.svg`)**: refit of the hand-drawn butterfly (redraw B) with smooth curvature on the large wing and lower loop and a uniform `50` stroke width.
-- **Paseo Hub (`marks/paseo-hub-*.svg`)**: five-petal looped flower (variant A) with a `12°` clockwise petal lean, sized up to match the butterfly's `527` footprint with the same `50` stroke.
+Edit [lake.json](lake.json) for the mark. The two islands, water and sun must stay separate: the channels between them carry the silhouette when Android or a theme removes the colors. The lower-right wave forms the tail of the Q.
 
-Colors:
+Run `node assets/brand/build.mjs` from the repository root after changing the mark. Commit the generated assets with the source. Native builds and static sites consume their own copies without running this step. The two `og-image` social cards include screenshots; refresh those separately. The `paseo` filenames in `marks/` and `lockups/` preserve existing embeds.
 
-- `white` (`#FFFFFF`) for dark surfaces (`#101615`, `#101010`, `#000000`)
-- `black` (`#000000`) for light surfaces
-- `green` (`#20744A`) brand accent
+Use the full-color tile for launchers and headers. Use the single-color paths for notifications, themed glyphs and masks. Keep localized names as text next to the mark. The English outlined lockups use the bundled Plus Jakarta Sans SemiBold under the [SIL Open Font License](fonts/OFL.txt).
 
-### Lockups
-
-All lockups (`lockups/*.svg`) share a `144`-unit height (`140`-unit flower ink height with a `2`-unit margin on all sides) so stacked lockups align cleanly:
-
-- **Font**: Plus Jakarta Sans SemiBold (`600`), bundled in `fonts/PlusJakartaSans-SemiBold.ttf` under the SIL Open Font License 1.1 (`fonts/OFL.txt`).
-- **Outlined text**: lockup SVGs outline the wordmark to `<path>` elements so they render identically everywhere without the font installed.
-- **Proportions**: marks are `15%` larger against text and `20%` closer than the original website header baseline (`24 px` box, `12 px` gap, `18 px` text).
-- **Optical balance**: in the `paseo` lockup, the butterfly is scaled to `94%` (`stroke-width` proportional) so `Paseo`, `Paseo Hub`, and `Hub` sit at equal visual weight when shown together.
-
-## Files
-
-```text
-assets/brand/
-  build.mjs                     Regenerates all marks and lockups
-  build-app-icons.mjs           Regenerates the desktop and mobile app icons
-  app-icons/
-    paseo-lit.png
-    paseo-dev-lit.png
-  fonts/
-    PlusJakartaSans-SemiBold.ttf
-    OFL.txt
-  marks/
-    paseo-white.svg
-    paseo-black.svg
-    paseo-green.svg
-    paseo-hub-white.svg
-    paseo-hub-black.svg
-    paseo-hub-green.svg
-  lockups/
-    paseo-white.svg
-    paseo-black.svg
-    paseo-hub-white.svg
-    paseo-hub-black.svg
-    hub-white.svg
-    hub-black.svg
-```
-
-## Regenerate
-
-```sh
-node assets/brand/build.mjs
-```
-
-## App icons
-
-The following command replaces the fork’s desktop and mobile icons with upstream artwork. Do not run it when preparing a QianDaoLake build.
-
-`build-app-icons.mjs` renders every desktop and mobile app icon from `marks/paseo-white.svg`: the white butterfly on a black tile, and a blueprint tile for desktop development builds. Regenerate them after changing the butterfly:
-
-```sh
-node assets/brand/build-app-icons.mjs
-```
-
-The icons that ship are flat. Each platform masks and lights its own icons, so lit artwork ends up lit twice. `app-icons/` keeps a lit version of the two desktop icons, a baked approximation of macOS Liquid Glass. Nothing uses them.
-
-The packaged Mac app (`packages/desktop/assets/icon.icon`) and the iOS app (`packages/app/assets/images/Paseo.icon`) take their icons from Icon Composer documents the script writes. Xcode's `actool` (26 or later) compiles them into live Liquid Glass layers plus dark, tinted, clear, and pre-26 fallback assets. iOS builds use only `Paseo.icon`; `packages/app/assets/images/icon.png` serves the root Expo `icon` field and Android legacy icons, and the Nix desktop build uses `icon.icns` because it has no Xcode.
-
-Android uses separate `android-icon-foreground.png` and `android-icon-monochrome.png` layers sized to keep the butterfly inside the `66 dp` circular safe zone on a `108 dp` adaptive canvas, plus a full-bleed opaque `512 × 512` store icon at `fastlane/metadata/android/en-US/images/icon.png` for Google Play and F-Droid. The web manifest splits rounded `purpose: "any"` icons from full-bleed opaque `purpose: "maskable"` icons sized inside the central `80%` safe circle.
-
-To see what Apple renders from either Icon Composer document without packaging the app, export it with Icon Composer's command line tool on a Mac:
-
-```sh
-"/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" \
-  packages/app/assets/images/Paseo.icon --export-image --output-file icon.png \
-  --platform iOS --rendition Default --width 1024 --height 1024 --scale 1
-```
-
-`--rendition` also takes `Dark`, `TintedLight`, `TintedDark`, `ClearLight`, and `ClearDark`.
+Keep the Android adaptive layers inside the 66/108 safe circle and maskable web artwork inside the 80% circle. Check the Q tail first. iOS, HarmonyOS and Android legacy icons need opaque, full-bleed squares; only unmasked surfaces get baked corners. Bump `STAMP_CACHE_VERSION` in `packages/desktop/src/features/stamped-icon.ts` when the desktop artwork changes.
